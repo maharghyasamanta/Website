@@ -1,0 +1,6 @@
+{
+  "name": "Diet Soda",
+  "description": "Experience the crisp, clean taste of Diet Soda. Interactive 3D product landing page with Classic and Zero Lime flavors.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
