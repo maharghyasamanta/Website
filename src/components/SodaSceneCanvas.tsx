@@ -7,9 +7,11 @@ import { FLAVORS, type FlavorId } from '../data/flavors';
 import {
   createCanLabelTexture,
   createCondensationMaps,
+  createCherrySkinTexture,
   createBlueberryBloomTexture,
   createSaffronRiceTexture,
   createCopperHammeredMaps,
+  createSteamPuffTexture,
 } from '../three/proceduralTextures';
 import {
   createSodaCanRig,
@@ -268,9 +270,11 @@ export default function SodaSceneCanvas({
     const classicTex = createCanLabelTexture('classic', maxAniso);
     const blueTex = createCanLabelTexture('blue', maxAniso);
     const condensationMaps = createCondensationMaps();
+    const cherrySkinTex = createCherrySkinTexture();
     const blueberryBloomTex = createBlueberryBloomTexture();
-    const riceTex = createSaffronRiceTexture(maxAniso);
-    const copperMaps = createCopperHammeredMaps();
+    const riceMaps = createSaffronRiceTexture(maxAniso);
+    const copperMaps = createCopperHammeredMaps(maxAniso);
+    const steamPuffTex = createSteamPuffTexture();
 
     const canPivot = new THREE.Group();
     const initialFlavor = stateRef.current.flavor;
@@ -280,7 +284,7 @@ export default function SodaSceneCanvas({
 
     const initialTex = initialFlavor === 'blue' ? blueTex : classicTex;
     const canRig = createSodaCanRig(initialTex, condensationMaps, isSoftwareGl);
-    const biriyaniRig = createBiriyaniHandiRig(riceTex, copperMaps, isSoftwareGl);
+    const biriyaniRig = createBiriyaniHandiRig(riceMaps, copperMaps, steamPuffTex, isSoftwareGl);
     canRig.root.visible = initialFlavor !== 'biriyani';
     biriyaniRig.root.visible = initialFlavor === 'biriyani';
     canPivot.add(canRig.root, biriyaniRig.root);
@@ -288,7 +292,7 @@ export default function SodaSceneCanvas({
     // Entrance fade/float scale
     canPivot.position.y = -0.08;
 
-    const sharedBerryRes = createSharedBerryResources(blueberryBloomTex);
+    const sharedBerryRes = createSharedBerryResources(cherrySkinTex, blueberryBloomTex);
 
     const berriesFGGroup = new THREE.Group();
     const berriesBGGroup = new THREE.Group();
@@ -310,7 +314,7 @@ export default function SodaSceneCanvas({
 
     const berryStates: BerryInstanceState[] = BERRY_LAYOUT.map((cfg, i) => {
       const { group, cherrySub, blueberrySub, starAniseSub } =
-        createCompositeBerryGroup(sharedBerryRes);
+        createCompositeBerryGroup(sharedBerryRes, i);
       applyOrbiterFlavor({ cherrySub, blueberrySub, starAniseSub }, initialFlavor);
 
       group.position.set(cfg.x, cfg.y, cfg.z);
@@ -624,17 +628,28 @@ export default function SodaSceneCanvas({
       biriyaniRig.root.rotation.x = tilt.pitchRad;
       canPivot.position.y = Math.sin(elapsed * 1.05) * 0.14;
 
-      // Smooth exploded-view separation
+      // Smooth exploded-view separation + rising dum steam
       const targetExplode = st.exploded ? 1 : 0;
       st.explodedValue = expDamp(st.explodedValue, targetExplode, 7, dt);
       canRig.setExplodedAmount(st.explodedValue);
       biriyaniRig.setExplodedAmount(st.explodedValue);
+      if (biriyaniRig.root.visible) {
+        biriyaniRig.updateSteam(elapsed);
+      }
 
-      // Smooth horizon fog color transition
+      // Smooth horizon fog & particle atmosphere transition
       if (scene.fog instanceof THREE.FogExp2) {
         _targetFogColor.setHex(FLAVORS[st.flavor].fogHex);
         scene.fog.color.lerp(_targetFogColor, 1 - Math.exp(-3 * dt));
       }
+      _targetFogColor.setHex(st.flavor === 'biriyani' ? 0xfcd34d : 0xffffff);
+      bubbleMat.color.lerp(_targetFogColor, 1 - Math.exp(-3 * dt));
+      bubbleMat.opacity = expDamp(
+        bubbleMat.opacity,
+        st.flavor === 'biriyani' ? 0.22 : 0.44,
+        3,
+        dt
+      );
 
       // Layer parallax
       const fgPx = computeParallaxOffset(
@@ -749,9 +764,14 @@ export default function SodaSceneCanvas({
       sharedBerryRes.dispose();
       classicTex.dispose();
       blueTex.dispose();
-      riceTex.dispose();
+      riceMaps.map.dispose();
+      riceMaps.bumpMap.dispose();
+      riceMaps.roughnessMap.dispose();
+      copperMaps.map.dispose();
       copperMaps.bumpMap.dispose();
       copperMaps.roughnessMap.dispose();
+      steamPuffTex.dispose();
+      cherrySkinTex.dispose();
       condensationMaps.bumpMap.dispose();
       condensationMaps.roughnessMap.dispose();
       blueberryBloomTex.dispose();

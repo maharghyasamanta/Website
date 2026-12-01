@@ -1,5 +1,60 @@
 import * as THREE from 'three';
 
+/**
+ * Averages vertex normals along the 0 <-> 2*PI wrap seam of a LatheGeometry
+ * so curved metallic and organic surfaces shade seamlessly with zero vertical crease.
+ */
+function smoothLatheSeamNormals(
+  geo: THREE.BufferGeometry,
+  radialSegments: number,
+  profileCount: number
+) {
+  geo.computeVertexNormals();
+  const norm = geo.attributes.normal;
+  if (!norm) return;
+  for (let p = 0; p < profileCount; p++) {
+    const i0 = p;
+    const i1 = radialSegments * profileCount + p;
+    if (i1 >= norm.count) break;
+    const nx = (norm.getX(i0) + norm.getX(i1)) * 0.5;
+    const ny = (norm.getY(i0) + norm.getY(i1)) * 0.5;
+    const nz = (norm.getZ(i0) + norm.getZ(i1)) * 0.5;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    norm.setXYZ(i0, nx / len, ny / len, nz / len);
+    norm.setXYZ(i1, nx / len, ny / len, nz / len);
+  }
+  norm.needsUpdate = true;
+}
+
+/**
+ * Builds an organically arched, tapering, midrib-creased botanical leaf geometry
+ * for mint sprigs, cherry stems, and background foliage.
+ */
+function createCurvedLeafGeometry(width: number = 0.44, length: number = 0.88): THREE.BufferGeometry {
+  const segX = 6;
+  const segY = 10;
+  const geo = new THREE.PlaneGeometry(width, length, segX, segY);
+  const pos = geo.attributes.position;
+
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) / (width * 0.5); // -1..1 across width
+    const v = Math.max(0, Math.min(1, (pos.getY(i) + length * 0.5) / length)); // 0..1 base to tip
+
+    // Taper width to pointed leaf outline
+    const profile = Math.sin(Math.pow(v, 0.72) * Math.PI);
+    const x = u * (width * 0.5) * profile;
+    const y = v * length - length * 0.25;
+
+    // Gentle arch along length + V-fold trough along central midrib
+    const archZ = Math.sin(v * Math.PI) * (length * 0.14) - v * v * (length * 0.08);
+    const midribFold = Math.abs(u) * (width * 0.14) * profile;
+    pos.setXYZ(i, x, y, archZ + midribFold);
+  }
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
 export interface SodaCanRig {
   root: THREE.Group;
   bodyMesh: THREE.Mesh;
@@ -40,7 +95,6 @@ export function createSodaCanRig(
     new THREE.Vector2(0.57, 1.12),
   ];
   const bodyGeo = new THREE.LatheGeometry(bodyPoints, 56, -Math.PI, Math.PI * 2);
-  // Remap V proportional to physical Y height so canvas artwork never stretches vertically
   const posAttr = bodyGeo.attributes.position;
   const uvAttr = bodyGeo.attributes.uv;
   const minY = -1.16;
@@ -51,7 +105,7 @@ export function createSodaCanRig(
     uvAttr.setY(i, v);
   }
   uvAttr.needsUpdate = true;
-  bodyGeo.computeVertexNormals();
+  smoothLatheSeamNormals(bodyGeo, 56, bodyPoints.length);
   disposables.push(bodyGeo);
 
   const bodyMaterial = new THREE.MeshPhysicalMaterial({
@@ -60,11 +114,11 @@ export function createSodaCanRig(
     bumpMap: condensationMaps.bumpMap,
     bumpScale: 0.008,
     roughnessMap: condensationMaps.roughnessMap,
-    roughness: 0.28,
-    metalness: 0.72,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.16,
-    envMapIntensity: 1.25,
+    roughness: 0.26,
+    metalness: 0.74,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.14,
+    envMapIntensity: 1.3,
   });
   disposables.push(bodyMaterial);
 
@@ -73,12 +127,11 @@ export function createSodaCanRig(
   bodyMesh.receiveShadow = !isSoftwareGl;
   root.add(bodyMesh);
 
-  // Shared brushed & chrome aluminum materials with varied roughness >= 0.25 delta
   const brushedAluminumMat = new THREE.MeshStandardMaterial({
     color: 0xdbe2ea,
-    metalness: 0.92,
-    roughness: 0.24,
-    envMapIntensity: 1.3,
+    metalness: 0.94,
+    roughness: 0.22,
+    envMapIntensity: 1.35,
   });
   const satinRimMat = new THREE.MeshStandardMaterial({
     color: 0xf1f5f9,
@@ -101,6 +154,7 @@ export function createSodaCanRig(
     new THREE.Vector2(0.54, 1.27),
   ];
   const shoulderGeo = new THREE.LatheGeometry(shoulderPoints, 48);
+  smoothLatheSeamNormals(shoulderGeo, 48, shoulderPoints.length);
   disposables.push(shoulderGeo);
   const shoulder = new THREE.Mesh(shoulderGeo, brushedAluminumMat);
   root.add(shoulder);
@@ -122,11 +176,12 @@ export function createSodaCanRig(
     new THREE.Vector2(0.535, 1.265),
   ];
   const lidGeo = new THREE.LatheGeometry(lidPoints, 48);
+  smoothLatheSeamNormals(lidGeo, 48, lidPoints.length);
   disposables.push(lidGeo);
   const lidPlate = new THREE.Mesh(lidGeo, matteLidMat);
   root.add(lidPlate);
 
-  // 5. Beveled Pull-Tab (ExtrudeGeometry with finger loop hole)
+  // 5. Beveled Pull-Tab
   const tabShape = new THREE.Shape();
   tabShape.moveTo(-0.08, -0.22);
   tabShape.quadraticCurveTo(-0.1, 0.12, -0.06, 0.24);
@@ -168,25 +223,28 @@ export function createSodaCanRig(
     new THREE.Vector2(0.56, -1.16),
   ];
   const bottomGeo = new THREE.LatheGeometry(bottomPoints, 48);
+  smoothLatheSeamNormals(bottomGeo, 48, bottomPoints.length);
   disposables.push(bottomGeo);
   const bottomChime = new THREE.Mesh(bottomGeo, brushedAluminumMat);
   root.add(bottomChime);
 
-  // 8. Instanced Condensation Water Droplets clinging to body
-  const dropletGeo = new THREE.SphereGeometry(0.015, 8, 8);
-  dropletGeo.scale(1, 1.25, 0.65);
+  // 8. Instanced Condensation Water Droplets
+  const dropletGeo = new THREE.SphereGeometry(0.014, 10, 10);
+  dropletGeo.scale(1, 1.32, 0.58);
   const dropletMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    roughness: 0.05,
-    metalness: 0.1,
+    roughness: 0.03,
+    metalness: 0.08,
     clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    ior: 1.33,
     transparent: true,
-    opacity: 0.72,
-    envMapIntensity: 1.5,
+    opacity: 0.78,
+    envMapIntensity: 1.8,
   });
   disposables.push(dropletGeo, dropletMat);
 
-  const dropletCount = 60;
+  const dropletCount = 72;
   const droplets = new THREE.InstancedMesh(dropletGeo, dropletMat, dropletCount);
   const dummy = new THREE.Object3D();
   let seed = 1337;
@@ -196,9 +254,9 @@ export function createSodaCanRig(
   };
   for (let i = 0; i < dropletCount; i++) {
     const angle = rand() * Math.PI * 2;
-    const y = -0.82 + rand() * 1.64;
-    const r = 0.672;
-    const s = 0.6 + rand() * 1.15;
+    const y = -0.85 + rand() * 1.68;
+    const r = 0.671;
+    const s = 0.55 + rand() * 1.1;
     dummy.position.set(Math.sin(angle) * r, y, Math.cos(angle) * r);
     dummy.rotation.set(0, angle, 0);
     dummy.scale.setScalar(s);
@@ -219,10 +277,6 @@ export function createSodaCanRig(
     bottomChime.position.y = -clamped * 0.34;
   };
 
-  const dispose = () => {
-    disposables.forEach((d) => d.dispose());
-  };
-
   return {
     root,
     bodyMesh,
@@ -238,67 +292,90 @@ export function createSodaCanRig(
       droplets,
     },
     setExplodedAmount,
-    dispose,
+    dispose: () => disposables.forEach((d) => d.dispose()),
   };
 }
 
 export interface BiriyaniHandiRig {
   root: THREE.Group;
   setExplodedAmount: (t: number) => void;
+  updateSteam: (elapsedSec: number) => void;
   dispose: () => void;
 }
 
+const _steamDummy = new THREE.Object3D();
+
 /**
- * Builds an 8-part composite 3D Copper Dum Biriyani Handi pot with saffron basmati rice dome,
- * instanced grains, mint/spice garnish crown, brass handles, and turned dum lid.
+ * Builds an ultra-realistic composite 3D Copper Dum Biriyani Handi pot:
+ * seamless hammered copper patina, brass handles & collar, textured saffron basmati dome,
+ * 220 tapered basmati rice grains + crispy fried birista + roasted cashews + curved mint leaves,
+ * hovering dum lid, and rising aromatic steam wisps.
  */
 export function createBiriyaniHandiRig(
-  riceTex: THREE.Texture,
-  copperMaps: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
+  riceMaps: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
+  copperMaps: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
+  steamPuffTex: THREE.Texture,
   isSoftwareGl: boolean
 ): BiriyaniHandiRig {
   const root = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
 
-  // Shared materials with >= 0.25 roughness contrast between shiny metal and matte rice
   const copperMat = new THREE.MeshPhysicalMaterial({
-    color: 0xd97736,
+    color: 0xffffff,
+    map: copperMaps.map,
     bumpMap: copperMaps.bumpMap,
-    bumpScale: 0.012,
+    bumpScale: 0.014,
     roughnessMap: copperMaps.roughnessMap,
-    roughness: 0.28,
-    metalness: 0.9,
-    clearcoat: 0.3,
-    clearcoatRoughness: 0.22,
-    envMapIntensity: 1.4,
+    roughness: 0.3,
+    metalness: 0.88,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.24,
+    envMapIntensity: 1.35,
   });
   const brassMat = new THREE.MeshStandardMaterial({
-    color: 0xfbbf24,
+    color: 0xeab308,
     metalness: 0.94,
-    roughness: 0.14,
-    envMapIntensity: 1.5,
+    roughness: 0.16,
+    envMapIntensity: 1.45,
+  });
+  const tinInteriorMat = new THREE.MeshStandardMaterial({
+    color: 0xd1d5db,
+    metalness: 0.82,
+    roughness: 0.34,
+    envMapIntensity: 1.1,
   });
   const riceMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    map: riceTex,
-    roughness: 0.86,
+    map: riceMaps.map,
+    bumpMap: riceMaps.bumpMap,
+    bumpScale: 0.026,
+    roughnessMap: riceMaps.roughnessMap,
+    roughness: 0.82,
     metalness: 0.02,
-    envMapIntensity: 0.6,
+    envMapIntensity: 0.55,
   });
-  const mintMat = new THREE.MeshStandardMaterial({
-    color: 0x16a34a,
-    roughness: 0.48,
-    metalness: 0.03,
+  const mintMat = new THREE.MeshPhysicalMaterial({
+    color: 0x166534,
+    roughness: 0.42,
+    metalness: 0.02,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.45,
+    side: THREE.DoubleSide,
   });
-  const saffronMat = new THREE.MeshStandardMaterial({
-    color: 0xdc2626,
-    roughness: 0.52,
+  const saffronStrandMat = new THREE.MeshStandardMaterial({
+    color: 0x991b1b,
+    roughness: 0.68,
     metalness: 0.02,
   });
-  disposables.push(copperMat, brassMat, riceMat, mintMat, saffronMat);
+  const cashewMat = new THREE.MeshStandardMaterial({
+    color: 0xfde68a,
+    roughness: 0.44,
+    metalness: 0.04,
+  });
+  disposables.push(copperMat, brassMat, tinInteriorMat, riceMat, mintMat, saffronStrandMat, cashewMat);
 
-  // 1. Copper Handi Vessel (SplineCurve + LatheGeometry)
-  const potCurve = new THREE.SplineCurve([
+  // 1. Seamless Hammered Copper Handi Vessel (phiStart = -PI + welded seam normals)
+  const potProfile = new THREE.SplineCurve([
     new THREE.Vector2(0.0, -0.78),
     new THREE.Vector2(0.42, -0.77),
     new THREE.Vector2(0.78, -0.58),
@@ -306,17 +383,24 @@ export function createBiriyaniHandiRig(
     new THREE.Vector2(0.88, 0.14),
     new THREE.Vector2(0.75, 0.34),
     new THREE.Vector2(0.82, 0.42),
-  ]);
-  const potGeo = new THREE.LatheGeometry(potCurve.getPoints(24), 48);
-  potGeo.computeVertexNormals();
+  ]).getPoints(42);
+  const potGeo = new THREE.LatheGeometry(potProfile, 64, -Math.PI, Math.PI * 2);
+  smoothLatheSeamNormals(potGeo, 64, potProfile.length);
   disposables.push(potGeo);
   const copperPot = new THREE.Mesh(potGeo, copperMat);
   copperPot.castShadow = !isSoftwareGl;
   copperPot.receiveShadow = !isSoftwareGl;
   root.add(copperPot);
 
-  // 2. Rolled Polished Brass Collar Rim
-  const rimGeo = new THREE.TorusGeometry(0.82, 0.042, 14, 48);
+  // 2. Kalai (Traditional Tinned Inner Rim Band) + Rolled Brass Lip
+  const innerRimGeo = new THREE.TorusGeometry(0.76, 0.036, 12, 48);
+  innerRimGeo.rotateX(Math.PI / 2);
+  disposables.push(innerRimGeo);
+  const innerRim = new THREE.Mesh(innerRimGeo, tinInteriorMat);
+  innerRim.position.y = 0.4;
+  root.add(innerRim);
+
+  const rimGeo = new THREE.TorusGeometry(0.825, 0.04, 14, 52);
   rimGeo.rotateX(Math.PI / 2);
   disposables.push(rimGeo);
   const brassRim = new THREE.Mesh(rimGeo, brassMat);
@@ -330,14 +414,18 @@ export function createBiriyaniHandiRig(
     new THREE.Vector2(0.45, -0.76),
     new THREE.Vector2(0.38, -0.76),
   ];
-  const footGeo = new THREE.LatheGeometry(footPoints, 36);
+  const footGeo = new THREE.LatheGeometry(footPoints, 40);
+  smoothLatheSeamNormals(footGeo, 40, footPoints.length);
   disposables.push(footGeo);
   const baseFoot = new THREE.Mesh(footGeo, brassMat);
   root.add(baseFoot);
 
-  // 4. Twin Forged Brass Loop Handles
-  const handleGeo = new THREE.TorusGeometry(0.18, 0.032, 12, 24, Math.PI * 1.15);
-  disposables.push(handleGeo);
+  // 4. Twin Forged Brass Loop Handles with Mounting Escutcheons
+  const handleGeo = new THREE.TorusGeometry(0.18, 0.03, 12, 28, Math.PI * 1.15);
+  const rivetMountGeo = new THREE.CylinderGeometry(0.055, 0.065, 0.035, 16);
+  rivetMountGeo.rotateZ(Math.PI / 2);
+  disposables.push(handleGeo, rivetMountGeo);
+
   const handlesGroup = new THREE.Group();
   const leftHandle = new THREE.Mesh(handleGeo, brassMat);
   leftHandle.position.set(-0.92, -0.02, 0);
@@ -345,43 +433,49 @@ export function createBiriyaniHandiRig(
   const rightHandle = new THREE.Mesh(handleGeo, brassMat);
   rightHandle.position.set(0.92, -0.02, 0);
   rightHandle.rotation.z = -Math.PI * 0.58;
-  handlesGroup.add(leftHandle, rightHandle);
+  const leftMount = new THREE.Mesh(rivetMountGeo, copperMat);
+  leftMount.position.set(-0.9, 0.06, 0);
+  const rightMount = new THREE.Mesh(rivetMountGeo, copperMat);
+  rightMount.position.set(0.9, 0.06, 0);
+  handlesGroup.add(leftHandle, rightHandle, leftMount, rightMount);
   root.add(handlesGroup);
 
-  // 5. Steamed Saffron Basmati Rice Mound
+  // 5. Textured Steamed Saffron Basmati Rice Mound
   const riceCluster = new THREE.Group();
-  const riceCurve = new THREE.SplineCurve([
+  const riceProfile = new THREE.SplineCurve([
     new THREE.Vector2(0.0, 0.72),
     new THREE.Vector2(0.28, 0.69),
     new THREE.Vector2(0.55, 0.56),
     new THREE.Vector2(0.73, 0.36),
-    new THREE.Vector2(0.75, 0.12),
-    new THREE.Vector2(0.0, 0.12),
-  ]);
-  const riceGeo = new THREE.LatheGeometry(riceCurve.getPoints(20), 40);
-  riceGeo.computeVertexNormals();
+    new THREE.Vector2(0.75, 0.14),
+    new THREE.Vector2(0.0, 0.14),
+  ]).getPoints(22);
+  const riceGeo = new THREE.LatheGeometry(riceProfile, 44, -Math.PI, Math.PI * 2);
+  smoothLatheSeamNormals(riceGeo, 44, riceProfile.length);
   disposables.push(riceGeo);
   const riceMound = new THREE.Mesh(riceGeo, riceMat);
   riceCluster.add(riceMound);
 
-  // 6. Instanced Individual Basmati Grains + Birista on Dome Surface (80 instances)
-  const grainGeo = new THREE.CapsuleGeometry(0.015, 0.055, 4, 6);
+  // 6a. Instanced Tapered Elongated Basmati Grains (220 natural grains hugging the dome tangent)
+  const grainGeo = new THREE.SphereGeometry(0.011, 8, 8);
+  grainGeo.scale(1.0, 0.78, 3.8);
   const grainMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.75,
+    roughness: 0.55,
     metalness: 0.02,
+    envMapIntensity: 0.85,
   });
   disposables.push(grainGeo, grainMat);
 
-  const grainCount = 80;
+  const grainCount = 220;
   const grains = new THREE.InstancedMesh(grainGeo, grainMat, grainCount);
   const dummy = new THREE.Object3D();
   const grainPalette = [
-    new THREE.Color(0xfffbeb),
+    new THREE.Color(0xfffdf5),
+    new THREE.Color(0xfef3c7),
+    new THREE.Color(0xfde68a),
     new THREE.Color(0xfbbf24),
-    new THREE.Color(0xf59e0b),
-    new THREE.Color(0x92400e),
-    new THREE.Color(0xdc2626),
+    new THREE.Color(0xd97706),
   ];
   let seed = 404;
   const rand = () => {
@@ -390,61 +484,109 @@ export function createBiriyaniHandiRig(
   };
   for (let i = 0; i < grainCount; i++) {
     const theta = rand() * Math.PI * 2;
-    const rad = Math.sqrt(rand()) * 0.66;
-    const domeY = 0.71 - rad * rad * 0.78;
+    const rad = Math.sqrt(rand()) * 0.69;
+    const domeY = 0.72 - rad * rad * 0.74;
+    const slopeAngle = Math.atan(rad * 1.48);
     dummy.position.set(Math.cos(theta) * rad, domeY, Math.sin(theta) * rad);
-    dummy.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
-    dummy.scale.setScalar(0.8 + rand() * 0.55);
+    dummy.rotation.set(
+      (rand() - 0.5) * 0.45 - Math.sin(theta) * slopeAngle * 0.6,
+      rand() * Math.PI * 2,
+      (rand() - 0.5) * 0.45 + Math.cos(theta) * slopeAngle * 0.6
+    );
+    dummy.scale.setScalar(0.8 + rand() * 0.5);
     dummy.updateMatrix();
     grains.setMatrixAt(i, dummy.matrix);
-    grains.setColorAt(i, grainPalette[i % grainPalette.length]);
+    grains.setColorAt(i, grainPalette[Math.floor(rand() * grainPalette.length)]);
   }
   grains.instanceMatrix.needsUpdate = true;
   if (grains.instanceColor) grains.instanceColor.needsUpdate = true;
   grains.computeBoundingSphere();
   riceCluster.add(grains);
+
+  // 6b. Crispy Caramelized Fried Onion Rings (Birista - 24 instanced arcs)
+  const biristaGeo = new THREE.TorusGeometry(0.036, 0.0075, 6, 12, Math.PI * 1.15);
+  const biristaMat = new THREE.MeshStandardMaterial({
+    color: 0x6b280e,
+    roughness: 0.42,
+    metalness: 0.05,
+  });
+  disposables.push(biristaGeo, biristaMat);
+
+  const biristaCount = 24;
+  const birista = new THREE.InstancedMesh(biristaGeo, biristaMat, biristaCount);
+  for (let i = 0; i < biristaCount; i++) {
+    const theta = rand() * Math.PI * 2;
+    const rad = 0.1 + Math.sqrt(rand()) * 0.54;
+    const domeY = 0.73 - rad * rad * 0.74;
+    dummy.position.set(Math.cos(theta) * rad, domeY, Math.sin(theta) * rad);
+    dummy.rotation.set(Math.PI * 0.42 + (rand() - 0.5) * 0.5, rand() * Math.PI * 2, (rand() - 0.5) * 0.4);
+    dummy.scale.setScalar(0.75 + rand() * 0.6);
+    dummy.updateMatrix();
+    birista.setMatrixAt(i, dummy.matrix);
+  }
+  birista.instanceMatrix.needsUpdate = true;
+  birista.computeBoundingSphere();
+  riceCluster.add(birista);
   root.add(riceCluster);
 
-  // 7. Crown Garnish Cluster (Mint Sprig + Cinnamon Quill + Saffron Strands)
+  // 7. Crown Garnish Cluster (Curved Veined Mint Sprig + Roasted Cashews + Saffron Strands)
   const garnishGroup = new THREE.Group();
-  const mintShape = new THREE.Shape();
-  mintShape.moveTo(0, 0);
-  mintShape.bezierCurveTo(0.11, 0.08, 0.13, 0.25, 0, 0.38);
-  mintShape.bezierCurveTo(-0.13, 0.25, -0.11, 0.08, 0, 0);
-  const mintLeafGeo = new THREE.ExtrudeGeometry(mintShape, {
-    depth: 0.01,
-    bevelEnabled: true,
-    bevelThickness: 0.004,
-    bevelSize: 0.004,
-    bevelSegments: 2,
-  });
-  const cinGeo = new THREE.CylinderGeometry(0.032, 0.036, 0.34, 12);
-  disposables.push(mintLeafGeo, cinGeo);
+  const mintLeafGeo = createCurvedLeafGeometry(0.18, 0.34);
+  const cashewCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.045, 0, 0),
+    new THREE.Vector3(-0.015, 0.025, 0.015),
+    new THREE.Vector3(0.025, 0.02, 0.025),
+    new THREE.Vector3(0.05, -0.005, 0.005),
+  ]);
+  const cashewGeo = new THREE.TubeGeometry(cashewCurve, 10, 0.018, 8, false);
+  const saffronCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.04, 0, 0),
+    new THREE.Vector3(0, 0.018, 0.02),
+    new THREE.Vector3(0.05, -0.005, -0.01),
+  ]);
+  const saffronGeo = new THREE.TubeGeometry(saffronCurve, 8, 0.0045, 5, false);
+  disposables.push(mintLeafGeo, cashewGeo, saffronGeo);
 
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     const leaf = new THREE.Mesh(mintLeafGeo, mintMat);
-    const a = (i * Math.PI) / 2 + 0.3;
-    leaf.position.set(Math.cos(a) * 0.05, 0.71, Math.sin(a) * 0.05);
-    leaf.rotation.set(0.95, a, 0.15);
+    const a = (i * Math.PI * 2) / 5 + 0.25;
+    leaf.position.set(Math.cos(a) * 0.04, 0.72, Math.sin(a) * 0.04);
+    leaf.rotation.set(1.15, a, 0.2);
+    leaf.scale.setScalar(0.82 + (i % 2) * 0.18);
     garnishGroup.add(leaf);
   }
-  const cinnamon = new THREE.Mesh(cinGeo, saffronMat);
-  cinnamon.position.set(-0.08, 0.76, 0.12);
-  cinnamon.rotation.set(1.1, 0.4, 0.8);
-  garnishGroup.add(cinnamon);
+
+  for (let i = 0; i < 5; i++) {
+    const nut = new THREE.Mesh(cashewGeo, cashewMat);
+    const a = i * 1.25 + 0.4;
+    const rad = 0.22 + (i % 2) * 0.14;
+    nut.position.set(Math.cos(a) * rad, 0.71 - rad * rad * 0.72, Math.sin(a) * rad);
+    nut.rotation.set(0.3, a + 0.8, 0.4);
+    garnishGroup.add(nut);
+  }
+
+  for (let i = 0; i < 8; i++) {
+    const strand = new THREE.Mesh(saffronGeo, saffronStrandMat);
+    const a = i * 0.78;
+    const rad = 0.12 + (i % 3) * 0.14;
+    strand.position.set(Math.cos(a) * rad, 0.73 - rad * rad * 0.72, Math.sin(a) * rad);
+    strand.rotation.set(0.2, a * 1.4, 0.1);
+    garnishGroup.add(strand);
+  }
   root.add(garnishGroup);
 
   // 8. Hovering Hammered Copper Dum Lid with Turned Brass Finial Knob
   const lidGroup = new THREE.Group();
-  const lidCurve = new THREE.SplineCurve([
+  const lidProfile = new THREE.SplineCurve([
     new THREE.Vector2(0.0, 0.22),
     new THREE.Vector2(0.24, 0.2),
     new THREE.Vector2(0.58, 0.1),
     new THREE.Vector2(0.79, 0.0),
     new THREE.Vector2(0.84, -0.03),
-  ]);
-  const dumLidGeo = new THREE.LatheGeometry(lidCurve.getPoints(16), 44);
-  const knobGeo = new THREE.SphereGeometry(0.095, 16, 16);
+  ]).getPoints(18);
+  const dumLidGeo = new THREE.LatheGeometry(lidProfile, 48, -Math.PI, Math.PI * 2);
+  smoothLatheSeamNormals(dumLidGeo, 48, lidProfile.length);
+  const knobGeo = new THREE.SphereGeometry(0.095, 18, 18);
   const knobStemGeo = new THREE.CylinderGeometry(0.035, 0.05, 0.1, 16);
   disposables.push(dumLidGeo, knobGeo, knobStemGeo);
 
@@ -455,28 +597,66 @@ export function createBiriyaniHandiRig(
   knobBall.position.y = 0.32;
   lidGroup.add(dumLidMesh, knobStem, knobBall);
 
-  // Floating slightly tilted above the rice mound so the biriyani interior stays showcased
-  lidGroup.position.set(0.18, 1.05, -0.08);
+  lidGroup.position.set(0.18, 1.08, -0.08);
   lidGroup.rotation.z = -0.26;
   root.add(lidGroup);
 
+  // 9. Rising Aromatic Dum Steam Wisps above the handi mouth (14 instanced translucent planes)
+  const steamCount = 14;
+  const steamGeo = new THREE.PlaneGeometry(0.55, 0.55);
+  const steamMat = new THREE.MeshBasicMaterial({
+    map: steamPuffTex,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+    blending: THREE.NormalBlending,
+  });
+  disposables.push(steamGeo, steamMat);
+  const steamMesh = new THREE.InstancedMesh(steamGeo, steamMat, steamCount);
+  steamMesh.frustumCulled = false;
+  root.add(steamMesh);
+
+  const steamSeeds = Array.from({ length: steamCount }, (_, i) => ({
+    phase: (i / steamCount) * Math.PI * 2,
+    offsetX: ((i * 37) % 100) / 100 - 0.5,
+    offsetZ: ((i * 53) % 100) / 100 - 0.5,
+    speed: 0.24 + ((i * 19) % 7) * 0.03,
+  }));
+
+  const updateSteam = (elapsedSec: number) => {
+    for (let i = 0; i < steamCount; i++) {
+      const s = steamSeeds[i];
+      const life = ((elapsedSec * s.speed + s.phase / (Math.PI * 2)) % 1);
+      const y = 0.7 + life * 1.15;
+      const swayX = s.offsetX * 0.55 + Math.sin(elapsedSec * 1.2 + s.phase) * 0.14;
+      const swayZ = s.offsetZ * 0.35 + Math.cos(elapsedSec * 0.9 + s.phase) * 0.1;
+      const sc = Math.sin(life * Math.PI) * (0.65 + life * 0.85);
+      _steamDummy.position.set(swayX, y, swayZ);
+      _steamDummy.rotation.set(0, 0, elapsedSec * 0.25 + s.phase);
+      _steamDummy.scale.setScalar(Math.max(0.001, sc));
+      _steamDummy.updateMatrix();
+      steamMesh.setMatrixAt(i, _steamDummy.matrix);
+    }
+    steamMesh.instanceMatrix.needsUpdate = true;
+  };
+
   const setExplodedAmount = (t: number) => {
     const clamped = Math.max(0, Math.min(1, t));
-    lidGroup.position.y = 1.05 + clamped * 0.62;
+    lidGroup.position.y = 1.08 + clamped * 0.62;
     lidGroup.rotation.z = -0.26 * (1 - clamped);
     lidGroup.position.x = 0.18 * (1 - clamped);
     garnishGroup.position.y = clamped * 0.56;
     riceCluster.position.y = clamped * 0.32;
     brassRim.position.y = 0.42 + clamped * 0.14;
+    innerRim.position.y = 0.4 + clamped * 0.14;
     baseFoot.position.y = -clamped * 0.28;
   };
 
   return {
     root,
     setExplodedAmount,
-    dispose: () => {
-      disposables.forEach((d) => d.dispose());
-    },
+    updateSteam,
+    dispose: () => disposables.forEach((d) => d.dispose()),
   };
 }
 
@@ -488,24 +668,31 @@ export interface SharedBerryResources {
   stemMat: THREE.MeshStandardMaterial;
   leafBladeGeo: THREE.BufferGeometry;
   leafMat: THREE.MeshStandardMaterial;
+  bayLeafMat: THREE.MeshStandardMaterial;
   blueberryBodyGeo: THREE.BufferGeometry;
   blueberryMat: THREE.MeshStandardMaterial;
   blueberryCrownGeo: THREE.BufferGeometry;
   blueberryCrownMat: THREE.MeshStandardMaterial;
-  anisePetalGeo: THREE.BufferGeometry;
+  aniseArmGeo: THREE.BufferGeometry;
   aniseSeedGeo: THREE.BufferGeometry;
   anisePodMat: THREE.MeshStandardMaterial;
   aniseSeedMat: THREE.MeshPhysicalMaterial;
-  saffronFilamentMat: THREE.MeshStandardMaterial;
+  cardamomBodyGeo: THREE.BufferGeometry;
+  cardamomMat: THREE.MeshStandardMaterial;
+  cloveHeadMat: THREE.MeshStandardMaterial;
   dispose: () => void;
 }
 
 /**
- * Creates shared geometries and materials for composite 3D cherries, blueberries, star anise spices, and leaves.
+ * Creates shared geometries and materials for realistic 3D Bing cherries, dusty blueberries,
+ * organic sculpted star anise & green cardamom pods, and arched botanical leaves.
  */
-export function createSharedBerryResources(blueberryBloomTex: THREE.Texture): SharedBerryResources {
-  // Smooth Cherry heart-dimpled profile via SplineCurve + LatheGeometry
-  const cherryCurve = new THREE.SplineCurve([
+export function createSharedBerryResources(
+  cherrySkinTex: THREE.Texture,
+  blueberryBloomTex: THREE.Texture
+): SharedBerryResources {
+  // Smooth Bing Cherry profile via SplineCurve + LatheGeometry + seam normal smoothing
+  const cherryPoints = new THREE.SplineCurve([
     new THREE.Vector2(0.0, -0.44),
     new THREE.Vector2(0.24, -0.42),
     new THREE.Vector2(0.45, -0.22),
@@ -514,62 +701,60 @@ export function createSharedBerryResources(blueberryBloomTex: THREE.Texture): Sh
     new THREE.Vector2(0.22, 0.44),
     new THREE.Vector2(0.06, 0.35),
     new THREE.Vector2(0.0, 0.31),
-  ]);
-  const cherryBodyGeo = new THREE.LatheGeometry(cherryCurve.getPoints(28), 36);
-  cherryBodyGeo.computeVertexNormals();
+  ]).getPoints(30);
+  const cherryBodyGeo = new THREE.LatheGeometry(cherryPoints, 40, -Math.PI, Math.PI * 2);
+  smoothLatheSeamNormals(cherryBodyGeo, 40, cherryPoints.length);
 
   const cherryBodyMat = new THREE.MeshPhysicalMaterial({
-    color: 0x9f0d2b,
-    roughness: 0.1,
-    metalness: 0.04,
+    color: 0xffffff,
+    map: cherrySkinTex,
+    roughness: 0.09,
+    metalness: 0.03,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
-    envMapIntensity: 1.5,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.55,
   });
 
-  // Calyx cup at cherry stem base
-  const cherryCalyxGeo = new THREE.ConeGeometry(0.11, 0.09, 10);
+  const cherryCalyxGeo = new THREE.ConeGeometry(0.1, 0.09, 12);
   cherryCalyxGeo.rotateX(Math.PI);
 
-  // Curved TubeGeometry cherry stem
   const stemCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0.32, 0),
     new THREE.Vector3(0.05, 0.62, 0.04),
     new THREE.Vector3(0.18, 0.92, -0.02),
     new THREE.Vector3(0.28, 1.06, -0.06),
   ]);
-  const cherryStemGeo = new THREE.TubeGeometry(stemCurve, 16, 0.026, 8, false);
+  const cherryStemGeo = new THREE.TubeGeometry(stemCurve, 18, 0.024, 8, false);
 
   const stemMat = new THREE.MeshStandardMaterial({
-    color: 0x4d7c0f,
-    roughness: 0.68,
+    color: 0x3f6212,
+    roughness: 0.76,
     metalness: 0.02,
   });
 
-  // Botanical leaf blade via beveled ExtrudeGeometry
-  const leafShape = new THREE.Shape();
-  leafShape.moveTo(0, 0);
-  leafShape.bezierCurveTo(0.24, 0.18, 0.28, 0.56, 0, 0.88);
-  leafShape.bezierCurveTo(-0.28, 0.56, -0.24, 0.18, 0, 0);
+  // Curved arched botanical leaf blade
+  const leafBladeGeo = createCurvedLeafGeometry(0.46, 0.92);
 
-  const leafBladeGeo = new THREE.ExtrudeGeometry(leafShape, {
-    depth: 0.02,
-    bevelEnabled: true,
-    bevelThickness: 0.008,
-    bevelSize: 0.01,
-    bevelSegments: 2,
-  });
-  leafBladeGeo.center();
-
-  const leafMat = new THREE.MeshStandardMaterial({
+  const leafMat = new THREE.MeshPhysicalMaterial({
     color: 0x15803d,
-    roughness: 0.45,
-    metalness: 0.04,
-    envMapIntensity: 0.9,
+    roughness: 0.44,
+    metalness: 0.03,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.5,
+    side: THREE.DoubleSide,
+    envMapIntensity: 0.95,
   });
 
-  // Smooth Blueberry profile via SplineCurve + LatheGeometry
-  const blueCurve = new THREE.SplineCurve([
+  const bayLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x365314,
+    roughness: 0.58,
+    metalness: 0.02,
+    side: THREE.DoubleSide,
+    envMapIntensity: 0.8,
+  });
+
+  // Smooth Blueberry profile with seam normal smoothing
+  const bluePoints = new THREE.SplineCurve([
     new THREE.Vector2(0.0, -0.42),
     new THREE.Vector2(0.26, -0.4),
     new THREE.Vector2(0.45, -0.2),
@@ -578,19 +763,18 @@ export function createSharedBerryResources(blueberryBloomTex: THREE.Texture): Sh
     new THREE.Vector2(0.24, 0.43),
     new THREE.Vector2(0.14, 0.41),
     new THREE.Vector2(0.0, 0.38),
-  ]);
-  const blueberryBodyGeo = new THREE.LatheGeometry(blueCurve.getPoints(28), 36);
-  blueberryBodyGeo.computeVertexNormals();
+  ]).getPoints(30);
+  const blueberryBodyGeo = new THREE.LatheGeometry(bluePoints, 40, -Math.PI, Math.PI * 2);
+  smoothLatheSeamNormals(blueberryBodyGeo, 40, bluePoints.length);
 
   const blueberryMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: blueberryBloomTex,
-    roughness: 0.76,
+    roughness: 0.78,
     metalness: 0.04,
     envMapIntensity: 0.7,
   });
 
-  // 5-pointed star calyx crown on top of blueberry
   const crownShape = new THREE.Shape();
   const points = 5;
   for (let i = 0; i < points * 2; i++) {
@@ -618,45 +802,69 @@ export function createSharedBerryResources(blueberryBloomTex: THREE.Texture): Sh
     metalness: 0.0,
   });
 
-  // Star Anise pointed boat-pod geometry (for Biriyani spice theme)
-  const petalShape = new THREE.Shape();
-  petalShape.moveTo(0, 0);
-  petalShape.quadraticCurveTo(0.14, 0.12, 0.11, 0.34);
-  petalShape.quadraticCurveTo(0.04, 0.48, 0, 0.52);
-  petalShape.quadraticCurveTo(-0.04, 0.48, -0.11, 0.34);
-  petalShape.quadraticCurveTo(-0.14, 0.12, 0, 0);
+  // Organic 3D Star Anise boat-carpel sculpted via tapered spindle LatheGeometry
+  const armPoints = new THREE.SplineCurve([
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.09, 0.08),
+    new THREE.Vector2(0.115, 0.22),
+    new THREE.Vector2(0.075, 0.38),
+    new THREE.Vector2(0.018, 0.5),
+    new THREE.Vector2(0.0, 0.52),
+  ]).getPoints(14);
+  const aniseArmGeo = new THREE.LatheGeometry(armPoints, 14);
+  aniseArmGeo.scale(1.0, 1.0, 0.68);
+  aniseArmGeo.rotateX(Math.PI / 2 - 0.18);
 
-  const anisePetalGeo = new THREE.ExtrudeGeometry(petalShape, {
-    depth: 0.08,
-    bevelEnabled: true,
-    bevelThickness: 0.03,
-    bevelSize: 0.025,
-    bevelSegments: 2,
-  });
-  anisePetalGeo.rotateX(-Math.PI / 2);
-
-  const aniseSeedGeo = new THREE.SphereGeometry(0.068, 12, 12);
-  aniseSeedGeo.scale(1.1, 0.72, 0.85);
+  const aniseSeedGeo = new THREE.SphereGeometry(0.062, 12, 12);
+  aniseSeedGeo.scale(0.85, 0.65, 1.25);
 
   const anisePodMat = new THREE.MeshStandardMaterial({
-    color: 0x7c2d12,
-    roughness: 0.65,
-    metalness: 0.08,
-    envMapIntensity: 1.0,
+    color: 0x5c220e,
+    roughness: 0.84,
+    metalness: 0.04,
+    envMapIntensity: 0.9,
   });
   const aniseSeedMat = new THREE.MeshPhysicalMaterial({
-    color: 0x290e05,
-    roughness: 0.16,
-    metalness: 0.1,
-    clearcoat: 0.85,
-    envMapIntensity: 1.4,
+    color: 0x240b03,
+    roughness: 0.14,
+    metalness: 0.08,
+    clearcoat: 0.9,
+    envMapIntensity: 1.5,
   });
-  const saffronFilamentMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b,
-    roughness: 0.4,
-    metalness: 0.2,
-    emissive: 0x78350f,
-    emissiveIntensity: 0.35,
+
+  // Pleated 3D Green Cardamom Pod (ribbed spindle geometry)
+  const cardPoints = new THREE.SplineCurve([
+    new THREE.Vector2(0.0, -0.44),
+    new THREE.Vector2(0.07, -0.36),
+    new THREE.Vector2(0.22, -0.14),
+    new THREE.Vector2(0.24, 0.05),
+    new THREE.Vector2(0.16, 0.28),
+    new THREE.Vector2(0.045, 0.42),
+    new THREE.Vector2(0.0, 0.46),
+  ]).getPoints(18);
+  const cardamomBodyGeo = new THREE.LatheGeometry(cardPoints, 18);
+  const cardPos = cardamomBodyGeo.attributes.position;
+  for (let i = 0; i < cardPos.count; i++) {
+    const x = cardPos.getX(i);
+    const z = cardPos.getZ(i);
+    const angle = Math.atan2(z, x);
+    // Subtle 3-lobed triangular cardamom pod cross-section + longitudinal flutes
+    const flute = 1 + Math.cos(angle * 3) * 0.11 + Math.cos(angle * 9) * 0.035;
+    cardPos.setX(i, x * flute);
+    cardPos.setZ(i, z * flute);
+  }
+  cardamomBodyGeo.computeVertexNormals();
+
+  const cardamomMat = new THREE.MeshStandardMaterial({
+    color: 0x65a30d,
+    roughness: 0.72,
+    metalness: 0.02,
+    envMapIntensity: 0.85,
+  });
+  const cloveHeadMat = new THREE.MeshStandardMaterial({
+    color: 0x3b170b,
+    roughness: 0.76,
+    metalness: 0.03,
   });
 
   return {
@@ -667,15 +875,18 @@ export function createSharedBerryResources(blueberryBloomTex: THREE.Texture): Sh
     stemMat,
     leafBladeGeo,
     leafMat,
+    bayLeafMat,
     blueberryBodyGeo,
     blueberryMat,
     blueberryCrownGeo,
     blueberryCrownMat,
-    anisePetalGeo,
+    aniseArmGeo,
     aniseSeedGeo,
     anisePodMat,
     aniseSeedMat,
-    saffronFilamentMat,
+    cardamomBodyGeo,
+    cardamomMat,
+    cloveHeadMat,
     dispose: () => {
       cherryBodyGeo.dispose();
       cherryBodyMat.dispose();
@@ -684,24 +895,30 @@ export function createSharedBerryResources(blueberryBloomTex: THREE.Texture): Sh
       stemMat.dispose();
       leafBladeGeo.dispose();
       leafMat.dispose();
+      bayLeafMat.dispose();
       blueberryBodyGeo.dispose();
       blueberryMat.dispose();
       blueberryCrownGeo.dispose();
       blueberryCrownMat.dispose();
-      anisePetalGeo.dispose();
+      aniseArmGeo.dispose();
       aniseSeedGeo.dispose();
       anisePodMat.dispose();
       aniseSeedMat.dispose();
-      saffronFilamentMat.dispose();
+      cardamomBodyGeo.dispose();
+      cardamomMat.dispose();
+      cloveHeadMat.dispose();
     },
   };
 }
 
 /**
  * Builds a composite 3D floating orbiter Group containing Cherry, Blueberry,
- * and Star Anise Spice child sub-groups so theme swaps are instant and GC-free.
+ * and alternating sculpted Star Anise / Green Cardamom spice sub-groups.
  */
-export function createCompositeBerryGroup(res: SharedBerryResources): {
+export function createCompositeBerryGroup(
+  res: SharedBerryResources,
+  variantIndex: number = 0
+): {
   group: THREE.Group;
   cherrySub: THREE.Group;
   blueberrySub: THREE.Group;
@@ -716,7 +933,7 @@ export function createCompositeBerryGroup(res: SharedBerryResources): {
   cCalyx.position.set(0, 0.34, 0);
   const cStem = new THREE.Mesh(res.cherryStemGeo, res.stemMat);
   const cLeaf = new THREE.Mesh(res.leafBladeGeo, res.leafMat);
-  cLeaf.scale.setScalar(0.32);
+  cLeaf.scale.setScalar(0.34);
   cLeaf.position.set(0.24, 0.96, -0.02);
   cLeaf.rotation.set(0.4, 0.3, -0.9);
   cherrySub.add(cBody, cCalyx, cStem, cLeaf);
@@ -732,23 +949,42 @@ export function createCompositeBerryGroup(res: SharedBerryResources): {
   blueberrySub.add(bBody, bCrown, bNub);
   blueberrySub.visible = false;
 
-  // Star Anise & Saffron Spice sub-assembly (8-petal wooden pod + glossy seeds + saffron crown)
+  // Biriyani Spice sub-assembly: alternates Star Anise pod & Ribbed Cardamom + Clove pair
   const starAniseSub = new THREE.Group();
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI * 2) / 8;
-    const petal = new THREE.Mesh(res.anisePetalGeo, res.anisePodMat);
-    petal.rotation.y = a;
-    starAniseSub.add(petal);
+  if (variantIndex % 3 === 1) {
+    // Twin ribbed green cardamom pods + woody clove stem
+    const podA = new THREE.Mesh(res.cardamomBodyGeo, res.cardamomMat);
+    podA.position.set(-0.14, 0.04, 0.05);
+    podA.rotation.set(0.4, 0.3, 0.55);
+    const podB = new THREE.Mesh(res.cardamomBodyGeo, res.cardamomMat);
+    podB.scale.setScalar(0.84);
+    podB.position.set(0.18, -0.08, -0.04);
+    podB.rotation.set(-0.35, -0.4, -0.75);
+    const cloveStem = new THREE.Mesh(res.cherryCalyxGeo, res.cloveHeadMat);
+    cloveStem.scale.set(0.9, 1.4, 0.9);
+    cloveStem.position.set(0.02, -0.18, 0.14);
+    cloveStem.rotation.set(0.8, 0.2, 0.3);
+    starAniseSub.add(podA, podB, cloveStem);
+  } else {
+    // Sculpted 8-carpel 3D Star Anise pod with glossy dark seeds + central pedicel nub
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI * 2) / 8 + (i % 2) * 0.06;
+      const carpel = new THREE.Mesh(res.aniseArmGeo, res.anisePodMat);
+      carpel.rotation.y = a;
+      carpel.scale.setScalar(0.92 + ((i * 7) % 3) * 0.07);
+      starAniseSub.add(carpel);
 
-    const seed = new THREE.Mesh(res.aniseSeedGeo, res.aniseSeedMat);
-    seed.position.set(Math.sin(a) * 0.25, 0.075, Math.cos(a) * 0.25);
-    starAniseSub.add(seed);
+      const seed = new THREE.Mesh(res.aniseSeedGeo, res.aniseSeedMat);
+      seed.position.set(Math.sin(a) * 0.24, 0.09, Math.cos(a) * 0.24);
+      seed.rotation.y = a;
+      starAniseSub.add(seed);
+    }
+    const centerStem = new THREE.Mesh(res.cherryCalyxGeo, res.cloveHeadMat);
+    centerStem.scale.set(0.9, 1.2, 0.9);
+    centerStem.position.set(0, -0.08, 0);
+    starAniseSub.add(centerStem);
+    starAniseSub.rotation.x = 0.72;
   }
-  const hubAccent = new THREE.Mesh(res.cherryCalyxGeo, res.saffronFilamentMat);
-  hubAccent.scale.setScalar(1.3);
-  hubAccent.position.set(0, 0.08, 0);
-  starAniseSub.add(hubAccent);
-  starAniseSub.rotation.x = 0.65;
   starAniseSub.visible = false;
 
   group.add(cherrySub, blueberrySub, starAniseSub);
@@ -756,22 +992,18 @@ export function createCompositeBerryGroup(res: SharedBerryResources): {
 }
 
 /**
- * Builds a 3-part composite botanical leaf for background parallax layers.
+ * Builds a composite curved botanical leaf with delicate stem petiole for background parallax layers.
  */
 export function createCompositeLeafGroup(res: SharedBerryResources): THREE.Group {
   const leafGroup = new THREE.Group();
   const blade = new THREE.Mesh(res.leafBladeGeo, res.leafMat);
   blade.rotation.x = 0.25;
 
-  const midrib = new THREE.Mesh(res.cherryStemGeo, res.stemMat);
-  midrib.scale.set(0.35, 0.72, 0.35);
-  midrib.position.set(-0.02, -0.45, 0.02);
+  const petiole = new THREE.Mesh(res.cherryStemGeo, res.stemMat);
+  petiole.scale.set(0.28, 0.32, 0.28);
+  petiole.position.set(0, -0.34, 0.02);
+  petiole.rotation.z = Math.PI;
 
-  const tipAccent = new THREE.Mesh(res.leafBladeGeo, res.stemMat);
-  tipAccent.scale.set(0.25, 0.25, 0.5);
-  tipAccent.position.set(0.06, -0.35, 0.03);
-  tipAccent.rotation.z = -0.5;
-
-  leafGroup.add(blade, midrib, tipAccent);
+  leafGroup.add(blade, petiole);
   return leafGroup;
 }
