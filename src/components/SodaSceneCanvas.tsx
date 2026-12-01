@@ -8,9 +8,12 @@ import {
   createCanLabelTexture,
   createCondensationMaps,
   createBlueberryBloomTexture,
+  createSaffronRiceTexture,
+  createCopperHammeredMaps,
 } from '../three/proceduralTextures';
 import {
   createSodaCanRig,
+  createBiriyaniHandiRig,
   createSharedBerryResources,
   createCompositeBerryGroup,
   createCompositeLeafGroup,
@@ -36,6 +39,7 @@ interface BerryInstanceState {
   group: THREE.Group;
   cherrySub: THREE.Group;
   blueberrySub: THREE.Group;
+  starAniseSub: THREE.Group;
   basePos: THREE.Vector3;
   targetOffset: THREE.Vector2;
   currentRepulsion: THREE.Vector2;
@@ -265,15 +269,21 @@ export default function SodaSceneCanvas({
     const blueTex = createCanLabelTexture('blue', maxAniso);
     const condensationMaps = createCondensationMaps();
     const blueberryBloomTex = createBlueberryBloomTexture();
+    const riceTex = createSaffronRiceTexture(maxAniso);
+    const copperMaps = createCopperHammeredMaps();
 
     const canPivot = new THREE.Group();
-    canPivot.rotation.z = -0.42; // Iconic ~24deg tilt matching the Soda reference
-    canPivot.scale.setScalar(1.42);
+    const initialFlavor = stateRef.current.flavor;
+    canPivot.rotation.z = initialFlavor === 'biriyani' ? -0.14 : -0.42;
+    canPivot.scale.setScalar(initialFlavor === 'biriyani' ? 1.48 : 1.42);
     scene.add(canPivot);
 
-    const initialTex = stateRef.current.flavor === 'blue' ? blueTex : classicTex;
+    const initialTex = initialFlavor === 'blue' ? blueTex : classicTex;
     const canRig = createSodaCanRig(initialTex, condensationMaps, isSoftwareGl);
-    canPivot.add(canRig.root);
+    const biriyaniRig = createBiriyaniHandiRig(riceTex, copperMaps, isSoftwareGl);
+    canRig.root.visible = initialFlavor !== 'biriyani';
+    biriyaniRig.root.visible = initialFlavor === 'biriyani';
+    canPivot.add(canRig.root, biriyaniRig.root);
 
     // Entrance fade/float scale
     canPivot.position.y = -0.08;
@@ -285,11 +295,23 @@ export default function SodaSceneCanvas({
     const leavesBGGroup = new THREE.Group();
     scene.add(leavesBGGroup, berriesBGGroup, berriesFGGroup);
 
+    const applyOrbiterFlavor = (
+      b: {
+        cherrySub: THREE.Group;
+        blueberrySub: THREE.Group;
+        starAniseSub: THREE.Group;
+      },
+      f: FlavorId
+    ) => {
+      b.cherrySub.visible = f === 'classic';
+      b.blueberrySub.visible = f === 'blue';
+      b.starAniseSub.visible = f === 'biriyani';
+    };
+
     const berryStates: BerryInstanceState[] = BERRY_LAYOUT.map((cfg, i) => {
-      const { group, cherrySub, blueberrySub } = createCompositeBerryGroup(sharedBerryRes);
-      const isBlue = stateRef.current.flavor === 'blue';
-      cherrySub.visible = !isBlue;
-      blueberrySub.visible = isBlue;
+      const { group, cherrySub, blueberrySub, starAniseSub } =
+        createCompositeBerryGroup(sharedBerryRes);
+      applyOrbiterFlavor({ cherrySub, blueberrySub, starAniseSub }, initialFlavor);
 
       group.position.set(cfg.x, cfg.y, cfg.z);
       group.scale.setScalar(cfg.scale);
@@ -299,6 +321,7 @@ export default function SodaSceneCanvas({
         group,
         cherrySub,
         blueberrySub,
+        starAniseSub,
         basePos: new THREE.Vector3(cfg.x, cfg.y, cfg.z),
         targetOffset: new THREE.Vector2(0, 0),
         currentRepulsion: new THREE.Vector2(0, 0),
@@ -402,14 +425,28 @@ export default function SodaSceneCanvas({
 
       const cfg = FLAVORS[nextFlavor];
       const body = document.body;
+      body.classList.remove('blue-theme', 'biriyani-theme');
       if (nextFlavor === 'blue') body.classList.add('blue-theme');
-      else body.classList.remove('blue-theme');
+      else if (nextFlavor === 'biriyani') body.classList.add('biriyani-theme');
 
       gsap.to(body, {
         '--bg-inner': cfg.bgInner,
         '--bg-mid': cfg.bgMid,
         '--bg-outer': cfg.bgOuter,
         duration: 1.5,
+        ease: 'power2.inOut',
+      });
+
+      gsap.to(canPivot.rotation, {
+        z: nextFlavor === 'biriyani' ? -0.14 : -0.42,
+        duration: 1.2,
+        ease: 'power2.inOut',
+      });
+      gsap.to(canPivot.scale, {
+        x: nextFlavor === 'biriyani' ? 1.48 : 1.42,
+        y: nextFlavor === 'biriyani' ? 1.48 : 1.42,
+        z: nextFlavor === 'biriyani' ? 1.48 : 1.42,
+        duration: 1.2,
         ease: 'power2.inOut',
       });
 
@@ -438,7 +475,7 @@ export default function SodaSceneCanvas({
         ease: 'power2.inOut',
       });
 
-      // Can 720-degree spin + blur simulation via scale pulse + CSS filter
+      // Can/Handi 720-degree spin + peak model/texture swap
       const spinProxy = { val: 0, blur: 0 };
       gsap.to(spinProxy, {
         val: 360,
@@ -452,8 +489,13 @@ export default function SodaSceneCanvas({
           }
         },
         onComplete: () => {
-          canRig.bodyMaterial.map = nextFlavor === 'blue' ? blueTex : classicTex;
-          canRig.bodyMaterial.needsUpdate = true;
+          const isBiriyani = nextFlavor === 'biriyani';
+          canRig.root.visible = !isBiriyani;
+          biriyaniRig.root.visible = isBiriyani;
+          if (!isBiriyani) {
+            canRig.bodyMaterial.map = nextFlavor === 'blue' ? blueTex : classicTex;
+            canRig.bodyMaterial.needsUpdate = true;
+          }
 
           gsap.to(spinProxy, {
             val: 720,
@@ -474,7 +516,7 @@ export default function SodaSceneCanvas({
         },
       });
 
-      // Berries Implode -> Swap (Cherry <-> Blueberry) -> Explode to new positions
+      // Floating items Implode -> Swap (Cherry <-> Blueberry <-> Star Anise) -> Explode to new positions
       let completedCount = 0;
       berryStates.forEach((b) => {
         const nextOffX = (Math.random() - 0.5) * 1.1;
@@ -487,9 +529,7 @@ export default function SodaSceneCanvas({
           duration: 0.5,
           ease: 'power2.in',
           onComplete: () => {
-            const isBlue = nextFlavor === 'blue';
-            b.cherrySub.visible = !isBlue;
-            b.blueberrySub.visible = isBlue;
+            applyOrbiterFlavor(b, nextFlavor);
           },
         })
           .to(b, { duration: 0.3 })
@@ -580,12 +620,15 @@ export default function SodaSceneCanvas({
       );
       canRig.root.rotation.y = tilt.yawRad;
       canRig.root.rotation.x = tilt.pitchRad;
+      biriyaniRig.root.rotation.y = tilt.yawRad;
+      biriyaniRig.root.rotation.x = tilt.pitchRad;
       canPivot.position.y = Math.sin(elapsed * 1.05) * 0.14;
 
-      // Smooth exploded-can separation
+      // Smooth exploded-view separation
       const targetExplode = st.exploded ? 1 : 0;
       st.explodedValue = expDamp(st.explodedValue, targetExplode, 7, dt);
       canRig.setExplodedAmount(st.explodedValue);
+      biriyaniRig.setExplodedAmount(st.explodedValue);
 
       // Smooth horizon fog color transition
       if (scene.fog instanceof THREE.FogExp2) {
@@ -702,9 +745,13 @@ export default function SodaSceneCanvas({
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       controls.dispose();
       canRig.dispose();
+      biriyaniRig.dispose();
       sharedBerryRes.dispose();
       classicTex.dispose();
       blueTex.dispose();
+      riceTex.dispose();
+      copperMaps.bumpMap.dispose();
+      copperMaps.roughnessMap.dispose();
       condensationMaps.bumpMap.dispose();
       condensationMaps.roughnessMap.dispose();
       blueberryBloomTex.dispose();

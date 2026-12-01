@@ -341,7 +341,146 @@ export function createBlueberryBloomTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Generates crisp procedural 2D can preview thumbnails for the right-side flavor cards
+ * Generates a rich saffron-stained aged basmati rice procedural CanvasTexture for the 3D Biriyani dome.
+ */
+export function createSaffronRiceTexture(maxAnisotropy: number = 4): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#e7c17a';
+  ctx.fillRect(0, 0, size, size);
+
+  let seed = 2025;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  const grainColors = ['#fffbeb', '#fef3c7', '#fde68a', '#f59e0b', '#d97706', '#fbbf24'];
+
+  // Layered individual basmati grains
+  for (let i = 0; i < 2400; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const angle = rand() * Math.PI * 2;
+    const len = 7 + rand() * 7;
+    const wid = 1.8 + rand() * 1.1;
+    const color = grainColors[Math.floor(rand() * grainColors.length)];
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = 'rgba(120, 53, 15, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(0.8, 0.8, len * 0.5, wid * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, len * 0.5, wid * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Caramelized birista onion slivers, saffron threads, and mint flecks
+  for (let i = 0; i < 160; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const angle = rand() * Math.PI * 2;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    const kind = rand();
+    if (kind < 0.45) {
+      ctx.fillStyle = '#7c2d12';
+      ctx.fillRect(-5, -1, 10, 2);
+    } else if (kind < 0.78) {
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(-4, -0.8, 8, 1.5);
+    } else {
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 4.5, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
+/**
+ * Generates paired hammered-copper bump and roughness maps for the Biriyani Handi pot.
+ */
+export function createCopperHammeredMaps(): {
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d')!;
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d')!;
+
+  bCtx.fillStyle = '#888888';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#404040';
+  rCtx.fillRect(0, 0, size, size);
+
+  let seed = 777;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  for (let i = 0; i < 320; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 6 + rand() * 9;
+    const g = bCtx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, '#5a5a5a');
+    g.addColorStop(0.75, '#a8a8a8');
+    g.addColorStop(1, 'rgba(136,136,136,0)');
+    bCtx.fillStyle = g;
+    bCtx.beginPath();
+    bCtx.arc(x, y, r, 0, Math.PI * 2);
+    bCtx.fill();
+
+    rCtx.fillStyle = `rgba(36, 36, 36, ${0.25 + rand() * 0.25})`;
+    rCtx.beginPath();
+    rCtx.arc(x, y, r * 0.85, 0, Math.PI * 2);
+    rCtx.fill();
+  }
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 2);
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(3, 2);
+
+  return { bumpMap, roughnessMap };
+}
+
+/**
+ * Generates crisp procedural 2D preview thumbnails for the right-side carousel cards
  * so cards have zero external URL dependencies.
  */
 export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
@@ -349,11 +488,119 @@ export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
   canvas.width = 240;
   canvas.height = 360;
   const ctx = canvas.getContext('2d')!;
-  const isBlue = flavor === 'blue';
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-
   const cx = 120;
+
+  if (flavor === 'biriyani') {
+    // Drop shadow behind copper handi
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 4, 320, 68, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Subtle rising steam wisps
+    ctx.save();
+    ctx.strokeStyle = 'rgba(254, 243, 199, 0.45)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    for (let i = -1; i <= 1; i++) {
+      const sx = cx + i * 24;
+      ctx.beginPath();
+      ctx.moveTo(sx, 118);
+      ctx.quadraticCurveTo(sx - 10, 92, sx + 4, 68);
+      ctx.quadraticCurveTo(sx + 12, 48, sx - 2, 28);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Brass side handles
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(46, 224, 16, Math.PI * 0.55, Math.PI * 1.45);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(194, 224, 16, -Math.PI * 0.45, Math.PI * 0.45);
+    ctx.stroke();
+
+    // Saffron Basmati Rice Mound
+    const riceGrad = ctx.createRadialGradient(cx - 18, 156, 10, cx, 180, 74);
+    riceGrad.addColorStop(0, '#fffbeb');
+    riceGrad.addColorStop(0.55, '#fbbf24');
+    riceGrad.addColorStop(1, '#b45309');
+    ctx.fillStyle = riceGrad;
+    ctx.beginPath();
+    ctx.ellipse(cx, 192, 68, 56, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    // Grain flecks on rice mound
+    const flecks = [
+      [-32, 170, '#fef3c7'],
+      [-12, 152, '#dc2626'],
+      [18, 164, '#fffbeb'],
+      [36, 178, '#7c2d12'],
+      [-4, 178, '#f59e0b'],
+      [22, 148, '#fef3c7'],
+      [-24, 184, '#b91c1c'],
+      [8, 182, '#fffbeb'],
+    ] as const;
+    for (const [dx, py, col] of flecks) {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.ellipse(cx + dx, py, 5, 2.2, dx * 0.05, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Fresh Mint Garnish on Crown
+    ctx.fillStyle = '#16a34a';
+    ctx.beginPath();
+    ctx.ellipse(cx - 8, 134, 14, 7, -0.45, 0, Math.PI * 2);
+    ctx.ellipse(cx + 9, 136, 13, 6.5, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Copper Handi Belly
+    const potGrad = ctx.createLinearGradient(46, 0, 194, 0);
+    potGrad.addColorStop(0, '#451a03');
+    potGrad.addColorStop(0.3, '#d97706');
+    potGrad.addColorStop(0.5, '#fbbf24');
+    potGrad.addColorStop(0.75, '#b45309');
+    potGrad.addColorStop(1, '#451a03');
+
+    ctx.fillStyle = potGrad;
+    ctx.beginPath();
+    ctx.moveTo(46, 192);
+    ctx.bezierCurveTo(38, 265, 62, 312, cx, 314);
+    ctx.bezierCurveTo(178, 312, 202, 265, 194, 192);
+    ctx.closePath();
+    ctx.fill();
+
+    // Brass rim collar
+    ctx.fillStyle = '#fcd34d';
+    ctx.beginPath();
+    ctx.ellipse(cx, 192, 76, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Front crest label on pot
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold italic 20px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Biriyani', cx, 256);
+    ctx.fillStyle = '#fbcfe8';
+    ctx.fillRect(cx - 28, 264, 56, 2.5);
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.font = 'bold 10px Manrope, sans-serif';
+    ctx.fillText('SAFFRON DUM', cx, 282);
+
+    return canvas.toDataURL('image/png');
+  }
+
+  const isBlue = flavor === 'blue';
   const bodyW = 114;
   const bodyX = cx - bodyW / 2;
   const bodyTop = 68;

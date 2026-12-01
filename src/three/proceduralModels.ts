@@ -242,6 +242,244 @@ export function createSodaCanRig(
   };
 }
 
+export interface BiriyaniHandiRig {
+  root: THREE.Group;
+  setExplodedAmount: (t: number) => void;
+  dispose: () => void;
+}
+
+/**
+ * Builds an 8-part composite 3D Copper Dum Biriyani Handi pot with saffron basmati rice dome,
+ * instanced grains, mint/spice garnish crown, brass handles, and turned dum lid.
+ */
+export function createBiriyaniHandiRig(
+  riceTex: THREE.Texture,
+  copperMaps: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
+  isSoftwareGl: boolean
+): BiriyaniHandiRig {
+  const root = new THREE.Group();
+  const disposables: Array<{ dispose: () => void }> = [];
+
+  // Shared materials with >= 0.25 roughness contrast between shiny metal and matte rice
+  const copperMat = new THREE.MeshPhysicalMaterial({
+    color: 0xd97736,
+    bumpMap: copperMaps.bumpMap,
+    bumpScale: 0.012,
+    roughnessMap: copperMaps.roughnessMap,
+    roughness: 0.28,
+    metalness: 0.9,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 1.4,
+  });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    metalness: 0.94,
+    roughness: 0.14,
+    envMapIntensity: 1.5,
+  });
+  const riceMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: riceTex,
+    roughness: 0.86,
+    metalness: 0.02,
+    envMapIntensity: 0.6,
+  });
+  const mintMat = new THREE.MeshStandardMaterial({
+    color: 0x16a34a,
+    roughness: 0.48,
+    metalness: 0.03,
+  });
+  const saffronMat = new THREE.MeshStandardMaterial({
+    color: 0xdc2626,
+    roughness: 0.52,
+    metalness: 0.02,
+  });
+  disposables.push(copperMat, brassMat, riceMat, mintMat, saffronMat);
+
+  // 1. Copper Handi Vessel (SplineCurve + LatheGeometry)
+  const potCurve = new THREE.SplineCurve([
+    new THREE.Vector2(0.0, -0.78),
+    new THREE.Vector2(0.42, -0.77),
+    new THREE.Vector2(0.78, -0.58),
+    new THREE.Vector2(0.95, -0.22),
+    new THREE.Vector2(0.88, 0.14),
+    new THREE.Vector2(0.75, 0.34),
+    new THREE.Vector2(0.82, 0.42),
+  ]);
+  const potGeo = new THREE.LatheGeometry(potCurve.getPoints(24), 48);
+  potGeo.computeVertexNormals();
+  disposables.push(potGeo);
+  const copperPot = new THREE.Mesh(potGeo, copperMat);
+  copperPot.castShadow = !isSoftwareGl;
+  copperPot.receiveShadow = !isSoftwareGl;
+  root.add(copperPot);
+
+  // 2. Rolled Polished Brass Collar Rim
+  const rimGeo = new THREE.TorusGeometry(0.82, 0.042, 14, 48);
+  rimGeo.rotateX(Math.PI / 2);
+  disposables.push(rimGeo);
+  const brassRim = new THREE.Mesh(rimGeo, brassMat);
+  brassRim.position.y = 0.42;
+  root.add(brassRim);
+
+  // 3. Turned Brass Pedestal Foot Ring
+  const footPoints = [
+    new THREE.Vector2(0.36, -0.86),
+    new THREE.Vector2(0.48, -0.86),
+    new THREE.Vector2(0.45, -0.76),
+    new THREE.Vector2(0.38, -0.76),
+  ];
+  const footGeo = new THREE.LatheGeometry(footPoints, 36);
+  disposables.push(footGeo);
+  const baseFoot = new THREE.Mesh(footGeo, brassMat);
+  root.add(baseFoot);
+
+  // 4. Twin Forged Brass Loop Handles
+  const handleGeo = new THREE.TorusGeometry(0.18, 0.032, 12, 24, Math.PI * 1.15);
+  disposables.push(handleGeo);
+  const handlesGroup = new THREE.Group();
+  const leftHandle = new THREE.Mesh(handleGeo, brassMat);
+  leftHandle.position.set(-0.92, -0.02, 0);
+  leftHandle.rotation.z = Math.PI * 0.42;
+  const rightHandle = new THREE.Mesh(handleGeo, brassMat);
+  rightHandle.position.set(0.92, -0.02, 0);
+  rightHandle.rotation.z = -Math.PI * 0.58;
+  handlesGroup.add(leftHandle, rightHandle);
+  root.add(handlesGroup);
+
+  // 5. Steamed Saffron Basmati Rice Mound
+  const riceCluster = new THREE.Group();
+  const riceCurve = new THREE.SplineCurve([
+    new THREE.Vector2(0.0, 0.72),
+    new THREE.Vector2(0.28, 0.69),
+    new THREE.Vector2(0.55, 0.56),
+    new THREE.Vector2(0.73, 0.36),
+    new THREE.Vector2(0.75, 0.12),
+    new THREE.Vector2(0.0, 0.12),
+  ]);
+  const riceGeo = new THREE.LatheGeometry(riceCurve.getPoints(20), 40);
+  riceGeo.computeVertexNormals();
+  disposables.push(riceGeo);
+  const riceMound = new THREE.Mesh(riceGeo, riceMat);
+  riceCluster.add(riceMound);
+
+  // 6. Instanced Individual Basmati Grains + Birista on Dome Surface (80 instances)
+  const grainGeo = new THREE.CapsuleGeometry(0.015, 0.055, 4, 6);
+  const grainMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.75,
+    metalness: 0.02,
+  });
+  disposables.push(grainGeo, grainMat);
+
+  const grainCount = 80;
+  const grains = new THREE.InstancedMesh(grainGeo, grainMat, grainCount);
+  const dummy = new THREE.Object3D();
+  const grainPalette = [
+    new THREE.Color(0xfffbeb),
+    new THREE.Color(0xfbbf24),
+    new THREE.Color(0xf59e0b),
+    new THREE.Color(0x92400e),
+    new THREE.Color(0xdc2626),
+  ];
+  let seed = 404;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < grainCount; i++) {
+    const theta = rand() * Math.PI * 2;
+    const rad = Math.sqrt(rand()) * 0.66;
+    const domeY = 0.71 - rad * rad * 0.78;
+    dummy.position.set(Math.cos(theta) * rad, domeY, Math.sin(theta) * rad);
+    dummy.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
+    dummy.scale.setScalar(0.8 + rand() * 0.55);
+    dummy.updateMatrix();
+    grains.setMatrixAt(i, dummy.matrix);
+    grains.setColorAt(i, grainPalette[i % grainPalette.length]);
+  }
+  grains.instanceMatrix.needsUpdate = true;
+  if (grains.instanceColor) grains.instanceColor.needsUpdate = true;
+  grains.computeBoundingSphere();
+  riceCluster.add(grains);
+  root.add(riceCluster);
+
+  // 7. Crown Garnish Cluster (Mint Sprig + Cinnamon Quill + Saffron Strands)
+  const garnishGroup = new THREE.Group();
+  const mintShape = new THREE.Shape();
+  mintShape.moveTo(0, 0);
+  mintShape.bezierCurveTo(0.11, 0.08, 0.13, 0.25, 0, 0.38);
+  mintShape.bezierCurveTo(-0.13, 0.25, -0.11, 0.08, 0, 0);
+  const mintLeafGeo = new THREE.ExtrudeGeometry(mintShape, {
+    depth: 0.01,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+  });
+  const cinGeo = new THREE.CylinderGeometry(0.032, 0.036, 0.34, 12);
+  disposables.push(mintLeafGeo, cinGeo);
+
+  for (let i = 0; i < 4; i++) {
+    const leaf = new THREE.Mesh(mintLeafGeo, mintMat);
+    const a = (i * Math.PI) / 2 + 0.3;
+    leaf.position.set(Math.cos(a) * 0.05, 0.71, Math.sin(a) * 0.05);
+    leaf.rotation.set(0.95, a, 0.15);
+    garnishGroup.add(leaf);
+  }
+  const cinnamon = new THREE.Mesh(cinGeo, saffronMat);
+  cinnamon.position.set(-0.08, 0.76, 0.12);
+  cinnamon.rotation.set(1.1, 0.4, 0.8);
+  garnishGroup.add(cinnamon);
+  root.add(garnishGroup);
+
+  // 8. Hovering Hammered Copper Dum Lid with Turned Brass Finial Knob
+  const lidGroup = new THREE.Group();
+  const lidCurve = new THREE.SplineCurve([
+    new THREE.Vector2(0.0, 0.22),
+    new THREE.Vector2(0.24, 0.2),
+    new THREE.Vector2(0.58, 0.1),
+    new THREE.Vector2(0.79, 0.0),
+    new THREE.Vector2(0.84, -0.03),
+  ]);
+  const dumLidGeo = new THREE.LatheGeometry(lidCurve.getPoints(16), 44);
+  const knobGeo = new THREE.SphereGeometry(0.095, 16, 16);
+  const knobStemGeo = new THREE.CylinderGeometry(0.035, 0.05, 0.1, 16);
+  disposables.push(dumLidGeo, knobGeo, knobStemGeo);
+
+  const dumLidMesh = new THREE.Mesh(dumLidGeo, copperMat);
+  const knobStem = new THREE.Mesh(knobStemGeo, brassMat);
+  knobStem.position.y = 0.24;
+  const knobBall = new THREE.Mesh(knobGeo, brassMat);
+  knobBall.position.y = 0.32;
+  lidGroup.add(dumLidMesh, knobStem, knobBall);
+
+  // Floating slightly tilted above the rice mound so the biriyani interior stays showcased
+  lidGroup.position.set(0.18, 1.05, -0.08);
+  lidGroup.rotation.z = -0.26;
+  root.add(lidGroup);
+
+  const setExplodedAmount = (t: number) => {
+    const clamped = Math.max(0, Math.min(1, t));
+    lidGroup.position.y = 1.05 + clamped * 0.62;
+    lidGroup.rotation.z = -0.26 * (1 - clamped);
+    lidGroup.position.x = 0.18 * (1 - clamped);
+    garnishGroup.position.y = clamped * 0.56;
+    riceCluster.position.y = clamped * 0.32;
+    brassRim.position.y = 0.42 + clamped * 0.14;
+    baseFoot.position.y = -clamped * 0.28;
+  };
+
+  return {
+    root,
+    setExplodedAmount,
+    dispose: () => {
+      disposables.forEach((d) => d.dispose());
+    },
+  };
+}
+
 export interface SharedBerryResources {
   cherryBodyGeo: THREE.BufferGeometry;
   cherryBodyMat: THREE.MeshPhysicalMaterial;
@@ -254,11 +492,16 @@ export interface SharedBerryResources {
   blueberryMat: THREE.MeshStandardMaterial;
   blueberryCrownGeo: THREE.BufferGeometry;
   blueberryCrownMat: THREE.MeshStandardMaterial;
+  anisePetalGeo: THREE.BufferGeometry;
+  aniseSeedGeo: THREE.BufferGeometry;
+  anisePodMat: THREE.MeshStandardMaterial;
+  aniseSeedMat: THREE.MeshPhysicalMaterial;
+  saffronFilamentMat: THREE.MeshStandardMaterial;
   dispose: () => void;
 }
 
 /**
- * Creates shared geometries and materials for composite 3D cherries, blueberries, and leaves.
+ * Creates shared geometries and materials for composite 3D cherries, blueberries, star anise spices, and leaves.
  */
 export function createSharedBerryResources(blueberryBloomTex: THREE.Texture): SharedBerryResources {
   // Smooth Cherry heart-dimpled profile via SplineCurve + LatheGeometry
@@ -375,6 +618,47 @@ export function createSharedBerryResources(blueberryBloomTex: THREE.Texture): Sh
     metalness: 0.0,
   });
 
+  // Star Anise pointed boat-pod geometry (for Biriyani spice theme)
+  const petalShape = new THREE.Shape();
+  petalShape.moveTo(0, 0);
+  petalShape.quadraticCurveTo(0.14, 0.12, 0.11, 0.34);
+  petalShape.quadraticCurveTo(0.04, 0.48, 0, 0.52);
+  petalShape.quadraticCurveTo(-0.04, 0.48, -0.11, 0.34);
+  petalShape.quadraticCurveTo(-0.14, 0.12, 0, 0);
+
+  const anisePetalGeo = new THREE.ExtrudeGeometry(petalShape, {
+    depth: 0.08,
+    bevelEnabled: true,
+    bevelThickness: 0.03,
+    bevelSize: 0.025,
+    bevelSegments: 2,
+  });
+  anisePetalGeo.rotateX(-Math.PI / 2);
+
+  const aniseSeedGeo = new THREE.SphereGeometry(0.068, 12, 12);
+  aniseSeedGeo.scale(1.1, 0.72, 0.85);
+
+  const anisePodMat = new THREE.MeshStandardMaterial({
+    color: 0x7c2d12,
+    roughness: 0.65,
+    metalness: 0.08,
+    envMapIntensity: 1.0,
+  });
+  const aniseSeedMat = new THREE.MeshPhysicalMaterial({
+    color: 0x290e05,
+    roughness: 0.16,
+    metalness: 0.1,
+    clearcoat: 0.85,
+    envMapIntensity: 1.4,
+  });
+  const saffronFilamentMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    roughness: 0.4,
+    metalness: 0.2,
+    emissive: 0x78350f,
+    emissiveIntensity: 0.35,
+  });
+
   return {
     cherryBodyGeo,
     cherryBodyMat,
@@ -387,6 +671,11 @@ export function createSharedBerryResources(blueberryBloomTex: THREE.Texture): Sh
     blueberryMat,
     blueberryCrownGeo,
     blueberryCrownMat,
+    anisePetalGeo,
+    aniseSeedGeo,
+    anisePodMat,
+    aniseSeedMat,
+    saffronFilamentMat,
     dispose: () => {
       cherryBodyGeo.dispose();
       cherryBodyMat.dispose();
@@ -399,18 +688,24 @@ export function createSharedBerryResources(blueberryBloomTex: THREE.Texture): Sh
       blueberryMat.dispose();
       blueberryCrownGeo.dispose();
       blueberryCrownMat.dispose();
+      anisePetalGeo.dispose();
+      aniseSeedGeo.dispose();
+      anisePodMat.dispose();
+      aniseSeedMat.dispose();
+      saffronFilamentMat.dispose();
     },
   };
 }
 
 /**
- * Builds a 4-part composite 3D Berry Group containing both Cherry and Blueberry
- * child sub-groups so flavor swaps are instant and GC-free.
+ * Builds a composite 3D floating orbiter Group containing Cherry, Blueberry,
+ * and Star Anise Spice child sub-groups so theme swaps are instant and GC-free.
  */
 export function createCompositeBerryGroup(res: SharedBerryResources): {
   group: THREE.Group;
   cherrySub: THREE.Group;
   blueberrySub: THREE.Group;
+  starAniseSub: THREE.Group;
 } {
   const group = new THREE.Group();
 
@@ -437,8 +732,27 @@ export function createCompositeBerryGroup(res: SharedBerryResources): {
   blueberrySub.add(bBody, bCrown, bNub);
   blueberrySub.visible = false;
 
-  group.add(cherrySub, blueberrySub);
-  return { group, cherrySub, blueberrySub };
+  // Star Anise & Saffron Spice sub-assembly (8-petal wooden pod + glossy seeds + saffron crown)
+  const starAniseSub = new THREE.Group();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI * 2) / 8;
+    const petal = new THREE.Mesh(res.anisePetalGeo, res.anisePodMat);
+    petal.rotation.y = a;
+    starAniseSub.add(petal);
+
+    const seed = new THREE.Mesh(res.aniseSeedGeo, res.aniseSeedMat);
+    seed.position.set(Math.sin(a) * 0.25, 0.075, Math.cos(a) * 0.25);
+    starAniseSub.add(seed);
+  }
+  const hubAccent = new THREE.Mesh(res.cherryCalyxGeo, res.saffronFilamentMat);
+  hubAccent.scale.setScalar(1.3);
+  hubAccent.position.set(0, 0.08, 0);
+  starAniseSub.add(hubAccent);
+  starAniseSub.rotation.x = 0.65;
+  starAniseSub.visible = false;
+
+  group.add(cherrySub, blueberrySub, starAniseSub);
+  return { group, cherrySub, blueberrySub, starAniseSub };
 }
 
 /**

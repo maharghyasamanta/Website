@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { X, Check, ShoppingBag, Star } from 'lucide-react';
 import {
   FLAVORS,
+  FLAVOR_ORDER,
   ECO_METRICS,
   CUSTOMER_REVIEWS,
   type FlavorId,
@@ -80,13 +81,13 @@ export function SectionDrawer({
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-3">
               <p className="text-sm text-white/75">{current.berryLabel}</p>
-              <div className="flex gap-2">
-                {(['classic', 'blue'] as FlavorId[]).map((id) => (
+              <div className="flex flex-wrap gap-2">
+                {FLAVOR_ORDER.map((id) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => onSelectFlavor(id)}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       flavor === id
                         ? 'bg-[#fbcfe8] text-[#011d17]'
                         : 'bg-white/10 text-white hover:bg-white/20'
@@ -186,14 +187,17 @@ interface ShopModalProps {
 }
 
 export function ShopModal({ open, flavor, onClose, onSelectFlavor }: ShopModalProps) {
-  const [packCount, setPackCount] = useState<1 | 6 | 12 | 24>(6);
+  const [packCount, setPackCount] = useState<number>(6);
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
 
   if (!open) return null;
 
   const cfg = FLAVORS[flavor];
-  const pricing = calculatePackTotal(cfg.price, packCount, quantity);
+  const effectivePack = cfg.packSizes.includes(packCount)
+    ? packCount
+    : cfg.packSizes[1] ?? cfg.packSizes[0];
+  const pricing = calculatePackTotal(cfg.price, effectivePack, quantity);
 
   const handleCheckout = () => {
     setAdded(true);
@@ -207,11 +211,11 @@ export function ShopModal({ open, flavor, onClose, onSelectFlavor }: ShopModalPr
       aria-label="Shop Diet Soda"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
     >
-      <div className="soda-modal-surface w-full max-w-md rounded-3xl p-6 text-white">
+      <div className="soda-modal-surface w-full max-w-lg rounded-3xl p-6 text-white">
         <div className="flex items-center justify-between border-b border-white/10 pb-4">
           <div className="flex items-center gap-2.5">
             <ShoppingBag className="w-5 h-5 text-[#fbcfe8]" />
-            <h2 className="text-lg font-semibold">Order Diet Soda</h2>
+            <h2 className="text-lg font-semibold">Order {cfg.name}</h2>
           </div>
           <button
             type="button"
@@ -225,21 +229,21 @@ export function ShopModal({ open, flavor, onClose, onSelectFlavor }: ShopModalPr
 
         <div className="mt-5 space-y-5">
           <div>
-            <span className="text-xs font-medium text-white/70">Select Flavor</span>
-            <div className="mt-2 grid grid-cols-2 gap-2.5">
-              {(['classic', 'blue'] as FlavorId[]).map((id) => (
+            <span className="text-xs font-medium text-white/70">Select Item</span>
+            <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {FLAVOR_ORDER.map((id) => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => onSelectFlavor(id)}
-                  className={`rounded-2xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                  className={`rounded-2xl border px-3 py-2.5 text-left transition-colors cursor-pointer ${
                     flavor === id
                       ? 'border-[#fbcfe8] bg-white/15'
                       : 'border-white/15 bg-white/5 hover:bg-white/10'
                   }`}
                 >
                   <div className="text-sm font-semibold">{FLAVORS[id].name}</div>
-                  <div className="text-xs text-white/65">{FLAVORS[id].berryLabel}</div>
+                  <div className="text-[11px] text-white/65 truncate">{FLAVORS[id].berryLabel}</div>
                 </button>
               ))}
             </div>
@@ -248,13 +252,13 @@ export function ShopModal({ open, flavor, onClose, onSelectFlavor }: ShopModalPr
           <div>
             <span className="text-xs font-medium text-white/70">Pack Size</span>
             <div className="mt-2 grid grid-cols-4 gap-2">
-              {([1, 6, 12, 24] as const).map((count) => (
+              {cfg.packSizes.map((count) => (
                 <button
                   key={count}
                   type="button"
                   onClick={() => setPackCount(count)}
                   className={`rounded-xl border py-2 text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
-                    packCount === count
+                    effectivePack === count
                       ? 'border-[#fbcfe8] bg-[#fbcfe8] text-[#011d17]'
                       : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
                   }`}

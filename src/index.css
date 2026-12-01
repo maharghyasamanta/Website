@@ -46,6 +46,12 @@ body.blue-theme {
   --bg-outer: #010c14;
 }
 
+body.biriyani-theme {
+  --bg-inner: #a14d12;
+  --bg-mid: #4f1e07;
+  --bg-outer: #140702;
+}
+
 .font-heading {
   font-family: var(--font-heading);
 }
@@ -78,6 +84,10 @@ body.blue-theme .soda-glass-surface {
   background: rgba(6, 18, 34, 0.76);
 }
 
+body.biriyani-theme .soda-glass-surface {
+  background: rgba(34, 15, 6, 0.78);
+}
+
 .soda-modal-surface {
   background: rgba(5, 19, 16, 0.95);
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -86,6 +96,10 @@ body.blue-theme .soda-glass-surface {
 
 body.blue-theme .soda-modal-surface {
   background: rgba(5, 15, 30, 0.95);
+}
+
+body.biriyani-theme .soda-modal-surface {
+  background: rgba(28, 12, 5, 0.96);
 }
 
 .flavor-card {

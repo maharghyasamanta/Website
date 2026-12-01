@@ -144,16 +144,38 @@ export function validateContactForm(input: ContactFormInput): ContactValidationR
 }
 
 /**
+ * Cycles through an ordered list of flavor/item IDs.
+ */
+export function getNextFlavorId<T extends string>(
+  order: readonly T[],
+  current: T,
+  direction: 1 | -1 = 1
+): T {
+  const idx = order.indexOf(current);
+  if (idx === -1) return order[0];
+  const nextIdx = (idx + direction + order.length) % order.length;
+  return order[nextIdx];
+}
+
+/**
  * Calculates pack pricing with multi-pack savings.
  */
 export function calculatePackTotal(
   unitPrice: number,
-  packCount: 1 | 6 | 12 | 24,
+  packCount: number,
   quantity: number
 ): { subtotal: number; discountRate: number; total: number } {
+  const safePack = Math.max(1, Math.floor(packCount));
   const safeQty = Math.max(1, Math.floor(quantity));
-  const discountRate = packCount === 24 ? 0.15 : packCount === 12 ? 0.1 : packCount === 6 ? 0.05 : 0;
-  const subtotal = Number((unitPrice * packCount * safeQty).toFixed(2));
+  const discountRate =
+    safePack >= 24
+      ? 0.15
+      : safePack >= 12
+        ? 0.1
+        : safePack >= 4
+          ? 0.05
+          : 0;
+  const subtotal = Number((unitPrice * safePack * safeQty).toFixed(2));
   const total = Number((subtotal * (1 - discountRate)).toFixed(2));
   return { subtotal, discountRate, total };
 }

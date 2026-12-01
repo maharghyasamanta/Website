@@ -8,6 +8,7 @@ import {
   computeBerryFloat,
   validateContactForm,
   calculatePackTotal,
+  getNextFlavorId,
   PARALLAX_MULTIPLIERS,
 } from './sodaPhysics';
 
@@ -69,7 +70,7 @@ test('validateContactForm rejects invalid inputs and accepts complete entries', 
   const good = validateContactForm({
     name: 'Alex Rivera',
     email: 'alex@dietsoda.co',
-    message: 'Interested in stocking Diet Classic and Zero Lime.',
+    message: 'Interested in stocking Diet Classic, Zero Lime, and Biriyani.',
   });
   assert.equal(good.valid, true);
   assert.deepEqual(good.errors, {});
@@ -83,4 +84,16 @@ test('calculatePackTotal applies pack discounts accurately', () => {
   const case24 = calculatePackTotal(2.99, 24, 1);
   assert.equal(case24.discountRate, 0.15);
   assert.equal(case24.total, 61);
+
+  const biriyaniFeast = calculatePackTotal(12.99, 4, 1);
+  assert.equal(biriyaniFeast.discountRate, 0.05);
+  assert.equal(biriyaniFeast.total, 49.36);
+});
+
+test('getNextFlavorId cycles forward and backward across 3 items', () => {
+  const order = ['classic', 'blue', 'biriyani'] as const;
+  assert.equal(getNextFlavorId(order, 'classic', 1), 'blue');
+  assert.equal(getNextFlavorId(order, 'blue', 1), 'biriyani');
+  assert.equal(getNextFlavorId(order, 'biriyani', 1), 'classic');
+  assert.equal(getNextFlavorId(order, 'classic', -1), 'biriyani');
 });

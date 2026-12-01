@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronUp, ChevronDown, RotateCcw, Layers, RefreshCw } from 'lucide-react';
-import type { FlavorId } from '../data/flavors';
+import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
+import { getNextFlavorId } from '../three/sodaPhysics';
 
 interface ControlsDockProps {
   flavor: FlavorId;
@@ -24,6 +25,7 @@ export default function ControlsDock({
   onSelectFlavor,
 }: ControlsDockProps) {
   const [expanded, setExpanded] = useState(false);
+  const nextFlavor = getNextFlavorId(FLAVOR_ORDER, flavor, 1);
 
   return (
     <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center pointer-events-none">
@@ -47,11 +49,11 @@ export default function ControlsDock({
         >
           <button
             type="button"
-            onClick={() => onSelectFlavor(flavor === 'classic' ? 'blue' : 'classic')}
+            onClick={() => onSelectFlavor(nextFlavor)}
             disabled={isSwitching}
             className="whitespace-nowrap rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-xs font-semibold text-white transition-colors cursor-pointer"
           >
-            {flavor === 'classic' ? 'Switch to Zero Lime' : 'Switch to Diet Classic'}
+            Switch to {FLAVORS[nextFlavor].name}
           </button>
 
           <button
@@ -79,7 +81,7 @@ export default function ControlsDock({
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
-            <span>Exploded Can</span>
+            <span>Exploded View</span>
           </button>
 
           <button

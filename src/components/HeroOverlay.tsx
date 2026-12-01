@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
-import { FLAVORS, type FlavorId } from '../data/flavors';
+import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
+import { getNextFlavorId } from '../three/sodaPhysics';
 
 interface HeroOverlayProps {
   flavor: FlavorId;
@@ -15,12 +16,20 @@ export default function HeroOverlay({
   onSelectFlavor,
   onOpenShop,
 }: HeroOverlayProps) {
-  const classicThumb = useMemo(() => createCardCanThumbnailDataUrl('classic'), []);
-  const blueThumb = useMemo(() => createCardCanThumbnailDataUrl('blue'), []);
+  const thumbnails = useMemo<Record<FlavorId, string>>(
+    () => ({
+      classic: createCardCanThumbnailDataUrl('classic'),
+      blue: createCardCanThumbnailDataUrl('blue'),
+      biriyani: createCardCanThumbnailDataUrl('biriyani'),
+    }),
+    []
+  );
 
-  const toggleFlavor = () => {
+  const current = FLAVORS[flavor];
+
+  const handleStep = (direction: -1 | 1) => {
     if (isSwitching) return;
-    onSelectFlavor(flavor === 'classic' ? 'blue' : 'classic');
+    onSelectFlavor(getNextFlavorId(FLAVOR_ORDER, flavor, direction));
   };
 
   return (
@@ -29,13 +38,13 @@ export default function HeroOverlay({
       <div className="flex flex-col justify-between py-6 max-w-[420px] max-md:py-0 max-md:max-w-full">
         <div className="flex flex-col gap-6 max-md:gap-3.5">
           <h1 className="main-title select-none">
-            <span>Pure</span>
+            <span>{current.heroLines[0]}</span>
             <br />
-            <span>Zero</span>
+            <span>{current.heroLines[1]}</span>
           </h1>
 
           <p className="text-[16px] max-md:text-sm leading-[1.6] text-white/80 max-w-[380px] max-md:rounded-2xl max-md:bg-black/30 max-md:p-3">
-            Unleash the crisp taste of zero sugar. Refreshment redefined in every bubble — all in one sleek design.
+            {current.heroDescription}
           </p>
 
           <div className="pt-1 pointer-events-auto">
@@ -86,64 +95,48 @@ export default function HeroOverlay({
         </div>
       </div>
 
-      {/* Right Column: Flavor Carousel Cards + Arrows + Side Headline */}
-      <div className="flex flex-col items-end justify-between py-6 w-[430px] max-md:w-full max-md:items-center max-md:py-0 max-md:mt-auto">
+      {/* Right Column: 3-Item Carousel Cards + Arrows + Side Headline */}
+      <div className="flex flex-col items-end justify-between py-6 w-[440px] max-md:w-full max-md:items-center max-md:py-0 max-md:mt-auto">
         <div className="pointer-events-auto flex flex-col items-end gap-4 max-md:items-center mt-10 max-md:mt-16">
-          <div className="flex items-end gap-4">
-            {/* Classic Card */}
-            <button
-              type="button"
-              onClick={() => onSelectFlavor('classic')}
-              disabled={isSwitching}
-              aria-pressed={flavor === 'classic'}
-              data-flavor="classic"
-              className={`flavor-card ${flavor === 'classic' ? 'active' : ''} relative flex w-[136px] max-md:w-[126px] flex-col items-center gap-4 max-md:gap-2 rounded-[28px] px-4 pt-16 max-md:pt-12 pb-4 text-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbcfe8]`}
-            >
-              <img
-                src={classicThumb}
-                alt="Diet Classic Can"
-                className="flavor-card-img -mt-28 max-md:-mt-20 w-[124px] max-md:w-[96px] h-auto drop-shadow-[0_18px_30px_rgba(0,0,0,0.5)]"
-              />
-              <div className="flex flex-col gap-0.5 text-[12px] w-full">
-                <span className="font-semibold text-white whitespace-nowrap">
-                  {FLAVORS.classic.name}
-                </span>
-                <span className="text-white/70 tabular-nums">
-                  ${FLAVORS.classic.price.toFixed(2)}
-                </span>
-              </div>
-            </button>
-
-            {/* Zero Lime Card */}
-            <button
-              type="button"
-              onClick={() => onSelectFlavor('blue')}
-              disabled={isSwitching}
-              aria-pressed={flavor === 'blue'}
-              data-flavor="blue"
-              className={`flavor-card ${flavor === 'blue' ? 'active' : ''} relative flex w-[136px] max-md:w-[126px] flex-col items-center gap-4 max-md:gap-2 rounded-[28px] px-4 pt-16 max-md:pt-12 pb-4 text-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbcfe8]`}
-            >
-              <img
-                src={blueThumb}
-                alt="Zero Lime Can"
-                className="flavor-card-img -mt-28 max-md:-mt-20 w-[124px] max-md:w-[96px] h-auto brightness-90 drop-shadow-[0_18px_30px_rgba(0,0,0,0.5)]"
-              />
-              <div className="flex flex-col gap-0.5 text-[12px] w-full">
-                <span className="font-semibold text-white whitespace-nowrap">
-                  {FLAVORS.blue.name}
-                </span>
-                <span className="text-white/70 tabular-nums">
-                  ${FLAVORS.blue.price.toFixed(2)}
-                </span>
-              </div>
-            </button>
+          <div className="flex items-end gap-3.5 max-md:gap-2">
+            {FLAVOR_ORDER.map((id) => {
+              const item = FLAVORS[id];
+              const active = flavor === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onSelectFlavor(id)}
+                  disabled={isSwitching}
+                  aria-pressed={active}
+                  data-flavor={id}
+                  className={`flavor-card ${active ? 'active' : ''} relative flex w-[128px] max-md:w-[106px] flex-col items-center gap-3.5 max-md:gap-1.5 rounded-[26px] max-md:rounded-[22px] px-3 max-md:px-2 pt-14 max-md:pt-10 pb-3.5 max-md:pb-3 text-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbcfe8]`}
+                >
+                  <img
+                    src={thumbnails[id]}
+                    alt={`${item.name} preview`}
+                    className={`flavor-card-img -mt-24 max-md:-mt-16 w-[112px] max-md:w-[82px] h-auto drop-shadow-[0_18px_30px_rgba(0,0,0,0.5)] ${
+                      id === 'blue' ? 'brightness-90' : ''
+                    }`}
+                  />
+                  <div className="flex flex-col gap-0.5 text-[12px] max-md:text-[11px] w-full">
+                    <span className="font-semibold text-white whitespace-nowrap truncate">
+                      {item.name}
+                    </span>
+                    <span className="text-white/70 tabular-nums">
+                      ${item.price.toFixed(2)}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
 
           {/* Carousel Navigation Arrows */}
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={toggleFlavor}
+              onClick={() => handleStep(-1)}
               disabled={isSwitching}
               aria-label="Previous flavor"
               className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#fbcfe8]"
@@ -152,7 +145,7 @@ export default function HeroOverlay({
             </button>
             <button
               type="button"
-              onClick={toggleFlavor}
+              onClick={() => handleStep(1)}
               disabled={isSwitching}
               aria-label="Next flavor"
               className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#fbcfe8]"
@@ -164,9 +157,9 @@ export default function HeroOverlay({
 
         {/* Bottom Right Headline */}
         <h2 className="side-title select-none text-right max-md:text-center max-md:mt-4">
-          <span>Refreshingly</span>
+          <span>{current.sideLines[0]}</span>
           <br />
-          <span>Clean</span>
+          <span>{current.sideLines[1]}</span>
         </h2>
       </div>
     </main>

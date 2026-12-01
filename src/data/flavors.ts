@@ -1,4 +1,4 @@
-export type FlavorId = 'classic' | 'blue';
+export type FlavorId = 'classic' | 'blue' | 'biriyani';
 
 export type NavSectionId = 'home' | 'ingredients' | 'taste' | 'eco' | 'reviews';
 
@@ -9,6 +9,10 @@ export interface FlavorConfig {
   price: number;
   volumeLabel: string;
   berryLabel: string;
+  heroLines: [string, string];
+  heroDescription: string;
+  sideLines: [string, string];
+  packSizes: readonly number[];
   bgInner: string;
   bgMid: string;
   bgOuter: string;
@@ -21,6 +25,8 @@ export interface FlavorConfig {
   tasteProfile: Array<{ label: string; score: number }>;
 }
 
+export const FLAVOR_ORDER: readonly FlavorId[] = ['classic', 'blue', 'biriyani'] as const;
+
 export const FLAVORS: Record<FlavorId, FlavorConfig> = {
   classic: {
     id: 'classic',
@@ -29,6 +35,11 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
     price: 2.99,
     volumeLabel: '350ml',
     berryLabel: 'Tart Cherry & Guaraná',
+    heroLines: ['Pure', 'Zero'],
+    heroDescription:
+      'Unleash the crisp taste of zero sugar. Refreshment redefined in every bubble — all in one sleek design.',
+    sideLines: ['Refreshingly', 'Clean'],
+    packSizes: [1, 6, 12, 24],
     bgInner: '#0b8a78',
     bgMid: '#044e3b',
     bgOuter: '#011411',
@@ -42,10 +53,26 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
       'Bright orchard cherry finish with micro-effervescence',
     ],
     ingredients: [
-      { name: 'Triple-Filtered Sparkling Water', detail: 'High-pressure carbonation for fine champagne-grade bubbles', amount: '98.4%' },
-      { name: 'Guaraná Seed Extract', detail: 'Rainforest-sourced botanical extract for clean lift', amount: '120mg' },
-      { name: 'Wild Tart Cherry Essence', detail: 'Steam-distilled natural fruit aromatics, zero artificial dyes', amount: '0.8%' },
-      { name: 'Plant-Derived Erythritol & Stevia', detail: 'Zero-glycemic natural sweetness with zero bitter aftertaste', amount: '0g Sugar' },
+      {
+        name: 'Triple-Filtered Sparkling Water',
+        detail: 'High-pressure carbonation for fine champagne-grade bubbles',
+        amount: '98.4%',
+      },
+      {
+        name: 'Guaraná Seed Extract',
+        detail: 'Rainforest-sourced botanical extract for clean lift',
+        amount: '120mg',
+      },
+      {
+        name: 'Wild Tart Cherry Essence',
+        detail: 'Steam-distilled natural fruit aromatics, zero artificial dyes',
+        amount: '0.8%',
+      },
+      {
+        name: 'Plant-Derived Erythritol & Stevia',
+        detail: 'Zero-glycemic natural sweetness with zero bitter aftertaste',
+        amount: '0g Sugar',
+      },
     ],
     tasteProfile: [
       { label: 'Crispness', score: 96 },
@@ -61,6 +88,11 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
     price: 2.99,
     volumeLabel: '350ml',
     berryLabel: 'Wild Blueberry & Lime',
+    heroLines: ['Pure', 'Zero'],
+    heroDescription:
+      'Unleash the crisp taste of zero sugar. Refreshment redefined in every bubble — all in one sleek design.',
+    sideLines: ['Refreshingly', 'Clean'],
+    packSizes: [1, 6, 12, 24],
     bgInner: '#0b4f8a',
     bgMid: '#04294e',
     bgOuter: '#010c14',
@@ -74,10 +106,26 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
       'Ice-filtered mineral balance for ultra-clean refreshment',
     ],
     ingredients: [
-      { name: 'Triple-Filtered Sparkling Water', detail: 'Micro-pearled mineral water chilled to 3°C prior to canning', amount: '98.2%' },
-      { name: 'Key Lime Peel Oil', detail: 'Cold-pressed citrus aromatics for sharp zesty brightness', amount: '0.9%' },
-      { name: 'Nordic Blueberry Infusion', detail: 'Antioxidant-rich wild berry essence with crisp acidity', amount: '0.9%' },
-      { name: 'Botanical Electrolyte Blend', detail: 'Trace sea minerals for balanced mouthfeel', amount: '45mg' },
+      {
+        name: 'Triple-Filtered Sparkling Water',
+        detail: 'Micro-pearled mineral water chilled to 3°C prior to canning',
+        amount: '98.2%',
+      },
+      {
+        name: 'Key Lime Peel Oil',
+        detail: 'Cold-pressed citrus aromatics for sharp zesty brightness',
+        amount: '0.9%',
+      },
+      {
+        name: 'Nordic Blueberry Infusion',
+        detail: 'Antioxidant-rich wild berry essence with crisp acidity',
+        amount: '0.9%',
+      },
+      {
+        name: 'Botanical Electrolyte Blend',
+        detail: 'Trace sea minerals for balanced mouthfeel',
+        amount: '45mg',
+      },
     ],
     tasteProfile: [
       { label: 'Citrus Zest', score: 95 },
@@ -86,12 +134,77 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
       { label: 'Clean Finish', score: 97 },
     ],
   },
+  biriyani: {
+    id: 'biriyani',
+    name: 'Biriyani',
+    tagline: 'Slow-Cooked Saffron Dum & Toasted Whole Spices',
+    price: 12.99,
+    volumeLabel: '480g Handi',
+    berryLabel: 'Saffron, Star Anise & Mint',
+    heroLines: ['Royal', 'Biriyani'],
+    heroDescription:
+      'Aged long-grain basmati slow-steamed in a sealed copper handi with Kashmiri saffron, crispy shallots, and garden mint.',
+    sideLines: ['Aromatically', 'Spiced'],
+    packSizes: [1, 2, 4, 6],
+    bgInner: '#a14d12',
+    bgMid: '#4f1e07',
+    bgOuter: '#140702',
+    fogHex: 0x260d03,
+    canPrimaryHex: '#b45309',
+    canSecondaryHex: '#5c2108',
+    canAccentHex: '#fbbf24',
+    notes: [
+      '480g Copper Handi · Slow Dum Sealed',
+      '100% aged Himalayan basmati steamed over glowing charcoal',
+      'Infused with Grade-A saffron strands & toasted whole garam masala',
+    ],
+    ingredients: [
+      {
+        name: 'Aged Himalayan Basmati',
+        detail: 'Two-year cured extra-long grain rice steamed to fluffy separation',
+        amount: '58%',
+      },
+      {
+        name: 'Kashmiri Saffron & Ghee',
+        detail: 'Hand-steeped crimson saffron threads folded with clarified butter',
+        amount: '18g',
+      },
+      {
+        name: 'Whole Spiced Masala',
+        detail: 'Toasted star anise, green cardamom pods, mace, and black cloves',
+        amount: '14g',
+      },
+      {
+        name: 'Crispy Shallots & Fresh Mint',
+        detail: 'Golden caramelized birista onions layered with cool garden herbs',
+        amount: '42g',
+      },
+    ],
+    tasteProfile: [
+      { label: 'Spice Aroma', score: 98 },
+      { label: 'Saffron Depth', score: 94 },
+      { label: 'Heat Warmth', score: 82 },
+      { label: 'Grain Fluff', score: 97 },
+    ],
+  },
 };
 
 export const ECO_METRICS = [
-  { metric: '100%', title: 'Infinitely Recyclable Aluminum', detail: 'BPA-free liner and featherweight 13g aerospace-grade aluminum shell.' },
-  { metric: '42%', title: 'Lower Carbon Canning', detail: 'Powered by 100% hydroelectric and solar microgrid bottling lines.' },
-  { metric: '0g', title: 'Refined Sugar & Plastics', detail: 'Zero plastic six-pack rings—shipped exclusively in FSC-certified pulp sleeves.' },
+  {
+    metric: '100%',
+    title: 'Infinitely Recyclable Aluminum',
+    detail: 'BPA-free liner and featherweight 13g aerospace-grade aluminum shell.',
+  },
+  {
+    metric: '42%',
+    title: 'Lower Carbon Canning',
+    detail: 'Powered by 100% hydroelectric and solar microgrid bottling lines.',
+  },
+  {
+    metric: '0g',
+    title: 'Refined Sugar & Plastics',
+    detail: 'Zero plastic six-pack rings—shipped exclusively in FSC-certified pulp sleeves.',
+  },
 ];
 
 export const CUSTOMER_REVIEWS = [
@@ -99,18 +212,21 @@ export const CUSTOMER_REVIEWS = [
     author: 'Camila Mendes',
     role: 'Beverage Sommelier · São Paulo',
     rating: 5,
-    quote: 'Finally a zero-sugar soda with real botanical spine. The carbonation feels razor-sharp and never syrupy.',
+    quote:
+      'Finally a zero-sugar soda with real botanical spine. The carbonation feels razor-sharp and never syrupy.',
   },
   {
     author: 'Marcus Vance',
     role: 'Industrial Designer · Portland',
     rating: 5,
-    quote: 'Zero Lime hits like chilled sparkling mineral water dressed up with wild blueberry and crisp citrus oil.',
+    quote:
+      'Zero Lime hits like chilled sparkling mineral water dressed up with wild blueberry and crisp citrus oil.',
   },
   {
     author: 'Elena Rostova',
     role: 'Endurance Cyclist · Zurich',
     rating: 5,
-    quote: 'Diet Classic gives a clean lift after long climbs without the heavy sweetener crash.',
+    quote:
+      'Diet Classic gives a clean lift after long climbs, and pairing it with the smoky Biriyani handi is unreal.',
   },
 ];
