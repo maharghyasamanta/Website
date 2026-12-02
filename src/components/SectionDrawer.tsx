@@ -8,7 +8,7 @@ import {
   type FlavorId,
   type NavSectionId,
 } from '../data/flavors';
-import { calculatePackTotal, validateContactForm } from '../three/sodaPhysics';
+import { calculatePackTotal, validateContactForm, formatInr } from '../three/sodaPhysics';
 
 interface SectionDrawerProps {
   activeSection: NavSectionId;
@@ -300,7 +300,7 @@ export function ShopModal({ open, flavor, onClose, onSelectFlavor }: ShopModalPr
                   : 'Single can pricing'}
               </div>
               <div className="text-2xl font-bold tabular-nums text-white">
-                ${pricing.total.toFixed(2)}
+                {formatInr(pricing.total)}
               </div>
             </div>
             <button

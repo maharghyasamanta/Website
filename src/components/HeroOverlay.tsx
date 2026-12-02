@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
-import { getNextFlavorId } from '../three/sodaPhysics';
+import { getNextFlavorId, formatInr } from '../three/sodaPhysics';
 
 interface HeroOverlayProps {
   flavor: FlavorId;
@@ -34,8 +34,8 @@ export default function HeroOverlay({
 
   return (
     <main className="relative z-30 flex h-screen w-full items-stretch justify-between px-[4%] pt-24 pb-10 pointer-events-none max-md:flex-col max-md:h-auto max-md:min-h-screen max-md:gap-6 max-md:pt-20 max-md:pb-24">
-      {/* Left Column: Headline + Copy + Shop Now + Award Badge */}
-      <div className="flex flex-col justify-between py-6 max-w-[420px] max-md:py-0 max-md:max-w-full">
+      {/* Left Column: Headline + Copy + Shop Now */}
+      <div className="flex flex-col justify-start py-6 max-w-[420px] max-md:py-0 max-md:max-w-full">
         <div className="flex flex-col gap-6 max-md:gap-3.5">
           <h1 className="main-title select-none">
             <span>{current.heroLines[0]}</span>
@@ -61,36 +61,6 @@ export default function HeroOverlay({
                 +
               </span>
             </button>
-          </div>
-        </div>
-
-        {/* Bottom Award Badge */}
-        <div className="mt-auto pt-8 flex items-center gap-3.5 max-md:hidden">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/10 border border-white/15 shrink-0">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M12 15L15 18L19 14"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M7 10L12 15L17 10"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </div>
-          <div className="flex flex-col">
-            <span className="text-[11px] tracking-[0.12em] text-white/65 font-medium">
-              DESIGN AWARDS
-            </span>
-            <span className="text-[13px] font-semibold text-white">
-              PREMIUM BEVERAGE 2025
-            </span>
           </div>
         </div>
       </div>
@@ -124,7 +94,7 @@ export default function HeroOverlay({
                       {item.name}
                     </span>
                     <span className="text-white/70 tabular-nums">
-                      ${item.price.toFixed(2)}
+                      {formatInr(item.price)}
                     </span>
                   </div>
                 </button>

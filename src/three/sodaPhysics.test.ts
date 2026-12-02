@@ -8,6 +8,7 @@ import {
   computeBerryFloat,
   validateContactForm,
   calculatePackTotal,
+  formatInr,
   getNextFlavorId,
   PARALLAX_MULTIPLIERS,
 } from './sodaPhysics';
@@ -77,17 +78,23 @@ test('validateContactForm rejects invalid inputs and accepts complete entries', 
 });
 
 test('calculatePackTotal applies pack discounts accurately', () => {
-  const single = calculatePackTotal(2.99, 1, 2);
-  assert.equal(single.subtotal, 5.98);
-  assert.equal(single.total, 5.98);
+  const single = calculatePackTotal(249, 1, 2);
+  assert.equal(single.subtotal, 498);
+  assert.equal(single.total, 498);
 
-  const case24 = calculatePackTotal(2.99, 24, 1);
+  const case24 = calculatePackTotal(249, 24, 1);
   assert.equal(case24.discountRate, 0.15);
-  assert.equal(case24.total, 61);
+  assert.equal(case24.total, 5079.6);
 
-  const biriyaniFeast = calculatePackTotal(12.99, 4, 1);
+  const biriyaniFeast = calculatePackTotal(1099, 4, 1);
   assert.equal(biriyaniFeast.discountRate, 0.05);
-  assert.equal(biriyaniFeast.total, 49.36);
+  assert.equal(biriyaniFeast.total, 4176.2);
+});
+
+test('formatInr formats Indian Rupee values cleanly', () => {
+  assert.equal(formatInr(249), '₹249');
+  assert.equal(formatInr(1099), '₹1,099');
+  assert.equal(formatInr(4176.2), '₹4,176.20');
 });
 
 test('getNextFlavorId cycles forward and backward across 3 items', () => {

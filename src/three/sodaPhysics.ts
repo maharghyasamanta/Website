@@ -179,3 +179,15 @@ export function calculatePackTotal(
   const total = Number((subtotal * (1 - discountRate)).toFixed(2));
   return { subtotal, discountRate, total };
 }
+
+/**
+ * Formats a numeric price in Indian Rupees (INR) with en-IN grouping.
+ */
+export function formatInr(amount: number): string {
+  const isWhole = Math.abs(amount - Math.round(amount)) < 0.005;
+  const formatted = new Intl.NumberFormat('en-IN', {
+    minimumFractionDigits: isWhole ? 0 : 2,
+    maximumFractionDigits: isWhole ? 0 : 2,
+  }).format(isWhole ? Math.round(amount) : amount);
+  return `₹${formatted}`;
+}
