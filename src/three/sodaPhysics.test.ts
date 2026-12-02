@@ -78,23 +78,23 @@ test('validateContactForm rejects invalid inputs and accepts complete entries', 
 });
 
 test('calculatePackTotal applies pack discounts accurately', () => {
-  const single = calculatePackTotal(249, 1, 2);
-  assert.equal(single.subtotal, 498);
-  assert.equal(single.total, 498);
+  const single = calculatePackTotal(60, 1, 2);
+  assert.equal(single.subtotal, 120);
+  assert.equal(single.total, 120);
 
-  const case24 = calculatePackTotal(249, 24, 1);
+  const case24 = calculatePackTotal(60, 24, 1);
   assert.equal(case24.discountRate, 0.15);
-  assert.equal(case24.total, 5079.6);
+  assert.equal(case24.total, 1224);
 
-  const biriyaniFeast = calculatePackTotal(1099, 4, 1);
+  const biriyaniFeast = calculatePackTotal(150, 4, 1);
   assert.equal(biriyaniFeast.discountRate, 0.05);
-  assert.equal(biriyaniFeast.total, 4176.2);
+  assert.equal(biriyaniFeast.total, 570);
 });
 
 test('formatInr formats Indian Rupee values cleanly', () => {
-  assert.equal(formatInr(249), '₹249');
-  assert.equal(formatInr(1099), '₹1,099');
-  assert.equal(formatInr(4176.2), '₹4,176.20');
+  assert.equal(formatInr(60), '₹60');
+  assert.equal(formatInr(150), '₹150');
+  assert.equal(formatInr(1419.3), '₹1,419.30');
 });
 
 test('getNextFlavorId cycles forward and backward across 3 items', () => {
