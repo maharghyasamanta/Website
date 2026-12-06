@@ -35,7 +35,7 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
     price: 60,
     volumeLabel: '350ml',
     berryLabel: 'Tart Cherry & Guaraná',
-    heroLines: ['Pure', 'Zero'],
+    heroLines: ['Zero', 'Sugar'],
     heroDescription:
       'Unleash the crisp taste of zero sugar. Refreshment redefined in every bubble — all in one sleek design.',
     sideLines: ['Refreshingly', 'Clean'],
@@ -88,7 +88,7 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
     price: 60,
     volumeLabel: '350ml',
     berryLabel: 'Wild Blueberry & Lime',
-    heroLines: ['Pure', 'Zero'],
+    heroLines: ['Zero', 'Sugar'],
     heroDescription:
       'Unleash the crisp taste of zero sugar. Refreshment redefined in every bubble — all in one sleek design.',
     sideLines: ['Refreshingly', 'Clean'],
