@@ -306,16 +306,216 @@ export interface BiriyaniHandiRig {
 const _steamDummy = new THREE.Object3D();
 
 /**
+ * Evaluates the organic steamed dum-biriyani mound height at (x, z) so rice geometry,
+ * 3D grains, birista, cashews, and herbs sit flush with zero floating gaps.
+ */
+function getBiriyaniMoundY(x: number, z: number): number {
+  const r = Math.hypot(x, z);
+  const maxR = 0.745;
+  const t = Math.min(1, r / maxR);
+  const dome = 0.705 - t * t * 0.37;
+  const falloff = Math.max(0, 1 - t * t);
+  const lump =
+    (Math.sin(x * 7.2 + 0.5) * Math.cos(z * 6.5 - 0.3) * 0.02 +
+      Math.sin((x + z) * 13.0) * 0.009 +
+      Math.cos((x - z) * 18.5) * 0.004) *
+    falloff;
+  return dome + lump;
+}
+
+/**
+ * Builds a sculpted, planar-UV-mapped biriyani rice mound (zero radial center pinch)
+ * with subtle vertex-color rim ambient occlusion inside the copper handi.
+ */
+function createRiceMoundGeometry(): THREE.BufferGeometry {
+  const rings = 38;
+  const segs = 64;
+  const maxR = 0.745;
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+
+  const pushVertex = (x: number, y: number, z: number, ao: number) => {
+    positions.push(x, y, z);
+    uvs.push(0.5 + x / (maxR * 2.02), 0.5 - z / (maxR * 2.02));
+    colors.push(ao, ao * 0.96, ao * 0.92);
+  };
+
+  // Center peak vertex (index 0)
+  pushVertex(0, getBiriyaniMoundY(0, 0), 0, 1.0);
+
+  // Concentric sculpted rings out to maxR
+  for (let ri = 1; ri <= rings; ri++) {
+    const r = (ri / rings) * maxR;
+    const ao = ri / rings > 0.72 ? 1.0 - ((ri / rings - 0.72) / 0.28) * 0.48 : 1.0;
+    for (let si = 0; si <= segs; si++) {
+      const theta = (si / segs) * Math.PI * 2;
+      const x = Math.cos(theta) * r;
+      const z = Math.sin(theta) * r;
+      pushVertex(x, getBiriyaniMoundY(x, z), z, ao);
+    }
+  }
+
+  // Outer tuck-in skirt down inside pot wall
+  const skirtRingStart = 1 + rings * (segs + 1);
+  for (let si = 0; si <= segs; si++) {
+    const theta = (si / segs) * Math.PI * 2;
+    const x = Math.cos(theta) * maxR;
+    const z = Math.sin(theta) * maxR;
+    pushVertex(x, 0.16, z, 0.35);
+  }
+
+  // Center fan triangles
+  const ringStride = segs + 1;
+  for (let si = 0; si < segs; si++) {
+    indices.push(0, 1 + si + 1, 1 + si);
+  }
+
+  // Concentric quad strips
+  for (let ri = 1; ri < rings; ri++) {
+    const r0 = 1 + (ri - 1) * ringStride;
+    const r1 = 1 + ri * ringStride;
+    for (let si = 0; si < segs; si++) {
+      const a = r0 + si;
+      const b = r0 + si + 1;
+      const c = r1 + si;
+      const d = r1 + si + 1;
+      indices.push(a, b, d);
+      indices.push(a, d, c);
+    }
+  }
+
+  // Skirt strip
+  const topSkirt = 1 + (rings - 1) * ringStride;
+  for (let si = 0; si < segs; si++) {
+    const a = topSkirt + si;
+    const b = topSkirt + si + 1;
+    const c = skirtRingStart + si;
+    const d = skirtRingStart + si + 1;
+    indices.push(a, b, d);
+    indices.push(a, d, c);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
+ * Builds a flaky, curled, crinkled caramelized onion sliver (Birista) geometry.
+ */
+function createCrispyBiristaGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(0.088, 0.017, 10, 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) / 0.044; // -1..1 along length
+    const v = pos.getY(i) / 0.0085; // -1..1 across width
+    const taper = Math.max(0.12, Math.cos(u * Math.PI * 0.48));
+    const arcAngle = u * 1.12;
+    const radius = 0.032 + v * 0.0075 * taper;
+    const x = Math.sin(arcAngle) * radius;
+    const z = (Math.cos(arcAngle) - 0.72) * radius;
+    const crinkleY =
+      Math.sin(u * 9.5) * 0.0032 + v * 0.0035 * Math.cos(u * 4.2) + (1 - taper) * 0.004;
+    pos.setXYZ(i, x, crinkleY, z);
+  }
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
+ * Builds a plump, kidney-curved toasted split cashew (Kaju) with roasted edge vertex colors.
+ */
+function createCashewGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.SphereGeometry(0.032, 16, 12);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const cLight = new THREE.Color(0xfef3c7);
+  const cGold = new THREE.Color(0xf59e0b);
+  const cRoast = new THREE.Color(0x9a3412);
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const ox = pos.getX(i) / 0.032; // -1..1
+    const oy = pos.getY(i) / 0.032; // -1..1
+    const oz = pos.getZ(i) / 0.032; // -1..1
+
+    // Kidney curvature & plump tapered tips
+    const u = ox * 1.25;
+    const pinch = 0.85 + 0.22 * Math.sin(Math.abs(ox) * Math.PI);
+    const arc = 0.036;
+    const theta = u * 1.15;
+    const rad = arc + oz * 0.015 * pinch;
+    const x = Math.sin(theta) * rad;
+    const z = (Math.cos(theta) - 0.65) * rad;
+    // Slightly flatten bottom split face
+    const y = (oy < 0 ? oy * 0.42 : oy * 0.76) * 0.016 * pinch;
+    pos.setXYZ(i, x, y, z);
+
+    const roastFactor = Math.max(0, Math.min(1, (Math.abs(ox) * 0.55 + Math.max(0, oz) * 0.45)));
+    if (roastFactor < 0.6) {
+      tmp.copy(cLight).lerp(cGold, roastFactor / 0.6);
+    } else {
+      tmp.copy(cGold).lerp(cRoast, (roastFactor - 0.6) / 0.4);
+    }
+    colors[i * 3] = tmp.r;
+    colors[i * 3 + 1] = tmp.g;
+    colors[i * 3 + 2] = tmp.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
+ * Builds a serrated, crinkled, arched botanical mint leaf geometry.
+ */
+function createSerratedMintLeafGeometry(width: number = 0.145, length: number = 0.265): THREE.BufferGeometry {
+  const segX = 8;
+  const segY = 14;
+  const geo = new THREE.PlaneGeometry(width, length, segX, segY);
+  const pos = geo.attributes.position;
+
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) / (width * 0.5);
+    const v = Math.max(0, Math.min(1, (pos.getY(i) + length * 0.5) / length));
+    const serration = 1 + Math.abs(u) * Math.sin(v * Math.PI * 10) * 0.11;
+    const profile = Math.sin(Math.pow(v, 0.68) * Math.PI) * serration;
+    const x = u * (width * 0.5) * profile;
+    const y = v * length;
+    const archZ =
+      Math.sin(v * Math.PI) * (length * 0.16) -
+      v * v * (length * 0.12) +
+      Math.sin(v * Math.PI * 6) * 0.004 * Math.abs(u);
+    const midribFold = Math.abs(u) * (width * 0.16) * profile;
+    pos.setXYZ(i, x, y, archZ + midribFold);
+  }
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
  * Builds an ultra-realistic composite 3D Copper Dum Biriyani Handi pot:
- * seamless hammered copper patina, brass handles & collar, textured saffron basmati dome,
- * 220 tapered basmati rice grains + crispy fried birista + roasted cashews + curved mint leaves,
+ * seamless hammered copper patina, brass handles & collar, sculpted planar-mapped saffron basmati dome,
+ * 1,650 tapered 3D basmati grains + flaky fried birista + roasted cashews + botanical mint sprig,
  * hovering dum lid, and rising aromatic steam wisps.
  */
 export function createBiriyaniHandiRig(
   riceMaps: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
   copperMaps: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
   steamPuffTex: THREE.Texture,
-  isSoftwareGl: boolean
+  isSoftwareGl: boolean,
+  mintMaps?: { map: THREE.Texture; bumpMap: THREE.Texture }
 ): BiriyaniHandiRig {
   const root = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
@@ -339,40 +539,60 @@ export function createBiriyaniHandiRig(
     envMapIntensity: 1.45,
   });
   const tinInteriorMat = new THREE.MeshStandardMaterial({
-    color: 0xd1d5db,
-    metalness: 0.82,
-    roughness: 0.34,
-    envMapIntensity: 1.1,
+    color: 0x6b6e74,
+    metalness: 0.72,
+    roughness: 0.48,
+    envMapIntensity: 0.85,
   });
   const riceMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: riceMaps.map,
     bumpMap: riceMaps.bumpMap,
-    bumpScale: 0.026,
+    bumpScale: 0.032,
     roughnessMap: riceMaps.roughnessMap,
-    roughness: 0.82,
+    roughness: 0.78,
     metalness: 0.02,
-    envMapIntensity: 0.55,
+    vertexColors: true,
+    envMapIntensity: 0.65,
   });
   const mintMat = new THREE.MeshPhysicalMaterial({
-    color: 0x166534,
-    roughness: 0.42,
+    color: mintMaps ? 0xffffff : 0x166534,
+    map: mintMaps?.map ?? null,
+    bumpMap: mintMaps?.bumpMap ?? null,
+    bumpScale: 0.012,
+    roughness: 0.46,
     metalness: 0.02,
-    clearcoat: 0.25,
+    clearcoat: 0.2,
     clearcoatRoughness: 0.45,
     side: THREE.DoubleSide,
   });
-  const saffronStrandMat = new THREE.MeshStandardMaterial({
-    color: 0x991b1b,
+  const mintStemMat = new THREE.MeshStandardMaterial({
+    color: 0x3f6212,
     roughness: 0.68,
     metalness: 0.02,
   });
-  const cashewMat = new THREE.MeshStandardMaterial({
-    color: 0xfde68a,
-    roughness: 0.44,
-    metalness: 0.04,
+  const saffronStrandMat = new THREE.MeshStandardMaterial({
+    color: 0x991b1b,
+    roughness: 0.64,
+    metalness: 0.02,
   });
-  disposables.push(copperMat, brassMat, tinInteriorMat, riceMat, mintMat, saffronStrandMat, cashewMat);
+  const cashewMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.44,
+    metalness: 0.03,
+    envMapIntensity: 0.85,
+  });
+  disposables.push(
+    copperMat,
+    brassMat,
+    tinInteriorMat,
+    riceMat,
+    mintMat,
+    mintStemMat,
+    saffronStrandMat,
+    cashewMat
+  );
 
   // 1. Seamless Hammered Copper Handi Vessel (phiStart = -PI + welded seam normals)
   const potProfile = new THREE.SplineCurve([
@@ -392,12 +612,12 @@ export function createBiriyaniHandiRig(
   copperPot.receiveShadow = !isSoftwareGl;
   root.add(copperPot);
 
-  // 2. Kalai (Traditional Tinned Inner Rim Band) + Rolled Brass Lip
-  const innerRimGeo = new THREE.TorusGeometry(0.76, 0.036, 12, 48);
+  // 2. Kalai (Realistic Warm Pewter Tinned Inner Rim Band) + Rolled Brass Lip
+  const innerRimGeo = new THREE.TorusGeometry(0.76, 0.034, 12, 48);
   innerRimGeo.rotateX(Math.PI / 2);
   disposables.push(innerRimGeo);
   const innerRim = new THREE.Mesh(innerRimGeo, tinInteriorMat);
-  innerRim.position.y = 0.4;
+  innerRim.position.y = 0.388;
   root.add(innerRim);
 
   const rimGeo = new THREE.TorusGeometry(0.825, 0.04, 14, 52);
@@ -428,162 +648,284 @@ export function createBiriyaniHandiRig(
 
   const handlesGroup = new THREE.Group();
   const leftHandle = new THREE.Mesh(handleGeo, brassMat);
-  leftHandle.position.set(-0.92, -0.02, 0);
+  leftHandle.position.set(-0.92, -0.03, 0);
   leftHandle.rotation.z = Math.PI * 0.42;
   const rightHandle = new THREE.Mesh(handleGeo, brassMat);
-  rightHandle.position.set(0.92, -0.02, 0);
+  rightHandle.position.set(0.92, -0.03, 0);
   rightHandle.rotation.z = -Math.PI * 0.58;
   const leftMount = new THREE.Mesh(rivetMountGeo, copperMat);
-  leftMount.position.set(-0.9, 0.06, 0);
+  leftMount.position.set(-0.87, 0.04, 0);
   const rightMount = new THREE.Mesh(rivetMountGeo, copperMat);
-  rightMount.position.set(0.9, 0.06, 0);
+  rightMount.position.set(0.87, 0.04, 0);
   handlesGroup.add(leftHandle, rightHandle, leftMount, rightMount);
   root.add(handlesGroup);
 
-  // 5. Textured Steamed Saffron Basmati Rice Mound
+  // 5. Sculpted Planar-Mapped Steamed Saffron Basmati Rice Mound
   const riceCluster = new THREE.Group();
-  const riceProfile = new THREE.SplineCurve([
-    new THREE.Vector2(0.0, 0.72),
-    new THREE.Vector2(0.28, 0.69),
-    new THREE.Vector2(0.55, 0.56),
-    new THREE.Vector2(0.73, 0.36),
-    new THREE.Vector2(0.75, 0.14),
-    new THREE.Vector2(0.0, 0.14),
-  ]).getPoints(22);
-  const riceGeo = new THREE.LatheGeometry(riceProfile, 44, -Math.PI, Math.PI * 2);
-  smoothLatheSeamNormals(riceGeo, 44, riceProfile.length);
+  const riceGeo = createRiceMoundGeometry();
   disposables.push(riceGeo);
   const riceMound = new THREE.Mesh(riceGeo, riceMat);
   riceCluster.add(riceMound);
 
-  // 6a. Instanced Tapered Elongated Basmati Grains (220 natural grains hugging the dome tangent)
-  const grainGeo = new THREE.SphereGeometry(0.011, 8, 8);
-  grainGeo.scale(1.0, 0.78, 3.8);
-  const grainMat = new THREE.MeshStandardMaterial({
+  // 6a. Dense Overlapping 3D Tapered Basmati Grains (1,650 natural grains)
+  const grainPoints = [
+    new THREE.Vector2(0.0, -0.024),
+    new THREE.Vector2(0.0038, -0.014),
+    new THREE.Vector2(0.0056, 0.0),
+    new THREE.Vector2(0.0038, 0.014),
+    new THREE.Vector2(0.0, 0.024),
+  ];
+  const grainGeo = new THREE.LatheGeometry(grainPoints, 8);
+  grainGeo.rotateX(Math.PI / 2);
+  grainGeo.computeVertexNormals();
+
+  const grainMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    roughness: 0.55,
+    roughness: 0.42,
     metalness: 0.02,
-    envMapIntensity: 0.85,
+    clearcoat: 0.34,
+    clearcoatRoughness: 0.24,
+    envMapIntensity: 0.9,
   });
   disposables.push(grainGeo, grainMat);
 
-  const grainCount = 220;
+  const grainCount = 1650;
   const grains = new THREE.InstancedMesh(grainGeo, grainMat, grainCount);
   const dummy = new THREE.Object3D();
-  const grainPalette = [
-    new THREE.Color(0xfffdf5),
-    new THREE.Color(0xfef3c7),
-    new THREE.Color(0xfde68a),
-    new THREE.Color(0xfbbf24),
-    new THREE.Color(0xd97706),
-  ];
+  const upVec = new THREE.Vector3(0, 1, 0);
+  const surfNorm = new THREE.Vector3();
+  const alignQuat = new THREE.Quaternion();
+  const localQuat = new THREE.Quaternion();
+  const localEuler = new THREE.Euler();
+
+  const whitePal = [new THREE.Color(0xfffef7), new THREE.Color(0xfcf5e1), new THREE.Color(0xf8edd0)];
+  const goldPal = [new THREE.Color(0xfde68a), new THREE.Color(0xfcd34d), new THREE.Color(0xfbbf24)];
+  const saffronPal = [new THREE.Color(0xf59e0b), new THREE.Color(0xea580c), new THREE.Color(0xd97706)];
+
   let seed = 404;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
     return seed / 4294967296;
   };
+  const eps = 0.015;
   for (let i = 0; i < grainCount; i++) {
     const theta = rand() * Math.PI * 2;
-    const rad = Math.sqrt(rand()) * 0.69;
-    const domeY = 0.72 - rad * rad * 0.74;
-    const slopeAngle = Math.atan(rad * 1.48);
-    dummy.position.set(Math.cos(theta) * rad, domeY, Math.sin(theta) * rad);
-    dummy.rotation.set(
-      (rand() - 0.5) * 0.45 - Math.sin(theta) * slopeAngle * 0.6,
-      rand() * Math.PI * 2,
-      (rand() - 0.5) * 0.45 + Math.cos(theta) * slopeAngle * 0.6
-    );
-    dummy.scale.setScalar(0.8 + rand() * 0.5);
+    const rad = Math.sqrt(rand()) * 0.71;
+    const x = Math.cos(theta) * rad;
+    const z = Math.sin(theta) * rad;
+    const y = getBiriyaniMoundY(x, z);
+
+    // Estimate surface normal from mound heightfield
+    const dydx = (getBiriyaniMoundY(x + eps, z) - getBiriyaniMoundY(x - eps, z)) / (2 * eps);
+    const dydz = (getBiriyaniMoundY(x, z + eps) - getBiriyaniMoundY(x, z - eps)) / (2 * eps);
+    surfNorm.set(-dydx, 1, -dydz).normalize();
+    alignQuat.setFromUnitVectors(upVec, surfNorm);
+
+    // Natural clumped yaw + tilted pitch so overlapping grains create fluffy 3D volume
+    const flowYaw = Math.sin(x * 7.5 + z * 5.2) * 0.7 + (rand() - 0.5) * Math.PI * 1.8;
+    localEuler.set((rand() - 0.5) * 0.62, flowYaw, (rand() - 0.5) * 0.35);
+    localQuat.setFromEuler(localEuler);
+
+    dummy.position.set(x, y + 0.001 + rand() * 0.01, z);
+    dummy.quaternion.copy(alignQuat).multiply(localQuat);
+    dummy.scale.set(0.85 + rand() * 0.35, 0.85 + rand() * 0.35, 0.82 + rand() * 0.45);
     dummy.updateMatrix();
     grains.setMatrixAt(i, dummy.matrix);
-    grains.setColorAt(i, grainPalette[Math.floor(rand() * grainPalette.length)]);
+
+    // Coherent saffron marbling aligned to the planar UV bed
+    const nx = x / (0.745 * 2.02);
+    const ny = -z / (0.745 * 2.02);
+    const swirl =
+      Math.sin(nx * 5.2 + Math.cos(ny * 4.1) * 1.4) * 0.55 +
+      Math.cos(ny * 6.4 - Math.sin(nx * 3.7) * 1.2) * 0.45 +
+      Math.sin((nx + ny) * 9.5) * 0.25 +
+      (rand() - 0.5) * 0.55;
+    const pal = swirl > 0.34 ? saffronPal : swirl > -0.22 ? goldPal : whitePal;
+    const chosen = pal[Math.floor(rand() * pal.length)].clone();
+    // Subtle outer rim AO tinting on edge grains
+    if (rad > 0.56) {
+      chosen.multiplyScalar(1 - ((rad - 0.56) / 0.16) * 0.28);
+    }
+    grains.setColorAt(i, chosen);
   }
   grains.instanceMatrix.needsUpdate = true;
   if (grains.instanceColor) grains.instanceColor.needsUpdate = true;
   grains.computeBoundingSphere();
   riceCluster.add(grains);
 
-  // 6b. Crispy Caramelized Fried Onion Rings (Birista - 24 instanced arcs)
-  const biristaGeo = new THREE.TorusGeometry(0.036, 0.0075, 6, 12, Math.PI * 1.15);
-  const biristaMat = new THREE.MeshStandardMaterial({
-    color: 0x6b280e,
-    roughness: 0.42,
-    metalness: 0.05,
+  // 6b. Flaky Caramelized Fried Onion Slivers (Birista - 52 crinkled flat crescent ribbons)
+  const biristaGeo = createCrispyBiristaGeometry();
+  const biristaMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.35,
+    metalness: 0.04,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.34,
+    side: THREE.DoubleSide,
   });
   disposables.push(biristaGeo, biristaMat);
 
-  const biristaCount = 24;
+  const biristaCount = 52;
   const birista = new THREE.InstancedMesh(biristaGeo, biristaMat, biristaCount);
+  const biristaPal = [
+    new THREE.Color(0x5c200a),
+    new THREE.Color(0x7c2d12),
+    new THREE.Color(0x9a3412),
+    new THREE.Color(0x451405),
+    new THREE.Color(0xb45309),
+  ];
   for (let i = 0; i < biristaCount; i++) {
     const theta = rand() * Math.PI * 2;
-    const rad = 0.1 + Math.sqrt(rand()) * 0.54;
-    const domeY = 0.73 - rad * rad * 0.74;
-    dummy.position.set(Math.cos(theta) * rad, domeY, Math.sin(theta) * rad);
-    dummy.rotation.set(Math.PI * 0.42 + (rand() - 0.5) * 0.5, rand() * Math.PI * 2, (rand() - 0.5) * 0.4);
-    dummy.scale.setScalar(0.75 + rand() * 0.6);
+    const rad = 0.08 + Math.sqrt(rand()) * 0.57;
+    const x = Math.cos(theta) * rad;
+    const z = Math.sin(theta) * rad;
+    const y = getBiriyaniMoundY(x, z);
+
+    const dydx = (getBiriyaniMoundY(x + eps, z) - getBiriyaniMoundY(x - eps, z)) / (2 * eps);
+    const dydz = (getBiriyaniMoundY(x, z + eps) - getBiriyaniMoundY(x, z - eps)) / (2 * eps);
+    surfNorm.set(-dydx, 1, -dydz).normalize();
+    alignQuat.setFromUnitVectors(upVec, surfNorm);
+    localEuler.set((rand() - 0.5) * 0.65, rand() * Math.PI * 2, (rand() - 0.5) * 0.5);
+    localQuat.setFromEuler(localEuler);
+
+    dummy.position.set(x, y + 0.011 + rand() * 0.01, z);
+    dummy.quaternion.copy(alignQuat).multiply(localQuat);
+    dummy.scale.setScalar(0.9 + rand() * 0.65);
     dummy.updateMatrix();
     birista.setMatrixAt(i, dummy.matrix);
+    birista.setColorAt(i, biristaPal[Math.floor(rand() * biristaPal.length)]);
   }
   birista.instanceMatrix.needsUpdate = true;
+  if (birista.instanceColor) birista.instanceColor.needsUpdate = true;
   birista.computeBoundingSphere();
   riceCluster.add(birista);
+
+  // 6c. Chopped Fresh Coriander & Mint Leaf Flecks tucked into rice (24 instances)
+  const herbFleckGeo = createSerratedMintLeafGeometry(0.026, 0.044);
+  const herbFleckMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.55,
+    side: THREE.DoubleSide,
+  });
+  disposables.push(herbFleckGeo, herbFleckMat);
+  const herbFleckCount = 24;
+  const herbFlecks = new THREE.InstancedMesh(herbFleckGeo, herbFleckMat, herbFleckCount);
+  const herbPal = [new THREE.Color(0x15803d), new THREE.Color(0x166534), new THREE.Color(0x22c55e)];
+  for (let i = 0; i < herbFleckCount; i++) {
+    const theta = rand() * Math.PI * 2;
+    const rad = 0.12 + Math.sqrt(rand()) * 0.52;
+    const x = Math.cos(theta) * rad;
+    const z = Math.sin(theta) * rad;
+    const y = getBiriyaniMoundY(x, z);
+    dummy.position.set(x, y + 0.009, z);
+    dummy.rotation.set(-Math.PI * 0.42 + (rand() - 0.5) * 0.5, rand() * Math.PI * 2, (rand() - 0.5) * 0.5);
+    dummy.scale.setScalar(0.75 + rand() * 0.55);
+    dummy.updateMatrix();
+    herbFlecks.setMatrixAt(i, dummy.matrix);
+    herbFlecks.setColorAt(i, herbPal[Math.floor(rand() * herbPal.length)]);
+  }
+  herbFlecks.instanceMatrix.needsUpdate = true;
+  if (herbFlecks.instanceColor) herbFlecks.instanceColor.needsUpdate = true;
+  herbFlecks.computeBoundingSphere();
+  riceCluster.add(herbFlecks);
+
   root.add(riceCluster);
 
-  // 7. Crown Garnish Cluster (Curved Veined Mint Sprig + Roasted Cashews + Saffron Strands)
+  // 7. Crown Garnish Cluster (Layered Botanical Mint Sprig + Sculpted Cashews + Wispy Saffron)
   const garnishGroup = new THREE.Group();
-  const mintLeafGeo = createCurvedLeafGeometry(0.18, 0.34);
-  const cashewCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.045, 0, 0),
-    new THREE.Vector3(-0.015, 0.025, 0.015),
-    new THREE.Vector3(0.025, 0.02, 0.025),
-    new THREE.Vector3(0.05, -0.005, 0.005),
+  const mintLeafGeo = createSerratedMintLeafGeometry(0.155, 0.275);
+  const mintStemCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.012, 0.048, 0.008),
+    new THREE.Vector3(-0.006, 0.095, 0.014),
   ]);
-  const cashewGeo = new THREE.TubeGeometry(cashewCurve, 10, 0.018, 8, false);
+  const mintStemGeo = new THREE.TubeGeometry(mintStemCurve, 8, 0.006, 6, false);
+  const cashewGeo = createCashewGeometry();
   const saffronCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.04, 0, 0),
-    new THREE.Vector3(0, 0.018, 0.02),
-    new THREE.Vector3(0.05, -0.005, -0.01),
+    new THREE.Vector3(-0.032, 0.002, 0),
+    new THREE.Vector3(-0.008, 0.012, 0.014),
+    new THREE.Vector3(0.018, 0.008, -0.006),
+    new THREE.Vector3(0.038, 0.0, 0.008),
   ]);
-  const saffronGeo = new THREE.TubeGeometry(saffronCurve, 8, 0.0045, 5, false);
-  disposables.push(mintLeafGeo, cashewGeo, saffronGeo);
+  const saffronGeo = new THREE.TubeGeometry(saffronCurve, 10, 0.0028, 5, false);
+  disposables.push(mintLeafGeo, mintStemGeo, cashewGeo, saffronGeo);
 
-  for (let i = 0; i < 5; i++) {
+  // Natural asymmetric 5-leaf Pudina (Mint) sprig leaning softly onto the rice mound
+  const sprig = new THREE.Group();
+  const peakY = getBiriyaniMoundY(0.02, 0.03);
+  sprig.position.set(0.02, peakY - 0.004, 0.03);
+  sprig.rotation.set(0.24, 0.12, -0.18);
+  const stemMesh = new THREE.Mesh(mintStemGeo, mintStemMat);
+  sprig.add(stemMesh);
+
+  const leafConfigs = [
+    { y: 0.024, yaw: 0.15, tilt: 1.32, scale: 1.05, roll: 0.14 },
+    { y: 0.028, yaw: 3.3, tilt: 1.3, scale: 0.98, roll: -0.14 },
+    { y: 0.06, yaw: 1.7, tilt: 1.12, scale: 0.88, roll: 0.1 },
+    { y: 0.064, yaw: 4.82, tilt: 1.14, scale: 0.84, roll: -0.1 },
+    { y: 0.092, yaw: 0.85, tilt: 0.78, scale: 0.6, roll: 0.08 },
+  ];
+  for (const lc of leafConfigs) {
+    const leafPivot = new THREE.Group();
+    leafPivot.position.set(0, lc.y, 0);
+    leafPivot.rotation.set(0, lc.yaw, 0);
     const leaf = new THREE.Mesh(mintLeafGeo, mintMat);
-    const a = (i * Math.PI * 2) / 5 + 0.25;
-    leaf.position.set(Math.cos(a) * 0.04, 0.72, Math.sin(a) * 0.04);
-    leaf.rotation.set(1.15, a, 0.2);
-    leaf.scale.setScalar(0.82 + (i % 2) * 0.18);
-    garnishGroup.add(leaf);
+    leaf.rotation.set(lc.tilt, 0, lc.roll);
+    leaf.scale.setScalar(lc.scale);
+    leafPivot.add(leaf);
+    sprig.add(leafPivot);
   }
+  garnishGroup.add(sprig);
 
-  for (let i = 0; i < 5; i++) {
+  // Sculpted Toasted Split Cashews nestled cleanly into the upper rice layer
+  const cashewPlacements = [
+    { angle: 0.55, rad: 0.25, rotY: 1.2 },
+    { angle: 1.72, rad: 0.34, rotY: 2.5 },
+    { angle: 2.68, rad: 0.28, rotY: 0.6 },
+    { angle: 3.85, rad: 0.37, rotY: 1.9 },
+    { angle: 4.92, rad: 0.26, rotY: 3.4 },
+    { angle: 5.75, rad: 0.41, rotY: 0.9 },
+    { angle: 1.12, rad: 0.44, rotY: 2.8 },
+  ];
+  for (const cp of cashewPlacements) {
     const nut = new THREE.Mesh(cashewGeo, cashewMat);
-    const a = i * 1.25 + 0.4;
-    const rad = 0.22 + (i % 2) * 0.14;
-    nut.position.set(Math.cos(a) * rad, 0.71 - rad * rad * 0.72, Math.sin(a) * rad);
-    nut.rotation.set(0.3, a + 0.8, 0.4);
+    const x = Math.cos(cp.angle) * cp.rad;
+    const z = Math.sin(cp.angle) * cp.rad;
+    const y = getBiriyaniMoundY(x, z);
+    nut.position.set(x, y + 0.012, z);
+    nut.rotation.set(0.24, cp.rotY, 0.18);
+    nut.scale.setScalar(1.22 + (cp.angle % 0.28));
     garnishGroup.add(nut);
   }
 
-  for (let i = 0; i < 8; i++) {
+  // Delicate Wispy Crimson Saffron Strands draped across golden patches
+  for (let i = 0; i < 14; i++) {
     const strand = new THREE.Mesh(saffronGeo, saffronStrandMat);
-    const a = i * 0.78;
-    const rad = 0.12 + (i % 3) * 0.14;
-    strand.position.set(Math.cos(a) * rad, 0.73 - rad * rad * 0.72, Math.sin(a) * rad);
-    strand.rotation.set(0.2, a * 1.4, 0.1);
+    const a = i * 0.46 + 0.2;
+    const rad = 0.14 + (i % 4) * 0.12;
+    const x = Math.cos(a) * rad;
+    const z = Math.sin(a) * rad;
+    const y = getBiriyaniMoundY(x, z);
+    strand.position.set(x, y + 0.009, z);
+    strand.rotation.set(0.15, a * 1.7, (i % 2 === 0 ? 1 : -1) * 0.18);
+    strand.scale.setScalar(0.85 + (i % 3) * 0.2);
     garnishGroup.add(strand);
   }
   root.add(garnishGroup);
 
-  // 8. Hovering Hammered Copper Dum Lid with Turned Brass Finial Knob
+  // 8. Hovering Hammered Copper Dum Lid (closed double-walled profile so visible from all angles)
   const lidGroup = new THREE.Group();
   const lidProfile = new THREE.SplineCurve([
     new THREE.Vector2(0.0, 0.22),
     new THREE.Vector2(0.24, 0.2),
     new THREE.Vector2(0.58, 0.1),
     new THREE.Vector2(0.79, 0.0),
-    new THREE.Vector2(0.84, -0.03),
-  ]).getPoints(18);
+    new THREE.Vector2(0.84, -0.025),
+    new THREE.Vector2(0.825, -0.042),
+    new THREE.Vector2(0.58, 0.072),
+    new THREE.Vector2(0.24, 0.172),
+    new THREE.Vector2(0.0, 0.192),
+  ]).getPoints(30);
   const dumLidGeo = new THREE.LatheGeometry(lidProfile, 48, -Math.PI, Math.PI * 2);
   smoothLatheSeamNormals(dumLidGeo, 48, lidProfile.length);
   const knobGeo = new THREE.SphereGeometry(0.095, 18, 18);
@@ -648,7 +990,7 @@ export function createBiriyaniHandiRig(
     garnishGroup.position.y = clamped * 0.56;
     riceCluster.position.y = clamped * 0.32;
     brassRim.position.y = 0.42 + clamped * 0.14;
-    innerRim.position.y = 0.4 + clamped * 0.14;
+    innerRim.position.y = 0.388 + clamped * 0.14;
     baseFoot.position.y = -clamped * 0.28;
   };
 

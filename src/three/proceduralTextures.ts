@@ -417,7 +417,20 @@ export function createBlueberryBloomTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Generates high-detail 1024x1024 seamless saffron basmati rice albedo, bump, and ghee roughness maps.
+ * Deterministic spatial saffron marbling field used coherently across 2D rice bed
+ * and 3D instanced basmati grains so golden saffron pockets look naturally steamed.
+ */
+function sampleSaffronField(nx: number, ny: number): number {
+  const swirl =
+    Math.sin(nx * 5.2 + Math.cos(ny * 4.1) * 1.4) * 0.55 +
+    Math.cos(ny * 6.4 - Math.sin(nx * 3.7) * 1.2) * 0.45 +
+    Math.sin((nx + ny) * 9.5) * 0.25;
+  return swirl;
+}
+
+/**
+ * Generates high-detail 1024x1024 planar-mapped saffron basmati rice albedo, bump,
+ * and ghee-sheen roughness maps with dense overlapping grains and rim occlusion.
  */
 export function createSaffronRiceTexture(maxAnisotropy: number = 4): {
   map: THREE.CanvasTexture;
@@ -440,12 +453,12 @@ export function createSaffronRiceTexture(maxAnisotropy: number = 4): {
   roughCanvas.height = size;
   const rCtx = roughCanvas.getContext('2d')!;
 
-  // Rich spice-masala shadow bed between grains
-  ctx.fillStyle = '#78350f';
+  // Deep toasted-spice crevice background (never exposed flat mud; acts as inter-grain shadow)
+  ctx.fillStyle = '#3b1506';
   ctx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = '#262626';
+  bCtx.fillStyle = '#181818';
   bCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = '#d4d4d4';
+  rCtx.fillStyle = '#e0e0e0';
   rCtx.fillRect(0, 0, size, size);
 
   let seed = 2025;
@@ -454,123 +467,263 @@ export function createSaffronRiceTexture(maxAnisotropy: number = 4): {
     return seed / 4294967296;
   };
 
-  // Saffron-marbled patches across the rice bed
-  const grainPalettes = [
-    ['#fffdf5', '#fef9e7', '#fef3c7'], // White long-grain basmati
-    ['#fde68a', '#fcd34d', '#fbbf24'], // Pale saffron yellow
-    ['#f59e0b', '#d97706', '#ea580c'], // Deep Kashmiri saffron orange
+  // Helper to draw a slender tapered basmati grain (pointed tips, no blunt ovals)
+  const drawGrainPath = (c: CanvasRenderingContext2D, len: number, wid: number) => {
+    const hl = len * 0.5;
+    const hw = wid * 0.5;
+    c.beginPath();
+    c.moveTo(-hl, 0);
+    c.quadraticCurveTo(-hl * 0.35, -hw * 1.15, 0, -hw);
+    c.quadraticCurveTo(hl * 0.35, -hw * 1.15, hl, 0);
+    c.quadraticCurveTo(hl * 0.35, hw * 1.15, 0, hw);
+    c.quadraticCurveTo(-hl * 0.35, hw * 1.15, -hl, 0);
+    c.closePath();
+  };
+
+  const deepShadowPalettes = [
+    ['#cbb994', '#bfa980', '#d6c6a5'],
+    ['#ca9a36', '#b88324', '#d4a74a'],
+    ['#b45309', '#9a3412', '#c25e12'],
+  ];
+  const midPalettes = [
+    ['#faf6ea', '#f5eedc', '#efe3c6'],
+    ['#fde68a', '#f7cf62', '#f1be42'],
+    ['#f59e0b', '#e07612', '#d97706'],
+  ];
+  const topPalettes = [
+    ['#fffef9', '#fdf8e8', '#faf1d6'],
+    ['#fef08a', '#fde047', '#fbbf24'],
+    ['#fb923c', '#f59e0b', '#ea580c'],
   ];
 
-  for (let i = 0; i < 6500; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const angle = rand() * Math.PI * 2;
-    const len = 14 + rand() * 14;
-    const wid = 3.2 + rand() * 1.8;
+  // Three dense overlapping grain passes so grains form a true fluffy rice carpet
+  const passes = [
+    { count: 8000, palettes: deepShadowPalettes, aoAlpha: 0.5, bumpBase: 75, roughHex: '#9e9e9e', lenMin: 13, lenVar: 8, widMin: 3.3, widVar: 1.4 },
+    { count: 9000, palettes: midPalettes, aoAlpha: 0.45, bumpBase: 135, roughHex: '#666666', lenMin: 14, lenVar: 9, widMin: 3.1, widVar: 1.3 },
+    { count: 7000, palettes: topPalettes, aoAlpha: 0.42, bumpBase: 195, roughHex: '#3c3c3c', lenMin: 15, lenVar: 10, widMin: 2.9, widVar: 1.2 },
+  ];
 
-    // Spatial saffron clustering for natural dum marbling
-    const clusterVal =
-      Math.sin((x / size) * Math.PI * 4) * Math.cos((y / size) * Math.PI * 4) +
-      (rand() - 0.5) * 0.9;
-    const pIdx = clusterVal > 0.3 ? 2 : clusterVal > -0.25 ? 1 : 0;
-    const palette = grainPalettes[pIdx];
-    const color = palette[Math.floor(rand() * palette.length)];
+  for (const pass of passes) {
+    for (let i = 0; i < pass.count; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      // Slight gentle local directional clumping so neighboring grains rest together naturally
+      const flowAngle =
+        Math.sin((x / size) * 7.5 + (y / size) * 5.2) * 0.65 + (rand() - 0.5) * 2.4;
+      const len = pass.lenMin + rand() * pass.lenVar;
+      const wid = pass.widMin + rand() * pass.widVar;
 
-    drawSeamless(size, x, y, (dx, dy) => {
-      // Albedo grain with soft ambient occlusion outline
+      const nx = x / size - 0.5;
+      const ny = y / size - 0.5;
+      const field = sampleSaffronField(nx, ny) + (rand() - 0.5) * 0.55;
+      const pIdx = field > 0.34 ? 2 : field > -0.22 ? 1 : 0;
+      const palette = pass.palettes[pIdx];
+      const baseColor = palette[Math.floor(rand() * palette.length)];
+
+      // Albedo with soft crevice shadow + warm highlight spine
       ctx.save();
-      ctx.translate(dx, dy);
-      ctx.rotate(angle);
-      ctx.fillStyle = 'rgba(69, 26, 3, 0.45)';
-      ctx.beginPath();
-      ctx.ellipse(1.2, 1.5, len * 0.54, wid * 0.58, 0, 0, Math.PI * 2);
+      ctx.translate(x, y);
+      ctx.rotate(flowAngle);
+      ctx.fillStyle = `rgba(38, 12, 3, ${pass.aoAlpha})`;
+      ctx.translate(1.1, 1.3);
+      drawGrainPath(ctx, len * 1.08, wid * 1.16);
       ctx.fill();
+      ctx.translate(-1.1, -1.3);
 
       const gGrad = ctx.createLinearGradient(-len * 0.5, -wid * 0.5, len * 0.5, wid * 0.5);
-      gGrad.addColorStop(0, color);
-      gGrad.addColorStop(0.5, '#fffdf7');
-      gGrad.addColorStop(1, color);
+      gGrad.addColorStop(0, baseColor);
+      gGrad.addColorStop(0.5, pIdx === 0 ? '#ffffff' : baseColor);
+      gGrad.addColorStop(1, baseColor);
       ctx.fillStyle = gGrad;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, len * 0.5, wid * 0.5, 0, 0, Math.PI * 2);
+      drawGrainPath(ctx, len, wid);
       ctx.fill();
       ctx.restore();
 
-      // Bump height (bright ridge along grain spine)
+      // Bump height
       bCtx.save();
-      bCtx.translate(dx, dy);
-      bCtx.rotate(angle);
-      const bVal = 145 + Math.floor(rand() * 95);
+      bCtx.translate(x, y);
+      bCtx.rotate(flowAngle);
+      const bVal = Math.min(255, pass.bumpBase + Math.floor(rand() * 55));
       bCtx.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
-      bCtx.beginPath();
-      bCtx.ellipse(0, 0, len * 0.48, wid * 0.46, 0, 0, Math.PI * 2);
+      drawGrainPath(bCtx, len * 0.94, wid * 0.9);
       bCtx.fill();
       bCtx.restore();
 
-      // Roughness (ghee-coated grains have subtle sheen ~0.38 vs crevices ~0.85)
+      // Roughness (ghee-glazed top grains reflect softly; deep grains stay matte)
       rCtx.save();
-      rCtx.translate(dx, dy);
-      rCtx.rotate(angle);
-      rCtx.fillStyle = '#5c5c5c';
-      rCtx.beginPath();
-      rCtx.ellipse(0, 0, len * 0.44, wid * 0.4, 0, 0, Math.PI * 2);
+      rCtx.translate(x, y);
+      rCtx.rotate(flowAngle);
+      rCtx.fillStyle = pass.roughHex;
+      drawGrainPath(rCtx, len * 0.88, wid * 0.82);
       rCtx.fill();
       rCtx.restore();
-    });
+    }
   }
 
-  // Caramelized birista onion slivers, crimson saffron threads, and chopped coriander/mint
-  for (let i = 0; i < 320; i++) {
+  // Fine caramelized birista flecks, crimson saffron threads, & toasted spice seeds
+  for (let i = 0; i < 240; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const angle = rand() * Math.PI * 2;
     const kind = rand();
-    drawSeamless(size, x, y, (dx, dy) => {
-      ctx.save();
-      ctx.translate(dx, dy);
-      ctx.rotate(angle);
-      if (kind < 0.48) {
-        ctx.strokeStyle = '#5c1d0c';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.arc(0, 0, 8 + rand() * 5, 0, Math.PI * 0.85);
-        ctx.stroke();
-      } else if (kind < 0.78) {
-        ctx.strokeStyle = '#b91c1c';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(-7, 0);
-        ctx.quadraticCurveTo(0, -3, 7, 1);
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = '#14532d';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 6, 3.2, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    });
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    if (kind < 0.45) {
+      ctx.strokeStyle = 'rgba(72, 22, 7, 0.85)';
+      ctx.lineWidth = 1.9;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, 5 + rand() * 5, 0, Math.PI * 0.78);
+      ctx.stroke();
+    } else if (kind < 0.75) {
+      ctx.strokeStyle = 'rgba(153, 27, 27, 0.88)';
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-6, 0);
+      ctx.quadraticCurveTo(0, -2.5, 6, 1);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(20, 83, 45, 0.85)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 4.2, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Subtle rim contact shadow inside the pot border (radial vignette for planar dome)
+  const aoGrad = ctx.createRadialGradient(
+    size * 0.5,
+    size * 0.5,
+    size * 0.34,
+    size * 0.5,
+    size * 0.5,
+    size * 0.51
+  );
+  aoGrad.addColorStop(0, 'rgba(30, 10, 2, 0)');
+  aoGrad.addColorStop(0.75, 'rgba(30, 10, 2, 0.22)');
+  aoGrad.addColorStop(1, 'rgba(20, 6, 1, 0.62)');
+  ctx.fillStyle = aoGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.ClampToEdgeWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  map.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.ClampToEdgeWrapping;
+  bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+  bumpMap.anisotropy = maxAnisotropy;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.ClampToEdgeWrapping;
+  roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
+
+  return { map, bumpMap, roughnessMap };
+}
+
+/**
+ * Generates veined botanical mint leaf albedo and crinkled micro-bump textures.
+ */
+export function createMintLeafMaps(maxAnisotropy: number = 4): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d')!;
+
+  const baseGrad = ctx.createLinearGradient(0, size, 0, 0);
+  baseGrad.addColorStop(0, '#14532d');
+  baseGrad.addColorStop(0.45, '#166534');
+  baseGrad.addColorStop(0.85, '#15803d');
+  baseGrad.addColorStop(1, '#22a14d');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  bCtx.fillStyle = '#787878';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Crinkled mint leaf surface pebbling
+  let seed = 551;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 420; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 3 + rand() * 7;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, rand() > 0.5 ? 'rgba(134,239,172,0.08)' : 'rgba(5,46,22,0.12)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    const bg = bCtx.createRadialGradient(x, y, 0, x, y, r);
+    bg.addColorStop(0, '#a8a8a8');
+    bg.addColorStop(1, 'rgba(120,120,120,0)');
+    bCtx.fillStyle = bg;
+    bCtx.beginPath();
+    bCtx.arc(x, y, r, 0, Math.PI * 2);
+    bCtx.fill();
+  }
+
+  // Central midrib + branching curved pinnate leaf veins
+  ctx.strokeStyle = 'rgba(187, 247, 208, 0.34)';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(size * 0.5, size * 0.98);
+  ctx.lineTo(size * 0.5, size * 0.04);
+  ctx.stroke();
+
+  bCtx.strokeStyle = '#383838';
+  bCtx.lineWidth = 4;
+  bCtx.beginPath();
+  bCtx.moveTo(size * 0.5, size * 0.98);
+  bCtx.lineTo(size * 0.5, size * 0.04);
+  bCtx.stroke();
+
+  ctx.lineWidth = 2.2;
+  bCtx.lineWidth = 2.4;
+  for (let i = 1; i <= 6; i++) {
+    const vy = size * (0.9 - i * 0.125);
+    const tipY = vy - size * 0.14;
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(size * 0.5, vy);
+      ctx.quadraticCurveTo(size * (0.5 + dir * 0.22), vy - size * 0.03, size * (0.5 + dir * 0.44), tipY);
+      ctx.stroke();
+
+      bCtx.beginPath();
+      bCtx.moveTo(size * 0.5, vy);
+      bCtx.quadraticCurveTo(size * (0.5 + dir * 0.22), vy - size * 0.03, size * (0.5 + dir * 0.44), tipY);
+      bCtx.stroke();
+    }
   }
 
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = THREE.RepeatWrapping;
-  map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(2, 2);
   map.anisotropy = maxAnisotropy;
 
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(2, 2);
   bumpMap.anisotropy = maxAnisotropy;
 
-  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
-  roughnessMap.wrapS = THREE.RepeatWrapping;
-  roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(2, 2);
-
-  return { map, bumpMap, roughnessMap };
+  return { map, bumpMap };
 }
 
 /**

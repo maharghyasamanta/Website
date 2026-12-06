@@ -12,6 +12,7 @@ import {
   createSaffronRiceTexture,
   createCopperHammeredMaps,
   createSteamPuffTexture,
+  createMintLeafMaps,
 } from '../three/proceduralTextures';
 import {
   createSodaCanRig,
@@ -275,6 +276,7 @@ export default function SodaSceneCanvas({
     const riceMaps = createSaffronRiceTexture(maxAniso);
     const copperMaps = createCopperHammeredMaps(maxAniso);
     const steamPuffTex = createSteamPuffTexture();
+    const mintMaps = createMintLeafMaps(maxAniso);
 
     const canPivot = new THREE.Group();
     const initialFlavor = stateRef.current.flavor;
@@ -284,7 +286,13 @@ export default function SodaSceneCanvas({
 
     const initialTex = initialFlavor === 'blue' ? blueTex : classicTex;
     const canRig = createSodaCanRig(initialTex, condensationMaps, isSoftwareGl);
-    const biriyaniRig = createBiriyaniHandiRig(riceMaps, copperMaps, steamPuffTex, isSoftwareGl);
+    const biriyaniRig = createBiriyaniHandiRig(
+      riceMaps,
+      copperMaps,
+      steamPuffTex,
+      isSoftwareGl,
+      mintMaps
+    );
     canRig.root.visible = initialFlavor !== 'biriyani';
     biriyaniRig.root.visible = initialFlavor === 'biriyani';
     canPivot.add(canRig.root, biriyaniRig.root);
@@ -771,6 +779,8 @@ export default function SodaSceneCanvas({
       copperMaps.bumpMap.dispose();
       copperMaps.roughnessMap.dispose();
       steamPuffTex.dispose();
+      mintMaps.map.dispose();
+      mintMaps.bumpMap.dispose();
       cherrySkinTex.dispose();
       condensationMaps.bumpMap.dispose();
       condensationMaps.roughnessMap.dispose();
