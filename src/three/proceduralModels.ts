@@ -1018,9 +1018,116 @@ function createSerratedMintLeafGeometry(width: number = 0.145, length: number = 
 }
 
 /**
+ * Builds an anatomical, sculpted tandoori-roasted Chicken Drumstick (Tangdi) meat mesh
+ * with plump asymmetrical muscle belly, chef marinade score slashes, and roasted char vertex shading.
+ */
+function createChickenLegGeometry(): THREE.BufferGeometry {
+  const segY = 36;
+  const segPhi = 40;
+  const height = 0.52;
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+
+  const cBase = new THREE.Color(0xffffff);
+  const cCrevice = new THREE.Color(0x521208);
+  const cChar = new THREE.Color(0x3a0c04);
+  const cGlint = new THREE.Color(0xffedd5);
+  const tmpColor = new THREE.Color();
+
+  for (let iy = 0; iy <= segY; iy++) {
+    const v = iy / segY; // 0 = plump thigh-end dome .. 1 = narrow ankle cuff
+    const y = (v - 0.35) * height; // -0.182 .. +0.338
+
+    // Classic teardrop/pear drumstick silhouette radius curve
+    let rProfile = 0;
+    if (v < 0.08) {
+      rProfile = Math.sin((v / 0.08) * (Math.PI / 2)) * 0.138;
+    } else if (v < 0.42) {
+      const k = (v - 0.08) / 0.34;
+      rProfile = 0.138 + Math.sin(k * Math.PI * 0.62) * 0.044;
+    } else {
+      const k = (v - 0.42) / 0.58;
+      rProfile = 0.178 * Math.pow(1 - k * 0.77, 1.32);
+    }
+
+    // Pull-back roasted skin lip at ankle cuff (v near 0.96)
+    const cuffBump = v > 0.88 ? Math.sin(((v - 0.88) / 0.12) * Math.PI) * 0.012 : 0;
+    rProfile += cuffBump;
+
+    // Gentle natural muscle curvature centerline offset
+    const curveZ = Math.sin(v * Math.PI) * 0.024;
+    const curveX = Math.sin(v * Math.PI * 0.85) * 0.012;
+
+    for (let ip = 0; ip <= segPhi; ip++) {
+      const u = ip / segPhi;
+      const phi = u * Math.PI * 2;
+      const cosP = Math.cos(phi);
+      const sinP = Math.sin(phi);
+
+      // Asymmetrical muscle lobes: thicker rounded gastrocnemius dorsal crown
+      const lobeMod = 1 + 0.12 * cosP + 0.05 * Math.cos(phi * 2 + 0.4) - 0.06 * Math.sin(phi * 3);
+
+      // Three diagonal chef score slits carved across the plump upper-front belly
+      let slashCarve = 0;
+      if (v > 0.16 && v < 0.68 && cosP > -0.2) {
+        const diagPhase = (v * 3.1 - sinP * 0.22) * Math.PI * 3.0;
+        const wave = Math.cos(diagPhase);
+        if (wave > 0.72) {
+          const depth = Math.pow((wave - 0.72) / 0.28, 1.4);
+          const wrapFade = Math.min(1, (cosP + 0.2) * 1.4);
+          slashCarve = depth * wrapFade * 0.022;
+        }
+      }
+
+      const r = Math.max(0.002, rProfile * lobeMod - slashCarve);
+      const x = sinP * r + curveX;
+      const z = cosP * r + curveZ;
+
+      positions.push(x, y, z);
+      uvs.push(u * 1.5, v * 1.4);
+
+      if (slashCarve > 0.004) {
+        const tSlit = Math.min(1, slashCarve / 0.02);
+        tmpColor.copy(cBase).lerp(cCrevice, tSlit * 0.88);
+      } else if (v > 0.86 || (cosP > 0.3 && v > 0.2 && v < 0.48 && slashCarve < 0.001)) {
+        // Crispy roasted edges & warm highlighted crown
+        tmpColor.copy(cBase).lerp(v > 0.86 ? cChar : cGlint, v > 0.86 ? 0.45 : 0.18);
+      } else {
+        tmpColor.copy(cBase);
+      }
+      colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
+    }
+  }
+
+  const stride = segPhi + 1;
+  for (let iy = 0; iy < segY; iy++) {
+    for (let ip = 0; ip < segPhi; ip++) {
+      const a = iy * stride + ip;
+      const b = a + 1;
+      const c = (iy + 1) * stride + ip;
+      const d = c + 1;
+      indices.push(a, c, d);
+      indices.push(a, d, b);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  smoothLatheSeamNormals(geo, segPhi, segY + 1);
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
  * Builds an ultra-realistic composite 3D Copper Dum Biriyani Handi pot:
  * seamless hammered copper patina, brass handles & collar, sculpted planar-mapped saffron basmati dome,
- * 1,650 tapered 3D basmati grains + flaky fried birista + roasted cashews + botanical mint sprig,
+ * 1,650 tapered 3D basmati grains + flaky fried birista + roasted cashews + showcased chicken leg piece + mint sprig,
  * hovering dum lid, and rising aromatic steam wisps.
  */
 export function createBiriyaniHandiRig(
@@ -1028,7 +1135,8 @@ export function createBiriyaniHandiRig(
   copperMaps: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
   steamPuffTex: THREE.Texture,
   isSoftwareGl: boolean,
-  mintMaps?: { map: THREE.Texture; bumpMap: THREE.Texture }
+  mintMaps?: { map: THREE.Texture; bumpMap: THREE.Texture },
+  chickenMaps?: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture }
 ): BiriyaniHandiRig {
   const root = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
@@ -1096,6 +1204,30 @@ export function createBiriyaniHandiRig(
     metalness: 0.03,
     envMapIntensity: 0.85,
   });
+  const chickenMeatMat = new THREE.MeshPhysicalMaterial({
+    color: chickenMaps ? 0xffffff : 0xb45309,
+    map: chickenMaps?.map ?? null,
+    bumpMap: chickenMaps?.bumpMap ?? null,
+    bumpScale: 0.02,
+    roughnessMap: chickenMaps?.roughnessMap ?? null,
+    roughness: 0.28,
+    metalness: 0.03,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.18,
+    vertexColors: true,
+    envMapIntensity: 1.35,
+  });
+  const chickenBoneMat = new THREE.MeshStandardMaterial({
+    color: 0xf4ecd8,
+    roughness: 0.48,
+    metalness: 0.02,
+    envMapIntensity: 0.85,
+  });
+  const chickenTipCharMat = new THREE.MeshStandardMaterial({
+    color: 0xb98c58,
+    roughness: 0.62,
+    metalness: 0.02,
+  });
   disposables.push(
     copperMat,
     brassMat,
@@ -1104,7 +1236,10 @@ export function createBiriyaniHandiRig(
     mintMat,
     mintStemMat,
     saffronStrandMat,
-    cashewMat
+    cashewMat,
+    chickenMeatMat,
+    chickenBoneMat,
+    chickenTipCharMat
   );
 
   // 1. Seamless Hammered Copper Handi Vessel (phiStart = -PI + welded seam normals)
@@ -1344,9 +1479,15 @@ export function createBiriyaniHandiRig(
 
   root.add(riceCluster);
 
-  // 7. Crown Garnish Cluster (Layered Botanical Mint Sprig + Sculpted Cashews + Wispy Saffron)
+  // 7. Crown Showcase Cluster: Tandoori Chicken Leg Piece (Drumstick) + Botanical Mint Sprig + Cashews + Saffron
   const garnishGroup = new THREE.Group();
-  const mintLeafGeo = createSerratedMintLeafGeometry(0.155, 0.275);
+  const chickenMeatGeo = createChickenLegGeometry();
+  const chickenBoneGeo = new THREE.CylinderGeometry(0.026, 0.022, 0.18, 16);
+  const chickenKnuckleGeo = new THREE.SphereGeometry(0.032, 14, 12);
+  const chickenCharRingGeo = new THREE.TorusGeometry(0.038, 0.012, 10, 20);
+  chickenCharRingGeo.rotateX(Math.PI / 2);
+
+  const mintLeafGeo = createSerratedMintLeafGeometry(0.145, 0.255);
   const mintStemCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0, 0),
     new THREE.Vector3(0.012, 0.048, 0.008),
@@ -1361,22 +1502,61 @@ export function createBiriyaniHandiRig(
     new THREE.Vector3(0.038, 0.0, 0.008),
   ]);
   const saffronGeo = new THREE.TubeGeometry(saffronCurve, 10, 0.0028, 5, false);
-  disposables.push(mintLeafGeo, mintStemGeo, cashewGeo, saffronGeo);
+  disposables.push(
+    chickenMeatGeo,
+    chickenBoneGeo,
+    chickenKnuckleGeo,
+    chickenCharRingGeo,
+    mintLeafGeo,
+    mintStemGeo,
+    cashewGeo,
+    saffronGeo
+  );
 
-  // Natural asymmetric 5-leaf Pudina (Mint) sprig leaning softly onto the rice mound
+  // Hero Roasted Chicken Leg Piece nestled proudly atop the steamed saffron rice dome
+  const chickenLegGroup = new THREE.Group();
+  const meatMesh = new THREE.Mesh(chickenMeatGeo, chickenMeatMat);
+  meatMesh.castShadow = !isSoftwareGl;
+  meatMesh.receiveShadow = !isSoftwareGl;
+
+  const charCollar = new THREE.Mesh(chickenCharRingGeo, chickenMeatMat);
+  charCollar.position.set(0.004, 0.33, 0.004);
+
+  const boneShaft = new THREE.Mesh(chickenBoneGeo, chickenBoneMat);
+  boneShaft.position.set(0.006, 0.415, 0.006);
+  boneShaft.rotation.z = -0.05;
+
+  const knuckleLeft = new THREE.Mesh(chickenKnuckleGeo, chickenBoneMat);
+  knuckleLeft.position.set(-0.01, 0.502, 0.012);
+  knuckleLeft.scale.set(0.95, 0.85, 1.05);
+
+  const knuckleRight = new THREE.Mesh(chickenKnuckleGeo, chickenTipCharMat);
+  knuckleRight.position.set(0.026, 0.498, -0.002);
+  knuckleRight.scale.set(0.9, 0.82, 0.95);
+
+  chickenLegGroup.add(meatMesh, charCollar, boneShaft, knuckleLeft, knuckleRight);
+  const peakY = getBiriyaniMoundY(0.0, 0.04);
+  chickenLegGroup.position.set(-0.08, peakY + 0.022, 0.06);
+  // Tilted ~55 deg so the plump masala-glazed drumstick belly nestles into rice and bone showcases proudly
+  chickenLegGroup.rotation.set(0.22, -0.34, -0.96);
+  chickenLegGroup.scale.setScalar(1.2);
+  garnishGroup.add(chickenLegGroup);
+
+  // Asymmetric 5-leaf Pudina (Mint) sprig tucked crisply alongside the chicken drumstick
   const sprig = new THREE.Group();
-  const peakY = getBiriyaniMoundY(0.02, 0.03);
-  sprig.position.set(0.02, peakY - 0.004, 0.03);
-  sprig.rotation.set(0.24, 0.12, -0.18);
+  const sprigBaseX = 0.25;
+  const sprigBaseZ = 0.14;
+  sprig.position.set(sprigBaseX, getBiriyaniMoundY(sprigBaseX, sprigBaseZ) - 0.004, sprigBaseZ);
+  sprig.rotation.set(0.28, 0.25, -0.34);
   const stemMesh = new THREE.Mesh(mintStemGeo, mintStemMat);
   sprig.add(stemMesh);
 
   const leafConfigs = [
-    { y: 0.024, yaw: 0.15, tilt: 1.32, scale: 1.05, roll: 0.14 },
-    { y: 0.028, yaw: 3.3, tilt: 1.3, scale: 0.98, roll: -0.14 },
-    { y: 0.06, yaw: 1.7, tilt: 1.12, scale: 0.88, roll: 0.1 },
-    { y: 0.064, yaw: 4.82, tilt: 1.14, scale: 0.84, roll: -0.1 },
-    { y: 0.092, yaw: 0.85, tilt: 0.78, scale: 0.6, roll: 0.08 },
+    { y: 0.024, yaw: 0.15, tilt: 1.32, scale: 1.02, roll: 0.14 },
+    { y: 0.028, yaw: 3.3, tilt: 1.3, scale: 0.95, roll: -0.14 },
+    { y: 0.06, yaw: 1.7, tilt: 1.12, scale: 0.86, roll: 0.1 },
+    { y: 0.064, yaw: 4.82, tilt: 1.14, scale: 0.82, roll: -0.1 },
+    { y: 0.092, yaw: 0.85, tilt: 0.78, scale: 0.58, roll: 0.08 },
   ];
   for (const lc of leafConfigs) {
     const leafPivot = new THREE.Group();
@@ -1390,15 +1570,15 @@ export function createBiriyaniHandiRig(
   }
   garnishGroup.add(sprig);
 
-  // Sculpted Toasted Split Cashews nestled cleanly into the upper rice layer
+  // Sculpted Toasted Split Cashews nestled cleanly into the rice around the chicken leg
   const cashewPlacements = [
-    { angle: 0.55, rad: 0.25, rotY: 1.2 },
-    { angle: 1.72, rad: 0.34, rotY: 2.5 },
-    { angle: 2.68, rad: 0.28, rotY: 0.6 },
-    { angle: 3.85, rad: 0.37, rotY: 1.9 },
-    { angle: 4.92, rad: 0.26, rotY: 3.4 },
-    { angle: 5.75, rad: 0.41, rotY: 0.9 },
-    { angle: 1.12, rad: 0.44, rotY: 2.8 },
+    { angle: 0.65, rad: 0.34, rotY: 1.2 },
+    { angle: 1.72, rad: 0.38, rotY: 2.5 },
+    { angle: 2.68, rad: 0.36, rotY: 0.6 },
+    { angle: 3.85, rad: 0.39, rotY: 1.9 },
+    { angle: 4.92, rad: 0.34, rotY: 3.4 },
+    { angle: 5.75, rad: 0.44, rotY: 0.9 },
+    { angle: 1.12, rad: 0.48, rotY: 2.8 },
   ];
   for (const cp of cashewPlacements) {
     const nut = new THREE.Mesh(cashewGeo, cashewMat);
@@ -1415,7 +1595,7 @@ export function createBiriyaniHandiRig(
   for (let i = 0; i < 14; i++) {
     const strand = new THREE.Mesh(saffronGeo, saffronStrandMat);
     const a = i * 0.46 + 0.2;
-    const rad = 0.14 + (i % 4) * 0.12;
+    const rad = 0.22 + (i % 4) * 0.1;
     const x = Math.cos(a) * rad;
     const z = Math.sin(a) * rad;
     const y = getBiriyaniMoundY(x, z);
@@ -1426,7 +1606,7 @@ export function createBiriyaniHandiRig(
   }
   root.add(garnishGroup);
 
-  // 8. Hovering Hammered Copper Dum Lid (closed double-walled profile so visible from all angles)
+  // 8. Hovering Hammered Copper Dum Lid (closed double-walled profile raised cleanly above chicken leg)
   const lidGroup = new THREE.Group();
   const lidProfile = new THREE.SplineCurve([
     new THREE.Vector2(0.0, 0.22),
@@ -1452,7 +1632,7 @@ export function createBiriyaniHandiRig(
   knobBall.position.y = 0.32;
   lidGroup.add(dumLidMesh, knobStem, knobBall);
 
-  lidGroup.position.set(0.18, 1.08, -0.08);
+  lidGroup.position.set(0.22, 1.24, -0.08);
   lidGroup.rotation.z = -0.26;
   root.add(lidGroup);
 
@@ -1503,9 +1683,9 @@ export function createBiriyaniHandiRig(
     const tableClamp = Math.max(0, Math.min(1, currentTableMode));
     const lidOpacityScale = Math.max(0.001, 1 - tableClamp * (1 - clamped));
 
-    lidGroup.position.y = 1.08 + clamped * 0.62 - tableClamp * (1 - clamped) * 0.25;
+    lidGroup.position.y = 1.24 + clamped * 0.62 - tableClamp * (1 - clamped) * 0.25;
     lidGroup.rotation.z = -0.26 * (1 - clamped);
-    lidGroup.position.x = 0.18 * (1 - clamped);
+    lidGroup.position.x = 0.22 * (1 - clamped);
     lidGroup.scale.setScalar(lidOpacityScale);
     lidGroup.visible = lidOpacityScale > 0.02;
 

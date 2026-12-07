@@ -2015,9 +2015,52 @@ export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
 
     ctx.fillStyle = '#16a34a';
     ctx.beginPath();
-    ctx.ellipse(cx - 8, 134, 14, 7, -0.45, 0, Math.PI * 2);
-    ctx.ellipse(cx + 9, 136, 13, 6.5, 0.5, 0, Math.PI * 2);
+    ctx.ellipse(cx + 28, 138, 12, 6, 0.35, 0, Math.PI * 2);
+    ctx.ellipse(cx + 40, 144, 11, 5.5, 0.8, 0, Math.PI * 2);
     ctx.fill();
+
+    // Roasted Chicken Drumstick (Leg Piece) showcased on top of the rice mound
+    ctx.save();
+    ctx.translate(cx - 4, 134);
+    ctx.rotate(-0.22);
+
+    // Ivory drumstick bone shaft + knuckle tip extending right
+    ctx.fillStyle = '#f5efe0';
+    ctx.beginPath();
+    ctx.roundRect(14, -5, 28, 10, 4);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(41, -3.5, 5.5, 0, Math.PI * 2);
+    ctx.arc(41, 3.5, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Plump tandoori-glazed chicken drumstick meat
+    const legGrad = ctx.createRadialGradient(-10, -8, 3, -6, 0, 32);
+    legGrad.addColorStop(0, '#f59e0b');
+    legGrad.addColorStop(0.45, '#c2410c');
+    legGrad.addColorStop(0.85, '#7c2d12');
+    legGrad.addColorStop(1, '#451405');
+    ctx.fillStyle = legGrad;
+    ctx.beginPath();
+    ctx.ellipse(-6, 0, 26, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Appetizing roast sear slash marks & ghee glint
+    ctx.strokeStyle = 'rgba(69, 10, 10, 0.72)';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-18, -7);
+    ctx.lineTo(-10, 6);
+    ctx.moveTo(-5, -9);
+    ctx.lineTo(2, 5);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255, 245, 220, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(-12, -6, 9, 3.2, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     const potGrad = ctx.createLinearGradient(46, 0, 194, 0);
     potGrad.addColorStop(0, '#451a03');
@@ -2043,14 +2086,14 @@ export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
     ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold italic 20px Georgia, serif';
+    ctx.font = 'bold italic 17px Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Biriyani', cx, 256);
+    ctx.fillText('Chicken Biriyani', cx, 254);
     ctx.fillStyle = '#fbcfe8';
-    ctx.fillRect(cx - 28, 264, 56, 2.5);
+    ctx.fillRect(cx - 32, 262, 64, 2.5);
     ctx.fillStyle = 'rgba(255,255,255,0.88)';
-    ctx.font = 'bold 10px Manrope, sans-serif';
-    ctx.fillText('SAFFRON DUM', cx, 282);
+    ctx.font = 'bold 9.5px Manrope, sans-serif';
+    ctx.fillText('CHICKEN DUM', cx, 280);
 
     return canvas.toDataURL('image/png');
   }
@@ -2338,4 +2381,154 @@ export function createIceCrystalMaps(): {
 
   return { bumpMap, roughnessMap, frostCoreMap };
 }
+
+/**
+ * Generates caramelized tandoori/masala roast chicken skin diffuse, blister bump, and ghee sheen roughness maps.
+ */
+export function createChickenDrumstickMaps(maxAnisotropy: number = 4): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+
+  const diffCanvas = document.createElement('canvas');
+  diffCanvas.width = size;
+  diffCanvas.height = size;
+  const dCtx = diffCanvas.getContext('2d')!;
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d')!;
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d')!;
+
+  // Rich warm spiced masala-roasted chicken base (golden amber -> caramelized cayenne brown)
+  const baseGrad = dCtx.createLinearGradient(0, 0, 0, size);
+  baseGrad.addColorStop(0, '#c2410c');
+  baseGrad.addColorStop(0.35, '#9a3412');
+  baseGrad.addColorStop(0.7, '#b45309');
+  baseGrad.addColorStop(1, '#7c2d12');
+  dCtx.fillStyle = baseGrad;
+  dCtx.fillRect(0, 0, size, size);
+
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Juicy ghee-basted glossy skin base
+  rCtx.fillStyle = '#363636';
+  rCtx.fillRect(0, 0, size, size);
+
+  let seed = 88421;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Mottled tandoor roast browning patches & blistered skin tone variation
+  for (let i = 0; i < 65; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const rx = 24 + rand() * 58;
+    const ry = 18 + rand() * 44;
+    const rot = rand() * Math.PI;
+    const isChar = rand() > 0.62;
+    drawSeamless(size, cx, cy, (dx, dy) => {
+      dCtx.save();
+      dCtx.translate(dx, dy);
+      dCtx.rotate(rot);
+      const g = dCtx.createRadialGradient(0, 0, 2, 0, 0, rx);
+      if (isChar) {
+        g.addColorStop(0, 'rgba(69, 14, 7, 0.45)');
+        g.addColorStop(0.65, 'rgba(124, 45, 18, 0.25)');
+        g.addColorStop(1, 'rgba(124, 45, 18, 0)');
+      } else {
+        g.addColorStop(0, 'rgba(245, 158, 11, 0.34)');
+        g.addColorStop(0.7, 'rgba(217, 119, 6, 0.16)');
+        g.addColorStop(1, 'rgba(217, 119, 6, 0)');
+      }
+      dCtx.fillStyle = g;
+      dCtx.scale(1, ry / rx);
+      dCtx.beginPath();
+      dCtx.arc(0, 0, rx, 0, Math.PI * 2);
+      dCtx.fill();
+      dCtx.restore();
+
+      rCtx.fillStyle = isChar ? 'rgba(130,130,130,0.34)' : 'rgba(22,22,22,0.35)';
+      rCtx.beginPath();
+      rCtx.ellipse(dx, dy, rx * 0.7, ry * 0.7, rot, 0, Math.PI * 2);
+      rCtx.fill();
+    });
+  }
+
+  // Organic poultry skin follicles / roast blisters
+  for (let i = 0; i < 620; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 1.8 + rand() * 4.4;
+    drawSeamless(size, x, y, (dx, dy) => {
+      bCtx.fillStyle = rand() > 0.3 ? 'rgba(165,165,165,0.42)' : 'rgba(85,85,85,0.42)';
+      bCtx.beginPath();
+      bCtx.arc(dx, dy, r, 0, Math.PI * 2);
+      bCtx.fill();
+
+      dCtx.fillStyle = rand() > 0.5 ? 'rgba(251,191,36,0.16)' : 'rgba(69,10,10,0.18)';
+      dCtx.beginPath();
+      dCtx.arc(dx, dy, r * 0.9, 0, Math.PI * 2);
+      dCtx.fill();
+    });
+  }
+
+  // Aromatic biriyani masala spice specks: crushed Kashmiri chili, black pepper, toasted cumin & coriander flecks
+  for (let i = 0; i < 420; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rx = 1.2 + rand() * 3.0;
+    const ry = 0.8 + rand() * 1.8;
+    const rot = rand() * Math.PI;
+    const roll = rand();
+    const col =
+      roll < 0.42
+        ? '#450a0a'
+        : roll < 0.72
+        ? '#b91c1c'
+        : roll < 0.9
+        ? '#78350f'
+        : '#15803d';
+    drawSeamless(size, x, y, (dx, dy) => {
+      dCtx.fillStyle = col;
+      dCtx.beginPath();
+      dCtx.ellipse(dx, dy, rx, ry, rot, 0, Math.PI * 2);
+      dCtx.fill();
+
+      bCtx.fillStyle = 'rgba(200,200,200,0.5)';
+      bCtx.beginPath();
+      bCtx.ellipse(dx, dy, rx, ry, rot, 0, Math.PI * 2);
+      bCtx.fill();
+    });
+  }
+
+  const map = new THREE.CanvasTexture(diffCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = maxAnisotropy;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = maxAnisotropy;
+
+  return { map, bumpMap, roughnessMap };
+}
+
 

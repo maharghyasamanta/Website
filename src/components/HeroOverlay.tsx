@@ -81,7 +81,7 @@ export default function HeroOverlay({
                   disabled={isSwitching}
                   aria-pressed={active}
                   data-flavor={id}
-                  className={`flavor-card ${active ? 'active' : ''} relative flex w-[104px] max-md:w-[78px] flex-col items-center gap-2.5 max-md:gap-1 rounded-[24px] max-md:rounded-[18px] px-2.5 max-md:px-1.5 pt-12 max-md:pt-9 pb-3 max-md:pb-2.5 text-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbcfe8]`}
+                  className={`flavor-card ${active ? 'active' : ''} relative flex w-[108px] max-md:w-[80px] flex-col items-center gap-2.5 max-md:gap-1 rounded-[24px] max-md:rounded-[18px] px-2 max-md:px-1.5 pt-12 max-md:pt-9 pb-3 max-md:pb-2.5 text-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbcfe8]`}
                 >
                   <img
                     src={thumbnails[id]}
@@ -90,8 +90,8 @@ export default function HeroOverlay({
                       id === 'blue' ? 'brightness-90' : ''
                     }`}
                   />
-                  <div className="flex flex-col gap-0.5 text-[12px] max-md:text-[11px] w-full">
-                    <span className="font-semibold text-white whitespace-nowrap truncate">
+                  <div className="flex flex-col gap-0.5 text-[11px] max-md:text-[10px] w-full">
+                    <span className="font-semibold tracking-tight text-white whitespace-nowrap">
                       {item.name}
                     </span>
                     <span className="text-white/70 tabular-nums">

@@ -136,14 +136,14 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
   },
   biriyani: {
     id: 'biriyani',
-    name: 'Biriyani',
-    tagline: 'Slow-Cooked Saffron Dum & Toasted Whole Spices',
+    name: 'Chicken Biriyani',
+    tagline: 'Tandoori Leg Piece Dum & Toasted Whole Spices',
     price: 150,
     volumeLabel: '480g Handi',
-    berryLabel: 'Saffron, Star Anise & Mint',
-    heroLines: ['Royal', 'Biriyani'],
+    berryLabel: 'Chicken Tangdi, Saffron & Mint',
+    heroLines: ['Chicken', 'Biriyani'],
     heroDescription:
-      'Aged long-grain basmati slow-steamed in a sealed copper handi with Kashmiri saffron, crispy shallots, and garden mint.',
+      'Aged long-grain basmati slow-steamed in a sealed copper handi crowned with a tandoori-glazed chicken leg piece, Kashmiri saffron, and garden mint.',
     sideLines: ['Aromatically', 'Spiced'],
     packSizes: [1, 2, 4, 6],
     bgInner: '#c76118',
@@ -154,25 +154,25 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
     canSecondaryHex: '#5c2108',
     canAccentHex: '#fbbf24',
     notes: [
-      '480g Copper Handi · Slow Dum Sealed',
-      '100% aged Himalayan basmati steamed over glowing charcoal',
-      'Infused with Grade-A saffron strands & toasted whole garam masala',
+      '480g Copper Handi · Slow Chicken Dum Sealed',
+      'Crowned with ghee-basted spiced chicken drumstick',
+      '100% aged Himalayan basmati & Grade-A saffron masala',
     ],
     ingredients: [
       {
+        name: 'Tandoori Spiced Chicken Tangdi',
+        detail: 'Whole yogurt-marinated chicken leg slow-roasted in ghee & Kashmiri chili',
+        amount: '165g',
+      },
+      {
         name: 'Aged Himalayan Basmati',
         detail: 'Two-year cured extra-long grain rice steamed to fluffy separation',
-        amount: '58%',
+        amount: '52%',
       },
       {
-        name: 'Kashmiri Saffron & Ghee',
-        detail: 'Hand-steeped crimson saffron threads folded with clarified butter',
-        amount: '18g',
-      },
-      {
-        name: 'Whole Spiced Masala',
-        detail: 'Toasted star anise, green cardamom pods, mace, and black cloves',
-        amount: '14g',
+        name: 'Kashmiri Saffron & Whole Masala',
+        detail: 'Steeped saffron threads with toasted star anise, cardamom & cloves',
+        amount: '24g',
       },
       {
         name: 'Crispy Shallots & Fresh Mint',
@@ -182,9 +182,9 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
     ],
     tasteProfile: [
       { label: 'Spice Aroma', score: 98 },
-      { label: 'Saffron Depth', score: 94 },
-      { label: 'Heat Warmth', score: 82 },
-      { label: 'Grain Fluff', score: 97 },
+      { label: 'Smoky Roast', score: 95 },
+      { label: 'Saffron Depth', score: 93 },
+      { label: 'Grain Fluff', score: 96 },
     ],
   },
   campa: {
