@@ -187,7 +187,8 @@ export default function SodaSceneCanvas({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.26;
+    renderer.localClippingEnabled = true;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -208,16 +209,16 @@ export default function SodaSceneCanvas({
       const outer = new THREE.Color(c.bgOuter);
       const fog = new THREE.Color(c.fogHex);
       if (isTable) {
-        inner.lerp(new THREE.Color('#2a1d15'), 0.78);
-        mid.lerp(new THREE.Color('#140e0a'), 0.85);
-        outer.lerp(new THREE.Color('#070504'), 0.9);
-        fog.lerp(new THREE.Color('#0c0806'), 0.88);
+        // Keep the vibrant emerald/blue/purple/saffron studio glow luminous behind the wooden table
+        inner.multiplyScalar(1.06);
+        outer.lerp(new THREE.Color('#09070a'), 0.14);
+        fog.lerp(mid, 0.35);
       }
       return { inner, mid, outer, fog };
     };
 
     const initBg = getBackdropColors(stateRef.current.flavor, initialIsTable);
-    const sceneFog = new THREE.FogExp2(initBg.fog.getHex(), initialIsTable ? 0.082 : 0.032);
+    const sceneFog = new THREE.FogExp2(initBg.fog.getHex(), initialIsTable ? 0.022 : 0.018);
     scene.fog = sceneFog;
 
     // Resolution-independent radial gradient backdrop inside WebGL
@@ -286,11 +287,11 @@ export default function SodaSceneCanvas({
     scene.environment = envTarget.texture;
     pmremGenerator.dispose();
 
-    // 3. Warm/Cool 3-Point Studio Lighting Rig
-    const hemiLight = new THREE.HemisphereLight(0x9be7ff, 0x052822, 0.95);
+    // 3. Bright Crisp 4-Point Studio Lighting Rig
+    const hemiLight = new THREE.HemisphereLight(0xe0f7ff, 0x16382f, 1.15);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.9);
+    const keyLight = new THREE.DirectionalLight(0xfff9f0, 2.35);
     keyLight.position.set(5, 6.5, 6);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -304,11 +305,15 @@ export default function SodaSceneCanvas({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 1.15);
+    const frontFillLight = new THREE.DirectionalLight(0xffffff, 0.42);
+    frontFillLight.position.set(-1.5, 2.2, 6.5);
+    scene.add(frontFillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xa5f3fc, 1.65);
     rimLight.position.set(-5.5, 3, -4.5);
     scene.add(rimLight);
 
-    const pinkAccentLight = new THREE.PointLight(0xfbcfe8, 2.2, 16, 1.5);
+    const pinkAccentLight = new THREE.PointLight(0xfde8f2, 2.2, 18, 1.4);
     pinkAccentLight.position.set(-2.5, -2.2, 4.2);
     scene.add(pinkAccentLight);
 
@@ -709,7 +714,7 @@ export default function SodaSceneCanvas({
         ease: 'power2.inOut',
       });
       gsap.to(sceneFog, {
-        density: isTable ? 0.082 : 0.032,
+        density: isTable ? 0.022 : 0.018,
         duration: 0.75,
         ease: 'power2.inOut',
       });
@@ -827,6 +832,9 @@ export default function SodaSceneCanvas({
       canRig.setExplodedAmount(st.explodedValue);
       campaRig.setExplodedAmount(st.explodedValue);
       biriyaniRig.setExplodedAmount(st.explodedValue);
+      if (campaRig.root.visible) {
+        campaRig.updateLiquid(dt, elapsed);
+      }
       if (biriyaniRig.root.visible) {
         biriyaniRig.updateSteam(elapsed);
       }

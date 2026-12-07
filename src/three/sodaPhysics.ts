@@ -210,7 +210,7 @@ export function computeTablePlacement(
   coasterThickness: number = 0.036
 ): TablePlacementResult {
   const kind = typeof item === 'boolean' ? (item ? 'biriyani' : 'classic') : item;
-  const scale = kind === 'biriyani' ? 1.38 : kind === 'campa' ? 1.02 : 0.94;
+  const scale = kind === 'biriyani' ? 1.38 : kind === 'campa' ? 0.78 : 0.94;
   const baseOffsetLocal = kind === 'biriyani' ? 0.86 : kind === 'campa' ? 1.52 : 1.28;
   const coasterScale = kind === 'biriyani' ? 1.62 : kind === 'campa' ? 0.9 : 1.0;
   const coasterTopY = tableTopY + coasterThickness;
@@ -220,4 +220,52 @@ export function computeTablePlacement(
     coasterScale,
     baseOffsetLocal,
   };
+}
+
+export interface LiquidSloshState {
+  slopeX: number;
+  slopeZ: number;
+  velX: number;
+  velZ: number;
+}
+
+/**
+ * Steps a 2-axis underdamped spring-damper slosh simulator so liquid inside a rotating bottle
+ * stays level with gravity and visibly sloshes with inertia when tilted or spun.
+ */
+export function stepLiquidSlosh(
+  state: LiquidSloshState,
+  targetSlopeX: number,
+  targetSlopeZ: number,
+  dt: number
+): LiquidSloshState {
+  if (dt <= 0) return state;
+  const clampedTargetX = Math.max(-1.15, Math.min(1.15, targetSlopeX));
+  const clampedTargetZ = Math.max(-1.15, Math.min(1.15, targetSlopeZ));
+
+  const safeDt = Math.min(0.05, dt);
+  const subSteps = 2;
+  const subDt = safeDt / subSteps;
+  const stiffness = 38;
+  const damping = 4.0;
+
+  let sx = state.slopeX;
+  let sz = state.slopeZ;
+  let vx = state.velX;
+  let vz = state.velZ;
+
+  for (let i = 0; i < subSteps; i++) {
+    const ax = stiffness * (clampedTargetX - sx) - damping * vx;
+    const az = stiffness * (clampedTargetZ - sz) - damping * vz;
+    vx += ax * subDt;
+    vz += az * subDt;
+    sx += vx * subDt;
+    sz += vz * subDt;
+  }
+
+  state.slopeX = Math.max(-1.25, Math.min(1.25, sx));
+  state.slopeZ = Math.max(-1.25, Math.min(1.25, sz));
+  state.velX = vx;
+  state.velZ = vz;
+  return state;
 }

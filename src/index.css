@@ -12,9 +12,9 @@
   --font-nav: 'Manrope', sans-serif;
 
   /* Dynamic Background Variables - Classic Teal */
-  --bg-inner: #0b8a78;
-  --bg-mid: #044e3b;
-  --bg-outer: #011411;
+  --bg-inner: #10a892;
+  --bg-mid: #05634b;
+  --bg-outer: #011c17;
 }
 
 * {
@@ -41,21 +41,21 @@ body {
 }
 
 body.blue-theme {
-  --bg-inner: #0b4f8a;
-  --bg-mid: #04294e;
-  --bg-outer: #010c14;
+  --bg-inner: #146bc2;
+  --bg-mid: #07396b;
+  --bg-outer: #02121f;
 }
 
 body.biriyani-theme {
-  --bg-inner: #a14d12;
-  --bg-mid: #4f1e07;
-  --bg-outer: #140702;
+  --bg-inner: #c76118;
+  --bg-mid: #6b2809;
+  --bg-outer: #1c0a03;
 }
 
 body.campa-theme {
-  --bg-inner: #6d28d9;
-  --bg-mid: #3b0764;
-  --bg-outer: #12031f;
+  --bg-inner: #823cf0;
+  --bg-mid: #4c1182;
+  --bg-outer: #17042b;
 }
 
 .font-heading {

@@ -11,6 +11,7 @@ import {
   formatInr,
   getNextFlavorId,
   computeTablePlacement,
+  stepLiquidSlosh,
   PARALLAX_MULTIPLIERS,
 } from './sodaPhysics';
 
@@ -125,4 +126,26 @@ test('computeTablePlacement places soda can, campa 200ml bottle, and biriyani ha
   const biriyaniBottomY = biriyani.pivotY - biriyani.baseOffsetLocal * biriyani.scale;
   assert.ok(Math.abs(biriyaniBottomY - coasterTopY) < 1e-6);
   assert.ok(biriyani.coasterScale > soda.coasterScale);
+});
+
+test('stepLiquidSlosh stays frozen on dt <= 0 and sloshes toward target gravity slope', () => {
+  const slosh = { slopeX: 0, slopeZ: 0, velX: 0, velZ: 0 };
+  stepLiquidSlosh(slosh, -0.35, 0.2, 0);
+  assert.equal(slosh.slopeX, 0);
+  assert.equal(slosh.slopeZ, 0);
+
+  let maxAbsVel = 0;
+  for (let i = 0; i < 40; i++) {
+    stepLiquidSlosh(slosh, -0.35, 0.2, 1 / 60);
+    maxAbsVel = Math.max(maxAbsVel, Math.abs(slosh.velX));
+  }
+  assert.ok(maxAbsVel > 0.5);
+  assert.ok(slosh.slopeX < -0.2);
+  assert.ok(slosh.slopeZ > 0.1);
+
+  for (let i = 0; i < 180; i++) {
+    stepLiquidSlosh(slosh, -0.35, 0.2, 1 / 60);
+  }
+  assert.ok(Math.abs(slosh.slopeX - -0.35) < 0.02);
+  assert.ok(Math.abs(slosh.slopeZ - 0.2) < 0.02);
 });

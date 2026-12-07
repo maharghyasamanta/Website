@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { FlavorId } from '../data/flavors';
-import { computeTablePlacement } from './sodaPhysics';
+import { computeTablePlacement, stepLiquidSlosh, type LiquidSloshState } from './sodaPhysics';
 
 /**
  * Averages vertex normals along the 0 <-> 2*PI wrap seam of a LatheGeometry
@@ -302,6 +302,7 @@ export interface CampaBottleRig {
   root: THREE.Group;
   labelMesh: THREE.Mesh;
   setExplodedAmount: (t: number) => void;
+  updateLiquid: (dt: number, elapsedSec: number) => void;
   dispose: () => void;
 }
 
@@ -321,7 +322,8 @@ export function createCampaBottleRig(
   const root = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
 
-  // 1. Dark Obsidian-Caramel Fizzy Cola Liquid Volume (slender 200ml silhouette y = -1.46 .. +0.76)
+  // 1. High-Fill Warm Reddish-Mahogany Caramel Cola Volume extended into conical collar (y = -1.46 .. +1.29)
+  //    so tilted & sloshing liquid naturally rises up the lower neck side and drops on the upper side.
   const colaCurve = new THREE.SplineCurve([
     new THREE.Vector2(0.0, -1.42),
     new THREE.Vector2(0.26, -1.46),
@@ -330,16 +332,19 @@ export function createCampaBottleRig(
     new THREE.Vector2(0.34, -0.74),
     new THREE.Vector2(0.415, -0.4),
     new THREE.Vector2(0.432, 0.36),
-    new THREE.Vector2(0.422, 0.68),
-    new THREE.Vector2(0.396, 0.76),
-    new THREE.Vector2(0.0, 0.76),
+    new THREE.Vector2(0.422, 0.7),
+    new THREE.Vector2(0.378, 0.94),
+    new THREE.Vector2(0.305, 1.07),
+    new THREE.Vector2(0.238, 1.18),
+    new THREE.Vector2(0.188, 1.29),
+    new THREE.Vector2(0.0, 1.29),
   ]);
-  const colaProfile = colaCurve.getPoints(42);
+  const colaProfile = colaCurve.getPoints(54);
   const colaGeo = new THREE.LatheGeometry(colaProfile, 52, -Math.PI, Math.PI * 2);
   const cPos = colaGeo.attributes.position;
   const cColors = new Float32Array(cPos.count * 3);
-  const cDeep = new THREE.Color(0x090201);
-  const cAmberFeet = new THREE.Color(0x280c04);
+  const cMidMahogany = new THREE.Color(0x280a04);
+  const cDarkBase = new THREE.Color(0x0c0201);
   const cTmp = new THREE.Color();
 
   for (let i = 0; i < cPos.count; i++) {
@@ -350,18 +355,20 @@ export function createCampaBottleRig(
     if (r > 0.01) {
       const a = Math.atan2(z, x);
       let dr = 0;
-      if (y > 0.4 && y < 0.7) {
-        const ribEnv = Math.sin(((y - 0.4) / 0.3) * Math.PI);
-        dr += Math.sin((y - 0.4) * 78) * 0.008 * ribEnv;
-      } else if (y < -0.44 && y > -1.36) {
-        const swirlEnv = Math.sin(((-0.44 - y) / 0.92) * Math.PI);
-        dr += Math.cos((a - (y + 0.5) * 1.15) * 5) * 0.012 * swirlEnv;
+      if (y > 0.4 && y < 1.02) {
+        const ribEnv = Math.sin(((y - 0.4) / 0.62) * Math.PI);
+        const crossA = Math.sin(a * 5 + y * 13);
+        const crossB = Math.sin(a * 5 - y * 13);
+        dr += (crossA + crossB) * 0.0042 * ribEnv;
+      } else if (y < -0.42 && y > -1.38) {
+        const swirlEnv = Math.sin(((-0.42 - y) / 0.96) * Math.PI);
+        dr += Math.cos((a - (y + 0.5) * 1.25) * 5) * 0.012 * swirlEnv;
       }
       const sr = (r + dr) / r;
       cPos.setXYZ(i, x * sr, y, z * sr);
     }
-    const footMix = y < -1.12 ? Math.min(1, (-1.12 - y) / 0.34) : 0;
-    cTmp.copy(cDeep).lerp(cAmberFeet, footMix * 0.85);
+    const shadowBlend = y < -1.16 ? 0.8 : Math.max(0.15, (0.85 - y) * 0.25);
+    cTmp.copy(cMidMahogany).lerp(cDarkBase, Math.min(1, shadowBlend));
     cColors[i * 3] = cTmp.r;
     cColors[i * 3 + 1] = cTmp.g;
     cColors[i * 3 + 2] = cTmp.b;
@@ -369,32 +376,112 @@ export function createCampaBottleRig(
   colaGeo.setAttribute('color', new THREE.BufferAttribute(cColors, 3));
   smoothLatheSeamNormals(colaGeo, 52, colaProfile.length);
 
+  const colaClipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1.07);
   const colaMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.08,
+    roughness: 0.14,
     metalness: 0.02,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.1,
-    envMapIntensity: 0.72,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.16,
+    envMapIntensity: 0.78,
+    clippingPlanes: [colaClipPlane],
   });
   disposables.push(colaGeo, colaMat);
   const colaCore = new THREE.Mesh(colaGeo, colaMat);
   colaCore.castShadow = !isSoftwareGl;
+  colaCore.renderOrder = 0;
   root.add(colaCore);
 
-  // 2. Effervescent Carbonated Foam Meniscus Top + Lacy Outer Shoulder Bubble Collar
-  const foamDiscGeo = new THREE.CylinderGeometry(0.398, 0.405, 0.026, 44);
-  const foamMat = new THREE.MeshStandardMaterial({
-    color: 0xf6e6d0,
+  // Inner bottle radius helper for the upper shoulder & conical collar (y = 0.36..1.29)
+  const getColaInnerRadiusAtY = (targetY: number): number => {
+    const clampedY = Math.max(0.36, Math.min(1.29, targetY));
+    for (let i = 0; i < colaProfile.length - 2; i++) {
+      const a = colaProfile[i];
+      const b = colaProfile[i + 1];
+      if (b.y >= a.y && clampedY >= a.y && clampedY <= b.y) {
+        const span = b.y - a.y || 1e-4;
+        const frac = Math.max(0, Math.min(1, (clampedY - a.y) / span));
+        return THREE.MathUtils.lerp(a.x, b.x, frac);
+      }
+    }
+    return 0.305;
+  };
+
+  // 2. Dynamic Gravity-Leveled + Sloshing Liquid Meniscus Disc & Effervescent Rim Foam Ring
+  const radialSegs = 48;
+  const meniscusVertexCount = 1 + (radialSegs + 1) * 2;
+  const meniscusPositions = new Float32Array(meniscusVertexCount * 3);
+  const meniscusUvs = new Float32Array(meniscusVertexCount * 2);
+  const meniscusIndices: number[] = [];
+
+  meniscusUvs[0] = 0.5;
+  meniscusUvs[1] = 0.5;
+  for (let i = 0; i <= radialSegs; i++) {
+    const theta = (i / radialSegs) * Math.PI * 2;
+    const cos = Math.cos(theta);
+    const sin = Math.sin(theta);
+    const midIdx = 1 + i;
+    const outIdx = 1 + (radialSegs + 1) + i;
+    meniscusUvs[midIdx * 2] = 0.5 + 0.3 * cos;
+    meniscusUvs[midIdx * 2 + 1] = 0.5 + 0.3 * sin;
+    meniscusUvs[outIdx * 2] = 0.5 + 0.5 * cos;
+    meniscusUvs[outIdx * 2 + 1] = 0.5 + 0.5 * sin;
+  }
+  for (let i = 0; i < radialSegs; i++) {
+    const midA = 1 + i;
+    const midB = 1 + i + 1;
+    const outA = 1 + (radialSegs + 1) + i;
+    const outB = 1 + (radialSegs + 1) + i + 1;
+    meniscusIndices.push(0, midB, midA);
+    meniscusIndices.push(midA, midB, outA);
+    meniscusIndices.push(midB, outB, outA);
+  }
+  const foamDiscGeo = new THREE.BufferGeometry();
+  foamDiscGeo.setAttribute('position', new THREE.BufferAttribute(meniscusPositions, 3));
+  foamDiscGeo.setAttribute('uv', new THREE.BufferAttribute(meniscusUvs, 2));
+  foamDiscGeo.setIndex(meniscusIndices);
+
+  const foamMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
     map: foamTex,
-    roughness: 0.58,
+    roughness: 0.14,
     metalness: 0.02,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.45,
+    side: THREE.DoubleSide,
   });
   const foamCollar = new THREE.Mesh(foamDiscGeo, foamMat);
-  foamCollar.position.y = 0.762;
+  foamCollar.renderOrder = 1;
 
-  const foamBandGeo = new THREE.CylinderGeometry(0.394, 0.422, 0.095, 52, 1, true);
+  // Dynamic 48-sector foam collar band hugging the curved PET inner wall along the moving liquid rim
+  const bandVertCount = (radialSegs + 1) * 2;
+  const bandPositions = new Float32Array(bandVertCount * 3);
+  const bandUvs = new Float32Array(bandVertCount * 2);
+  const bandIndices: number[] = [];
+  for (let i = 0; i <= radialSegs; i++) {
+    const u = i / radialSegs;
+    const botIdx = i * 2;
+    const topIdx = i * 2 + 1;
+    bandUvs[botIdx * 2] = u;
+    bandUvs[botIdx * 2 + 1] = 0;
+    bandUvs[topIdx * 2] = u;
+    bandUvs[topIdx * 2 + 1] = 1;
+  }
+  for (let i = 0; i < radialSegs; i++) {
+    const b0 = i * 2;
+    const t0 = i * 2 + 1;
+    const b1 = (i + 1) * 2;
+    const t1 = (i + 1) * 2 + 1;
+    bandIndices.push(b0, b1, t0);
+    bandIndices.push(b1, t1, t0);
+  }
+  const foamBandGeo = new THREE.BufferGeometry();
+  foamBandGeo.setAttribute('position', new THREE.BufferAttribute(bandPositions, 3));
+  foamBandGeo.setAttribute('uv', new THREE.BufferAttribute(bandUvs, 2));
+  foamBandGeo.setIndex(bandIndices);
+
   const foamBandMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: foamBandTex,
@@ -405,13 +492,12 @@ export function createCampaBottleRig(
     side: THREE.DoubleSide,
   });
   const foamBand = new THREE.Mesh(foamBandGeo, foamBandMat);
-  foamBand.position.y = 0.785;
   foamBand.renderOrder = 2;
 
   disposables.push(foamDiscGeo, foamMat, foamBandGeo, foamBandMat);
   root.add(foamCollar, foamBand);
 
-  // 3. Slender Chilled Clear PET Bottle Shell with Horizontal Grip Ribs, Swirling Lower Flutes & 5-Lobe Petaloid Base
+  // 3. Sculpted Chilled Clear PET Bottle Shell with Criss-Cross Embossed Shoulder & Diagonal Lower S-Flutes
   const petCurve = new THREE.SplineCurve([
     new THREE.Vector2(0.0, -1.43),
     new THREE.Vector2(0.24, -1.52),
@@ -429,8 +515,8 @@ export function createCampaBottleRig(
     new THREE.Vector2(0.195, 1.355),
     new THREE.Vector2(0.195, 1.44),
   ]);
-  const petProfile = petCurve.getPoints(64);
-  const petGeo = new THREE.LatheGeometry(petProfile, 56, -Math.PI, Math.PI * 2);
+  const petProfile = petCurve.getPoints(68);
+  const petGeo = new THREE.LatheGeometry(petProfile, 60, -Math.PI, Math.PI * 2);
   const pPos = petGeo.attributes.position;
   for (let i = 0; i < pPos.count; i++) {
     const x = pPos.getX(i);
@@ -442,15 +528,18 @@ export function createCampaBottleRig(
 
     let dr = 0;
     let dy = 0;
-    // Crisp horizontal grip ribs above the purple label (y = 0.40..0.71)
-    if (y > 0.4 && y < 0.71) {
-      const ribEnv = Math.sin(((y - 0.4) / 0.31) * Math.PI);
-      dr += Math.sin((y - 0.4) * 78) * 0.012 * ribEnv;
+    // Authentic diamond criss-cross embossed PET ribs on upper shoulder (y = 0.40..1.04)
+    if (y > 0.4 && y < 1.04) {
+      const ribEnv = Math.sin(((y - 0.4) / 0.64) * Math.PI);
+      const waveA = Math.sin(angle * 5 + y * 13);
+      const waveB = Math.sin(angle * 5 - y * 13);
+      const stepHoriz = Math.sin((y - 0.4) * 32) * 0.004;
+      dr += ((waveA + waveB) * 0.0065 + stepHoriz) * ribEnv;
     }
-    // Iconic Campa/Coke 5 swirling diagonal lower flutes in pinched waist
-    if (y < -0.44 && y > -1.36) {
-      const swirlEnv = Math.sin(((-0.44 - y) / 0.92) * Math.PI);
-      dr += Math.cos((angle - (y + 0.5) * 1.15) * 5) * 0.015 * swirlEnv;
+    // Deep swirling 5-groove diagonal lower waist channels (y = -0.42..-1.38)
+    if (y < -0.42 && y > -1.38) {
+      const swirlEnv = Math.sin(((-0.42 - y) / 0.96) * Math.PI);
+      dr += Math.cos((angle - (y + 0.5) * 1.25) * 5) * 0.017 * swirlEnv;
     }
     // 5-lobe petaloid feet at bottom (y < -1.12)
     if (y < -1.12) {
@@ -462,49 +551,27 @@ export function createCampaBottleRig(
     const scaleR = (r + dr) / r;
     pPos.setXYZ(i, x * scaleR, Math.max(-1.52, y + dy), z * scaleR);
   }
-  smoothLatheSeamNormals(petGeo, 56, petProfile.length);
+  smoothLatheSeamNormals(petGeo, 60, petProfile.length);
 
   const petShellMat = new THREE.MeshPhysicalMaterial({
-    color: 0xeef5fc,
+    color: 0xffffff,
     bumpMap: condensationMaps.bumpMap,
-    bumpScale: 0.007,
+    bumpScale: 0.006,
     roughnessMap: condensationMaps.roughnessMap,
-    roughness: 0.06,
+    roughness: 0.03,
     metalness: 0.04,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
+    clearcoatRoughness: 0.02,
     transparent: true,
-    opacity: 0.21,
+    opacity: 0.17,
     depthWrite: false,
-    envMapIntensity: 2.35,
+    envMapIntensity: 2.8,
   });
 
-  // Chilled misty frosted clear shoulder dome above liquid (y = 0.76..1.32)
-  const frostProfile = new THREE.SplineCurve([
-    new THREE.Vector2(0.415, 0.76),
-    new THREE.Vector2(0.386, 0.92),
-    new THREE.Vector2(0.244, 1.18),
-    new THREE.Vector2(0.194, 1.32),
-  ]).getPoints(20);
-  const frostGeo = new THREE.LatheGeometry(frostProfile, 48, -Math.PI, Math.PI * 2);
-  smoothLatheSeamNormals(frostGeo, 48, frostProfile.length);
-  const frostMat = new THREE.MeshPhysicalMaterial({
-    color: 0xe2eaf4,
-    roughness: 0.36,
-    metalness: 0.02,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.24,
-    transparent: true,
-    opacity: 0.36,
-    depthWrite: false,
-    envMapIntensity: 1.75,
-  });
-  disposables.push(petGeo, petShellMat, frostGeo, frostMat);
+  disposables.push(petGeo, petShellMat);
   const petShell = new THREE.Mesh(petGeo, petShellMat);
   petShell.renderOrder = 3;
-  const frostDome = new THREE.Mesh(frostGeo, frostMat);
-  frostDome.renderOrder = 2;
-  root.add(petShell, frostDome);
+  root.add(petShell);
 
   // 4. Wrap-Around Royal Purple CAMPA COLA Label Sleeve (y = -0.37 .. +0.39)
   const labelPoints = [
@@ -513,23 +580,23 @@ export function createCampaBottleRig(
     new THREE.Vector2(0.447, 0.18),
     new THREE.Vector2(0.444, 0.39),
   ];
-  const labelGeo = new THREE.LatheGeometry(labelPoints, 56, -Math.PI, Math.PI * 2);
+  const labelGeo = new THREE.LatheGeometry(labelPoints, 60, -Math.PI, Math.PI * 2);
   const lPos = labelGeo.attributes.position;
   const lUv = labelGeo.attributes.uv;
   for (let i = 0; i < lPos.count; i++) {
     lUv.setY(i, (lPos.getY(i) - -0.37) / (0.39 - -0.37));
   }
   lUv.needsUpdate = true;
-  smoothLatheSeamNormals(labelGeo, 56, labelPoints.length);
+  smoothLatheSeamNormals(labelGeo, 60, labelPoints.length);
 
   const labelMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     map: labelTex,
-    roughness: 0.36,
-    metalness: 0.03,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.24,
-    envMapIntensity: 0.9,
+    roughness: 0.42,
+    metalness: 0.02,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.28,
+    envMapIntensity: 0.65,
   });
   disposables.push(labelGeo, labelMat);
   const labelMesh = new THREE.Mesh(labelGeo, labelMat);
@@ -537,14 +604,14 @@ export function createCampaBottleRig(
   labelMesh.renderOrder = 1;
   root.add(labelMesh);
 
-  // 5. Fine-Ribbed Royal Purple Screw Cap & Tamper Collar (y = 1.35 .. 1.56)
+  // 5. Fine-Ribbed Indigo-Violet Screw Cap & Tamper Collar (y = 1.35 .. 1.56)
   const capMat = new THREE.MeshPhysicalMaterial({
-    color: 0x6b21a8,
-    roughness: 0.34,
-    metalness: 0.05,
-    clearcoat: 0.42,
-    clearcoatRoughness: 0.24,
-    envMapIntensity: 1.08,
+    color: 0x462a94,
+    roughness: 0.32,
+    metalness: 0.04,
+    clearcoat: 0.48,
+    clearcoatRoughness: 0.2,
+    envMapIntensity: 1.0,
   });
   const capGeo = new THREE.CylinderGeometry(0.214, 0.22, 0.19, 64, 2, false);
   const capPos = capGeo.attributes.position;
@@ -574,7 +641,7 @@ export function createCampaBottleRig(
   tamperRing.position.y = 1.365;
   root.add(capMesh, tamperRing);
 
-  // 6. Chilled Bottle Condensation Water Droplets hugging exact PET contour
+  // 6. Crisp Chilled Condensation Water Droplets hugging PET shoulder, lower waist & label edge
   const getPetRadiusAtY = (targetY: number): number => {
     for (let i = 0; i < petProfile.length - 1; i++) {
       const a = petProfile[i];
@@ -588,17 +655,17 @@ export function createCampaBottleRig(
     return 0.42;
   };
 
-  const dropletGeo = new THREE.SphereGeometry(0.0072, 8, 8);
-  dropletGeo.scale(1, 1.38, 0.42);
+  const dropletGeo = new THREE.SphereGeometry(0.0075, 8, 8);
+  dropletGeo.scale(1, 1.35, 0.45);
   const dropletMat = new THREE.MeshPhysicalMaterial({
-    color: 0xcbd5e1,
+    color: 0xdbeafe,
     roughness: 0.02,
     metalness: 0.14,
     clearcoat: 1.0,
     transparent: true,
-    opacity: 0.36,
+    opacity: 0.42,
     depthWrite: false,
-    envMapIntensity: 2.0,
+    envMapIntensity: 2.1,
   });
   disposables.push(dropletGeo, dropletMat);
   const dropletCount = 76;
@@ -611,12 +678,12 @@ export function createCampaBottleRig(
   };
   for (let i = 0; i < dropletCount; i++) {
     const a = rand() * Math.PI * 2;
-    const upper = rand() > 0.45;
-    const y = upper ? 0.42 + rand() * 0.62 : -1.16 + rand() * 0.72;
-    const baseR = getPetRadiusAtY(y) - 0.001;
+    const upper = rand() > 0.48;
+    const y = upper ? 0.41 + rand() * 0.62 : -1.16 + rand() * 0.72;
+    const baseR = getPetRadiusAtY(y) + 0.001;
     dummy.position.set(Math.sin(a) * baseR, y, Math.cos(a) * baseR);
     dummy.rotation.set(0, a, 0);
-    dummy.scale.setScalar(0.55 + rand() * 0.9);
+    dummy.scale.setScalar(0.55 + rand() * 0.95);
     dummy.updateMatrix();
     droplets.setMatrixAt(i, dummy.matrix);
   }
@@ -624,22 +691,109 @@ export function createCampaBottleRig(
   droplets.renderOrder = 4;
   root.add(droplets);
 
+  let explodedOffsetY = 0;
   const setExplodedAmount = (t: number) => {
     const clamped = Math.max(0, Math.min(1, t));
     capMesh.position.y = 1.465 + clamped * 0.78;
     tamperRing.position.y = 1.365 + clamped * 0.5;
     petShell.position.y = clamped * 0.24;
-    frostDome.position.y = clamped * 0.24;
     labelMesh.scale.set(1 + clamped * 0.14, 1, 1 + clamped * 0.14);
-    foamCollar.position.y = 0.762 + clamped * 0.12;
-    foamBand.position.y = 0.785 + clamped * 0.12;
-    colaCore.position.y = -clamped * 0.18;
+    explodedOffsetY = -clamped * 0.18;
+    colaCore.position.y = explodedOffsetY;
+    foamCollar.position.y = explodedOffsetY;
+    foamBand.position.y = explodedOffsetY;
   };
+
+  // Scratch objects & state for zero-GC liquid slosh simulation
+  const sloshState: LiquidSloshState = { slopeX: 0, slopeZ: 0, velX: 0, velZ: 0 };
+  let liquidInitialized = false;
+  const _wPos = new THREE.Vector3();
+  const _wQuat = new THREE.Quaternion();
+  const _wScale = new THREE.Vector3();
+  const _invQuat = new THREE.Quaternion();
+  const _localUp = new THREE.Vector3();
+  const _worldDownNormal = new THREE.Vector3();
+  const _worldSurfacePoint = new THREE.Vector3();
+
+  const updateLiquid = (dt: number, elapsedSec: number) => {
+    root.updateWorldMatrix(true, false);
+    root.matrixWorld.decompose(_wPos, _wQuat, _wScale);
+    _invQuat.copy(_wQuat).invert();
+    _localUp.set(0, 1, 0).applyQuaternion(_invQuat);
+
+    const safeUpY = Math.max(0.35, _localUp.y);
+    const targetSlopeX = THREE.MathUtils.clamp(_localUp.x / safeUpY, -1.1, 1.1);
+    const targetSlopeZ = THREE.MathUtils.clamp(_localUp.z / safeUpY, -1.1, 1.1);
+
+    if (!liquidInitialized) {
+      sloshState.slopeX = targetSlopeX;
+      sloshState.slopeZ = targetSlopeZ;
+      liquidInitialized = true;
+    } else {
+      stepLiquidSlosh(sloshState, targetSlopeX, targetSlopeZ, dt);
+    }
+
+    const sx = sloshState.slopeX;
+    const sz = sloshState.slopeZ;
+    const tiltSq = Math.min(1, sx * sx + sz * sz);
+    const y0 = 1.07 - 0.024 * tiltSq;
+
+    const sloshEnergy = Math.min(1, (Math.abs(sloshState.velX) + Math.abs(sloshState.velZ)) * 0.25);
+    const rippleAmp = 0.002 + sloshEnergy * 0.011;
+
+    const discPosAttr = foamDiscGeo.attributes.position as THREE.BufferAttribute;
+    const bandPosAttr = foamBandGeo.attributes.position as THREE.BufferAttribute;
+
+    discPosAttr.setXYZ(0, 0, y0 + Math.sin(elapsedSec * 6.5) * rippleAmp * 0.5, 0);
+
+    for (let i = 0; i <= radialSegs; i++) {
+      const theta = (i / radialSegs) * Math.PI * 2;
+      const cos = Math.cos(theta);
+      const sin = Math.sin(theta);
+
+      let edgeY = y0;
+      let r = getColaInnerRadiusAtY(edgeY);
+      for (let iter = 0; iter < 3; iter++) {
+        edgeY = y0 - (sx * cos + sz * sin) * r;
+        edgeY = THREE.MathUtils.clamp(edgeY, 0.58, 1.28);
+        r = getColaInnerRadiusAtY(edgeY);
+      }
+
+      const wave = Math.sin(theta * 2 - elapsedSec * 7.2) * rippleAmp;
+      const clampedEdgeY = THREE.MathUtils.clamp(edgeY + wave, 0.58, 1.28);
+      const rEdge = getColaInnerRadiusAtY(clampedEdgeY);
+
+      const midY = THREE.MathUtils.lerp(y0, clampedEdgeY, 0.58) - wave * 0.45;
+      const midR = rEdge * 0.58;
+
+      discPosAttr.setXYZ(1 + i, midR * cos, midY, midR * sin);
+      discPosAttr.setXYZ(1 + (radialSegs + 1) + i, rEdge * 0.996 * cos, clampedEdgeY, rEdge * 0.996 * sin);
+
+      const bandBotR = rEdge * 1.003;
+      const bandTopY = Math.min(1.29, clampedEdgeY + 0.044);
+      const bandTopR = getColaInnerRadiusAtY(bandTopY) * 1.003;
+      bandPosAttr.setXYZ(i * 2, bandBotR * cos, clampedEdgeY - 0.004, bandBotR * sin);
+      bandPosAttr.setXYZ(i * 2 + 1, bandTopR * cos, bandTopY, bandTopR * sin);
+    }
+
+    discPosAttr.needsUpdate = true;
+    bandPosAttr.needsUpdate = true;
+    foamDiscGeo.computeVertexNormals();
+    foamBandGeo.computeVertexNormals();
+
+    _worldDownNormal.set(-sx, -1, -sz).normalize().applyQuaternion(_wQuat);
+    _worldSurfacePoint.set(0, y0 + explodedOffsetY, 0).applyMatrix4(root.matrixWorld);
+    colaClipPlane.setFromNormalAndCoplanarPoint(_worldDownNormal, _worldSurfacePoint);
+  };
+
+  // Initialize liquid geometry upright on construction
+  updateLiquid(0, 0);
 
   return {
     root,
     labelMesh,
     setExplodedAmount,
+    updateLiquid,
     dispose: () => disposables.forEach((d) => d.dispose()),
   };
 }

@@ -1087,10 +1087,10 @@ export function createWalnutTableMaps(maxAnisotropy: number = 4): {
   roughCanvas.height = size;
   const rCtx = roughCanvas.getContext('2d')!;
 
-  // Warm walnut wood planks (4 horizontal planks across tile height)
+  // Warm rich oiled walnut wood planks (4 horizontal planks across tile height)
   const plankCount = 4;
   const plankH = size / plankCount;
-  const plankTones = ['#4a2e1b', '#553520', '#412817', '#50321e'];
+  const plankTones = ['#56341e', '#613c24', '#4d2e1a', '#5a3821'];
 
   for (let p = 0; p < plankCount; p++) {
     const py = p * plankH;
@@ -1332,12 +1332,15 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Generates a photorealistic Campa Cola 200ml wrap-around label texture (1024x512)
- * matching the iconic purple base, angled red-magenta brush splash, bold white CAMPA COLA logotype,
- * "CELEBRATING 50 YEARS" mark, MRP ₹20 badge, and back-side nutrition panel.
+ * Generates a photorealistic 360° Campa Cola bottle wrap-around label texture (2048x512)
+ * matching all 4 reference views:
+ * - Front (u = 0.50): Royal violet-purple base, CELEBRATING 50 YEARS, angled red-to-magenta brushstroke, CAMPA™ + COLA (no front MRP badge)
+ * - Right side (u = 0.73): Red brush stamp with bubbles + REFRESH WITH THE GREAT INDIAN TASTE
+ * - Back-right (u = 0.88): Veg symbol + CARBONATED WATER, small angled CAMPA™ badge, Customer Care box, SEE BOTTLE, MADE IN INDIA
+ * - Back-left (u = 0.00..0.30): CONTAINS CAFFEINE Nutrition Facts, Manufacturer/Marketed by, fssai, Ingredients, NET QUANTITY 200 ml, PET recycle + vertical barcode
  */
 export function createCampaLabelTexture(maxAnisotropy: number = 4): THREE.CanvasTexture {
-  const w = 1024;
+  const w = 2048;
   const h = 512;
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -1346,160 +1349,390 @@ export function createCampaLabelTexture(maxAnisotropy: number = 4): THREE.Canvas
 
   // Authentic deep royal Campa violet-purple base wrap
   const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#3d1570');
-  bg.addColorStop(0.25, '#4b1c88');
-  bg.addColorStop(0.55, '#552096');
-  bg.addColorStop(0.85, '#45177c');
-  bg.addColorStop(1, '#330f61');
+  bg.addColorStop(0, '#3f1b73');
+  bg.addColorStop(0.22, '#4d228a');
+  bg.addColorStop(0.54, '#562796');
+  bg.addColorStop(0.84, '#441c7a');
+  bg.addColorStop(1, '#341361');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle horizontal wrap-film sheen & micro condensation shimmer
+  // Subtle horizontal wrap-film sheen & fine cold condensation speckles
   for (let y = 0; y < h; y += 3) {
-    ctx.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.03)';
+    ctx.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.018)' : 'rgba(0,0,0,0.024)';
     ctx.fillRect(0, y, w, 1);
   }
-
   let seed = 5050;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
     return seed / 4294967296;
   };
-  for (let i = 0; i < 140; i++) {
+  for (let i = 0; i < 240; i++) {
     const dx = rand() * w;
     const dy = rand() * h;
-    ctx.fillStyle = `rgba(255,255,255,${0.04 + rand() * 0.1})`;
+    ctx.fillStyle = `rgba(255,255,255,${0.03 + rand() * 0.08})`;
     ctx.beginPath();
     ctx.arc(dx, dy, 0.7 + rand() * 1.4, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Front face center (u = 0.52)
-  const cx = w * 0.52;
+  // ---------------------------------------------------------------------------
+  // 1. FRONT FACE (u = 0.50 -> x = 1024): Clean royal purple flanks + brush + CAMPA™ + COLA
+  // ---------------------------------------------------------------------------
+  const frontCx = w * 0.5;
 
-  // Fine vertical seam print mark on left side (as seen on real bottle)
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.fillRect(w * 0.285, h * 0.62, 2, h * 0.24);
-
-  // Left-side MRP ₹20 Badge (plum-magenta box matching photo)
-  const badgeX = w * 0.308;
-  const badgeY = h * 0.14;
-  const badgeW = 64;
-  const badgeH = 120;
+  // Dynamic Angled Crimson-to-Coral-to-Magenta Brushstroke spanning nearly full label height
   ctx.save();
-  ctx.fillStyle = '#7b1970';
-  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 5);
-  ctx.fill();
-  ctx.stroke();
+  ctx.translate(frontCx + 10, h * 0.51);
+  ctx.rotate(-0.26);
 
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.font = '700 12px Manrope, sans-serif';
-  ctx.fillText('MRP', badgeX + badgeW * 0.5, badgeY + 21);
-  ctx.font = '900 32px Manrope, sans-serif';
-  ctx.fillText('₹20', badgeX + badgeW * 0.5, badgeY + 68);
-  ctx.font = '700 8px Inter, sans-serif';
-  ctx.fillText('INCL. OF ALL TAXES', badgeX + badgeW * 0.5, badgeY + 100);
-  ctx.restore();
-
-  // Top "CELEBRATING 50 YEARS" heading
-  ctx.save();
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.font = '600 17px Manrope, sans-serif';
-  ctx.fillText('CELEBRATING', cx - 10, h * 0.22);
-  ctx.font = '900 20px Manrope, sans-serif';
-  ctx.fillText('50 YEARS', cx - 10, h * 0.285);
-  ctx.restore();
-
-  // Dynamic Angled Crimson-to-Magenta Painterly Bristle Brushstroke Splash behind CAMPA
-  ctx.save();
-  ctx.translate(cx, h * 0.54);
-  ctx.rotate(-0.16);
-
-  const splashGrad = ctx.createLinearGradient(-155, 55, 165, -75);
-  splashGrad.addColorStop(0, '#e52516');
-  splashGrad.addColorStop(0.55, '#dc264f');
-  splashGrad.addColorStop(0.85, '#b82e82');
-  splashGrad.addColorStop(1, '#9d2b8a');
+  const splashGrad = ctx.createLinearGradient(-220, 120, 230, -140);
+  splashGrad.addColorStop(0, '#df2b24');
+  splashGrad.addColorStop(0.45, '#dc243b');
+  splashGrad.addColorStop(0.78, '#bd2c6b');
+  splashGrad.addColorStop(1, '#842882');
   ctx.fillStyle = splashGrad;
 
   ctx.beginPath();
-  ctx.moveTo(-148, -42);
-  ctx.lineTo(-114, -40);
-  ctx.lineTo(-132, -30);
-  ctx.lineTo(106, -98);
-  ctx.lineTo(146, -120);
-  ctx.lineTo(162, -96);
-  ctx.lineTo(142, -74);
-  ctx.lineTo(168, -60);
-  ctx.lineTo(126, 38);
-  ctx.lineTo(142, 46);
-  ctx.lineTo(-132, 82);
-  ctx.lineTo(-152, 62);
-  ctx.lineTo(-128, 48);
-  ctx.lineTo(-156, 30);
-  ctx.lineTo(-134, 14);
-  ctx.lineTo(-158, -6);
-  ctx.lineTo(-130, -24);
+  ctx.moveTo(-224, -74);
+  ctx.lineTo(-182, -70);
+  ctx.lineTo(-206, -54);
+  ctx.lineTo(132, -206);
+  ctx.lineTo(205, -238);
+  ctx.lineTo(234, -205);
+  ctx.lineTo(202, -162);
+  ctx.lineTo(240, -135);
+  ctx.lineTo(175, 118);
+  ctx.lineTo(204, 134);
+  ctx.lineTo(-175, 224);
+  ctx.lineTo(-215, 188);
+  ctx.lineTo(-182, 162);
+  ctx.lineTo(-226, 128);
+  ctx.lineTo(-194, 96);
+  ctx.lineTo(-234, 60);
+  ctx.lineTo(-198, 28);
+  ctx.lineTo(-236, -12);
+  ctx.lineTo(-202, -40);
   ctx.closePath();
   ctx.fill();
 
-  // Extra fine painterly dry-brush bristles at ends
-  ctx.fillStyle = '#e52516';
-  for (let b = 0; b < 5; b++) {
-    ctx.fillRect(-162 - b * 4, -20 + b * 18, 22, 4);
+  // Painterly dry-brush bristle streaks on left & top-right edge
+  ctx.fillStyle = '#e33b35';
+  for (let b = 0; b < 6; b++) {
+    ctx.fillRect(-256 - (b % 3) * 10, -48 + b * 36, 36, 6);
   }
+  ctx.fillStyle = '#97328c';
+  for (let b = 0; b < 4; b++) {
+    ctx.fillRect(184 + b * 6, -222 + b * 32, 34, 6);
+  }
+  ctx.restore();
+
+  // Top "CELEBRATING 50 YEARS" mark right over upper brush arch
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.shadowColor = 'rgba(20, 4, 34, 0.28)';
+  ctx.shadowBlur = 4;
+  ctx.font = '600 22px Manrope, sans-serif';
+  ctx.fillText('CELEBRATING', frontCx - 16, h * 0.145);
+  ctx.font = '900 27px Manrope, sans-serif';
+  ctx.fillText('50 YEARS', frontCx - 16, h * 0.215);
+  ctx.restore();
 
   // Bold slanted condensed white CAMPA wordmark + TM
-  ctx.shadowColor = 'rgba(24, 0, 14, 0.28)';
-  ctx.shadowBlur = 6;
-  ctx.shadowOffsetY = 3;
+  ctx.save();
+  ctx.translate(frontCx + 4, h * 0.53);
+  ctx.rotate(-0.18);
+  ctx.shadowColor = 'rgba(22, 0, 18, 0.28)';
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 4;
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.save();
-  ctx.scale(0.8, 1.12);
-  ctx.transform(1, 0, -0.19, 1, 0, 0);
-  ctx.font = '900 106px Manrope, Impact, sans-serif';
-  ctx.fillText('CAMPA', 0, 3);
+  ctx.scale(0.82, 1.16);
+  ctx.transform(1, 0, -0.2, 1, 0, 0);
+  ctx.font = '900 144px Manrope, Impact, sans-serif';
+  ctx.fillText('CAMPA', 0, 4);
   ctx.restore();
 
   ctx.shadowColor = 'transparent';
-  ctx.font = '800 13px Inter, sans-serif';
-  ctx.fillText('TM', 142, -52);
+  ctx.font = '800 18px Inter, sans-serif';
+  ctx.fillText('TM', 202, -74);
   ctx.restore();
 
-  // Crisp centered COLA nestled directly beneath CAMPA in bottom curve of splash
+  // Crisp centered white COLA directly below CAMPA inside lower brush edge
   ctx.save();
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
-  ctx.font = '800 32px Manrope, sans-serif';
-  ctx.fillText('COLA', cx + 4, h * 0.805);
+  ctx.font = '800 42px Manrope, sans-serif';
+  ctx.fillText('COLA', frontCx + 24, h * 0.855);
   ctx.restore();
 
-  // Back side nutrition & batch info (u near 0.08 and 0.92)
+  // ---------------------------------------------------------------------------
+  // 2. RIGHT SIDE STAMP (u = 0.69..0.78 -> x = 1413..1598): "REFRESH WITH THE GREAT INDIAN TASTE"
+  // ---------------------------------------------------------------------------
+  const stampX = w * 0.692;
+  const stampY = h * 0.14;
+  const stampW = 190;
+  const stampH = 334;
   ctx.save();
-  ctx.fillStyle = 'rgba(255,255,255,0.86)';
+  const stampGrad = ctx.createLinearGradient(stampX, stampY, stampX + stampW, stampY + stampH);
+  stampGrad.addColorStop(0, '#dd313c');
+  stampGrad.addColorStop(0.6, '#d92f46');
+  stampGrad.addColorStop(1, '#c52b58');
+  ctx.fillStyle = stampGrad;
+  ctx.beginPath();
+  ctx.moveTo(stampX + 6, stampY + 12);
+  ctx.lineTo(stampX + stampW - 8, stampY + 4);
+  ctx.lineTo(stampX + stampW - 2, stampY + stampH - 10);
+  ctx.lineTo(stampX + 4, stampY + stampH - 2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Effervescent white fizz bubbles rising off top-right of the stamp
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(stampX + stampW - 26, stampY + 14, 7.5, 0, Math.PI * 2);
+  ctx.arc(stampX + stampW - 6, stampY - 10, 5.5, 0, Math.PI * 2);
+  ctx.arc(stampX + stampW - 44, stampY - 4, 3.8, 0, Math.PI * 2);
+  ctx.arc(stampX + stampW + 10, stampY + 26, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 22px Manrope, sans-serif';
+  ctx.fillText('REFRESH', stampX + stampW * 0.5, stampY + 56);
+  ctx.font = '700 20px Manrope, sans-serif';
+  ctx.fillText('WITH THE', stampX + stampW * 0.5, stampY + 86);
+
+  ctx.save();
+  ctx.translate(stampX + stampW * 0.5, stampY + 216);
+  ctx.transform(1, 0, -0.2, 1, 0, 0);
+  ctx.font = '900 44px Manrope, Impact, sans-serif';
+  ctx.fillText('GREAT', 0, -64);
+  ctx.fillText('INDIAN', 0, -10);
+  ctx.fillText('TASTE', 0, 44);
+  ctx.restore();
+  ctx.restore();
+
+  // ---------------------------------------------------------------------------
+  // 3. BACK-RIGHT LEGAL PANEL (u = 0.80..0.97 -> x = 1638..1986)
+  // ---------------------------------------------------------------------------
+  const brX = w * 0.808;
+  ctx.save();
+  // Green Vegetarian Symbol box + label
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(brX, h * 0.095, 58, 58);
+  ctx.strokeStyle = '#15803d';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(brX + 4, h * 0.095 + 4, 50, 50);
+  ctx.fillStyle = '#15803d';
+  ctx.beginPath();
+  ctx.arc(brX + 29, h * 0.095 + 29, 13, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.font = '700 10px Inter, sans-serif';
+  ctx.fillText('CARBONATED WATER', brX - 6, h * 0.236);
+
+  // Small slanted red CAMPA™ pill beside veg dot
+  ctx.save();
+  ctx.translate(brX + 186, h * 0.16);
+  ctx.rotate(-0.22);
+  ctx.fillStyle = '#df313d';
+  ctx.fillRect(-74, -26, 148, 52);
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.transform(1, 0, -0.18, 1, 0, 0);
+  ctx.font = '900 34px Manrope, sans-serif';
+  ctx.fillText('CAMPA', -4, 2);
+  ctx.font = '800 9px Inter, sans-serif';
+  ctx.fillText('TM', 62, -12);
+  ctx.restore();
+
+  // Contact Customer Care bordered box
+  ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(brX, h * 0.34, 314, 114);
+  ctx.fillStyle = '#ffffff';
   ctx.font = '700 14px Manrope, sans-serif';
-  ctx.fillText('CAMPA COLA · CARBONATED WATER', 36, h * 0.25);
-  ctx.font = '500 11px Inter, sans-serif';
+  ctx.fillText('CONTACT CUSTOMER CARE CELL AT:', brX + 14, h * 0.4);
+  ctx.font = '500 13px Inter, sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.fillText('PO BOX NO. 2673, MUMBAI-400002.', brX + 14, h * 0.455);
+  ctx.fillText('1800 891 0002  |  CC.RC@RIL.COM', brX + 14, h * 0.515);
+
+  // Manufacturing / MRP See Bottle block + Bold MADE IN INDIA
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  ctx.font = '600 13px Inter, sans-serif';
+  ctx.fillText('FOR DATE OF MANUFACTURING, USE BY', brX, h * 0.635);
+  ctx.fillText('DATE, BATCH NO., UNIT SALE PRICE &', brX, h * 0.685);
+  ctx.fillText('MRP ₹ (INCL. OF ALL TAXES): SEE BOTTLE', brX, h * 0.735);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 34px Manrope, sans-serif';
+  ctx.fillText('MADE IN INDIA', brX, h * 0.86);
+
   ctx.fillStyle = 'rgba(255,255,255,0.72)';
-  ctx.fillText('SERVING SIZE: 200 ML', 36, h * 0.33);
-  ctx.fillText('ENERGY: 88 KCAL · TOTAL SUGARS: 21.8G', 36, h * 0.39);
-  ctx.fillText('CONTAINS CAFFEINE · SERVE CHILLED', 36, h * 0.45);
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(36, h * 0.52, 180, 72);
-  ctx.fillText('RECYCLABLE PET BOTTLE', 48, h * 0.62);
-  ctx.fillText('CRUSH BOTTLE AFTER USE', 48, h * 0.69);
+  ctx.font = '600 9px Inter, sans-serif';
+  ctx.fillText('USE THIS PRODUCT AS PART OF A BALANCED DIET & HEALTHY LIFESTYLE.', brX, h * 0.925);
+  ctx.restore();
+
+  // ---------------------------------------------------------------------------
+  // 4. BACK-LEFT NUTRITION, MANUFACTURER, INGREDIENTS & BARCODE (u = 0.00..0.31 -> x = 12..635)
+  // ---------------------------------------------------------------------------
+  const blX = 24;
+  ctx.save();
+  // "CONTAINS CAFFEINE" + Nutritional Facts Table
+  const nutW = 310;
+  ctx.strokeStyle = 'rgba(255,255,255,0.82)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(blX, h * 0.075, nutW, 250);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.font = '800 22px Manrope, sans-serif';
+  ctx.fillText('"CONTAINS CAFFEINE"', blX + nutW * 0.5, h * 0.135);
+
+  ctx.beginPath();
+  ctx.moveTo(blX, h * 0.16);
+  ctx.lineTo(blX + nutW, h * 0.16);
+  ctx.stroke();
+
+  ctx.font = '700 11px Inter, sans-serif';
+  ctx.fillText('NUTRITIONAL FACTS (APPROX. VALUES)', blX + nutW * 0.5, h * 0.196);
+  ctx.font = '600 11px Inter, sans-serif';
+  ctx.fillText('SERVING: 200ml, 1 SERVING IN THIS PACK', blX + nutW * 0.5, h * 0.232);
+
+  // Column divider lines
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(blX, h * 0.252);
+  ctx.lineTo(blX + nutW, h * 0.252);
+  ctx.moveTo(blX + 168, h * 0.252);
+  ctx.lineTo(blX + 168, h * 0.563);
+  ctx.moveTo(blX + 236, h * 0.252);
+  ctx.lineTo(blX + 236, h * 0.563);
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.font = '700 11px Inter, sans-serif';
+  ctx.fillText('PER', blX + 188, h * 0.285);
+  ctx.fillText('100ml', blX + 182, h * 0.312);
+  ctx.fillText('%RDA*', blX + 248, h * 0.285);
+  ctx.fillText('SERV.', blX + 250, h * 0.312);
+
+  const nutRows: [string, string, string][] = [
+    ['ENERGY', '43 kcal', '4.3%'],
+    ['CARBOHYDRATE', '10.6 g', '-'],
+    ['TOTAL SUGARS', '10.6 g', '-'],
+    ['ADDED SUGARS', '10.6 g', '42%'],
+    ['PROTEIN', '0 g', '-'],
+    ['FAT', '0 g', '-'],
+    ['SODIUM', '14 mg', '1%'],
+  ];
+  nutRows.forEach(([label, per100, rda], idx) => {
+    const ry = h * (0.35 + idx * 0.032);
+    ctx.beginPath();
+    ctx.moveTo(blX, ry - 13);
+    ctx.lineTo(blX + nutW, ry - 13);
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 10px Inter, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(label, blX + 8, ry);
+    ctx.fillText(per100, blX + 178, ry);
+    ctx.fillText(rda, blX + 252, ry);
+  });
+
+  // Manufacturer & Marketed By + FSSAI beneath Nutrition Facts
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  ctx.font = '700 11px Inter, sans-serif';
+  ctx.fillText('STORE IN COOL & DRY PLACE, AWAY FROM DIRECT SUNLIGHT', blX, h * 0.615);
+  ctx.fillText('MANUFACTURED BY: ASIAN BEVERAGES PRIVATE LIMITED', blX, h * 0.662);
+  ctx.font = '500 10px Inter, sans-serif';
+  ctx.fillText('NO. 10/5-C, KODIKAMPALAYAM ROAD, NALLUR, CHENNAI - 602026', blX, h * 0.698);
+  ctx.font = '700 11px Inter, sans-serif';
+  ctx.fillText('MARKETED BY: RELIANCE RETAIL LTD.', blX, h * 0.752);
+  ctx.font = '500 10px Inter, sans-serif';
+  ctx.fillText('3RD FLOOR, COURT HOUSE, LOKMANYA TILAK MARG, MUMBAI - 400002', blX, h * 0.788);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'italic 800 22px Manrope, sans-serif';
+  ctx.fillText('fssai', blX + 14, h * 0.875);
+  ctx.font = '600 11px Inter, sans-serif';
+  ctx.fillText('Lic. No. 10012022001275', blX + 14, h * 0.922);
+
+  // Ingredients + NET QUANTITY 200 ml + PET Recycle + Vertical Barcode (right side of back-left panel)
+  const ingX = blX + nutW + 24;
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.font = '700 11px Inter, sans-serif';
+  ctx.fillText('INGREDIENTS: CARBONATED WATER, SUGAR,', ingX, h * 0.11);
+  ctx.font = '500 11px Inter, sans-serif';
+  ctx.fillText('ACIDITY REGULATORS (338, 330(ii)), CAFFEINE', ingX, h * 0.145);
+  ctx.fillText('(9.4 mg/100ml), COLOUR (150d), PRESERVATIVE', ingX, h * 0.18);
+  ctx.fillText('(211), NATURAL FLAVOURING SUBSTANCES.', ingX, h * 0.215);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 12px Inter, sans-serif';
+  ctx.fillText('NET QUANTITY', ingX + 95, h * 0.305);
+  ctx.font = '900 30px Manrope, sans-serif';
+  ctx.fillText('200 ml', ingX + 82, h * 0.382);
+
+  // Crush bottle icon + PET (1) triangle
+  ctx.strokeStyle = 'rgba(255,255,255,0.88)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(ingX + 38, h * 0.59, 22, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.font = '700 10px Inter, sans-serif';
+  ctx.fillText('CRUSH', ingX + 20, h * 0.598);
+
+  // Recycling triangle
+  ctx.beginPath();
+  ctx.moveTo(ingX + 38, h * 0.735);
+  ctx.lineTo(ingX + 60, h * 0.805);
+  ctx.lineTo(ingX + 16, h * 0.805);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.font = '800 11px Inter, sans-serif';
+  ctx.fillText('1', ingX + 34, h * 0.788);
+  ctx.font = '600 9px Inter, sans-serif';
+  ctx.fillText('RECYCLABLE', ingX + 10, h * 0.848);
+
+  // Authentic vertical white Barcode box
+  const bcX = ingX + 106;
+  const bcY = h * 0.455;
+  const bcW = 112;
+  const bcH = 224;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(bcX, bcY, bcW, bcH);
+
+  ctx.fillStyle = '#111111';
+  let barY = bcY + 12;
+  while (barY < bcY + bcH - 12) {
+    const barThick = 1 + Math.floor(rand() * 3.6);
+    if (rand() > 0.36) {
+      ctx.fillRect(bcX + 10, barY, bcW - 30, barThick);
+    }
+    barY += barThick + 1.5;
+  }
+  ctx.save();
+  ctx.translate(bcX + bcW - 8, bcY + bcH * 0.5);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = 'center';
+  ctx.font = '700 11px monospace';
+  ctx.fillText('8 901512 908176', 0, 0);
+  ctx.restore();
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.anisotropy = maxAnisotropy;
   return tex;
 }
@@ -1515,7 +1748,14 @@ export function createColaFoamTexture(): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#1d0a04';
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  const baseGrad = ctx.createRadialGradient(cx, cy, size * 0.08, cx, cy, size * 0.5);
+  baseGrad.addColorStop(0, '#1f0702');
+  baseGrad.addColorStop(0.66, '#2d0c05');
+  baseGrad.addColorStop(0.88, '#4a1b0d');
+  baseGrad.addColorStop(1, '#7a3c20');
+  ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, size, size);
 
   let seed = 2026;
@@ -1524,15 +1764,13 @@ export function createColaFoamTexture(): THREE.CanvasTexture {
     return seed / 4294967296;
   };
 
-  const cx = size * 0.5;
-  const cy = size * 0.5;
-  for (let i = 0; i < 650; i++) {
+  for (let i = 0; i < 480; i++) {
     const a = rand() * Math.PI * 2;
-    const rad = (0.42 + Math.pow(rand(), 0.45) * 0.56) * (size * 0.46);
+    const rad = (0.68 + Math.pow(rand(), 0.55) * 0.3) * (size * 0.48);
     const bx = cx + Math.cos(a) * rad;
     const by = cy + Math.sin(a) * rad;
-    const br = 1.5 + rand() * 4.5;
-    ctx.fillStyle = rand() > 0.35 ? 'rgba(245, 222, 196, 0.72)' : 'rgba(180, 120, 78, 0.65)';
+    const br = 0.9 + rand() * 2.5;
+    ctx.fillStyle = rand() > 0.35 ? 'rgba(245, 224, 198, 0.62)' : 'rgba(196, 136, 92, 0.54)';
     ctx.beginPath();
     ctx.arc(bx, by, br, 0, Math.PI * 2);
     ctx.fill();
@@ -1540,14 +1778,14 @@ export function createColaFoamTexture(): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   return tex;
 }
 
 /**
- * Generates a lacy transparent wrap-around bubble foam collar texture (1024x128)
- * hugging the shoulder meniscus inside the PET bottle wall just like real carbonated cola.
+ * Generates a subtle translucent high-fill meniscus bubble ring texture (1024x128)
+ * hugging the upper cola edge right beneath the clear conical PET collar.
  */
 export function createColaFoamBandTexture(): THREE.CanvasTexture {
   const w = 1024;
@@ -1559,14 +1797,13 @@ export function createColaFoamBandTexture(): THREE.CanvasTexture {
 
   ctx.clearRect(0, 0, w, h);
 
-  // Subtle caramelized cola base froth fading cleanly at top
   const bandGrad = ctx.createLinearGradient(0, h, 0, 0);
-  bandGrad.addColorStop(0, 'rgba(58, 28, 14, 0.85)');
-  bandGrad.addColorStop(0.32, 'rgba(218, 194, 168, 0.68)');
-  bandGrad.addColorStop(0.68, 'rgba(238, 222, 204, 0.38)');
+  bandGrad.addColorStop(0, 'rgba(66, 26, 12, 0.72)');
+  bandGrad.addColorStop(0.28, 'rgba(220, 192, 162, 0.45)');
+  bandGrad.addColorStop(0.65, 'rgba(240, 224, 206, 0.16)');
   bandGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = bandGrad;
-  ctx.fillRect(0, h * 0.38, w, h * 0.62);
+  ctx.fillRect(0, h * 0.48, w, h * 0.52);
 
   let seed = 9182;
   const rand = () => {
@@ -1574,29 +1811,24 @@ export function createColaFoamBandTexture(): THREE.CanvasTexture {
     return seed / 4294967296;
   };
 
-  // Multi-scale lacy bubble pockets with dark rims + wet white specular dots
-  for (let i = 0; i < 1400; i++) {
+  for (let i = 0; i < 850; i++) {
     const x = rand() * w;
-    const t = Math.pow(rand(), 1.35);
-    const y = h * (0.94 - t * 0.72);
-    const r = 1.6 + (1 - t) * 5.2 * rand();
+    const t = Math.pow(rand(), 1.45);
+    const y = h * (0.94 - t * 0.56);
+    const r = 1.2 + (1 - t) * 3.4 * rand();
 
     ctx.fillStyle =
       rand() > 0.35
-        ? `rgba(244, 229, 210, ${0.42 + (1 - t) * 0.36})`
-        : `rgba(182, 146, 114, ${0.38 + (1 - t) * 0.32})`;
+        ? `rgba(246, 232, 214, ${0.34 + (1 - t) * 0.3})`
+        : `rgba(186, 146, 112, ${0.3 + (1 - t) * 0.28})`;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = `rgba(54, 24, 11, ${0.48 + (1 - t) * 0.35})`;
-    ctx.lineWidth = Math.max(0.7, r * 0.22);
-    ctx.stroke();
-
-    if (r > 2.4) {
-      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+    if (r > 1.8) {
+      ctx.fillStyle = 'rgba(255,255,255,0.66)';
       ctx.beginPath();
-      ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.26, 0, Math.PI * 2);
+      ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.25, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -1630,81 +1862,96 @@ export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
     ctx.fill();
     ctx.restore();
 
-    // Ribbed purple screw cap
-    ctx.fillStyle = '#7e22ce';
+    // Indigo-violet ribbed screw cap
+    ctx.fillStyle = '#5436a6';
     ctx.beginPath();
-    ctx.roundRect(cx - 19, 26, 38, 25, [6, 6, 2, 2]);
+    ctx.roundRect(cx - 19, 26, 38, 25, [5, 5, 2, 2]);
     ctx.fill();
-    ctx.fillStyle = '#a855f7';
+    ctx.fillStyle = '#7c5fd1';
     for (let x = cx - 15; x <= cx + 13; x += 5) {
       ctx.fillRect(x, 28, 2, 21);
     }
 
-    // Slender misty frosted PET neck & shoulder
-    const shoulderGrad = ctx.createLinearGradient(cx - 42, 51, cx + 42, 126);
-    shoulderGrad.addColorStop(0, 'rgba(226, 232, 240, 0.5)');
-    shoulderGrad.addColorStop(0.5, 'rgba(248, 250, 252, 0.78)');
-    shoulderGrad.addColorStop(1, 'rgba(148, 163, 184, 0.42)');
-    ctx.fillStyle = shoulderGrad;
+    // Short crystal-clear conical collar above high cola fill
+    const collarGrad = ctx.createLinearGradient(cx - 28, 51, cx + 28, 74);
+    collarGrad.addColorStop(0, 'rgba(226, 232, 240, 0.5)');
+    collarGrad.addColorStop(0.5, 'rgba(248, 250, 252, 0.82)');
+    collarGrad.addColorStop(1, 'rgba(148, 163, 184, 0.42)');
+    ctx.fillStyle = collarGrad;
     ctx.beginPath();
     ctx.moveTo(cx - 16, 51);
     ctx.lineTo(cx + 16, 51);
-    ctx.bezierCurveTo(cx + 20, 78, cx + 44, 92, cx + 44, 126);
-    ctx.lineTo(cx - 44, 126);
-    ctx.bezierCurveTo(cx - 44, 92, cx - 20, 78, cx - 16, 51);
+    ctx.lineTo(cx + 28, 72);
+    ctx.lineTo(cx - 28, 72);
     ctx.closePath();
     ctx.fill();
 
-    // Slender dark fizzy cola torso & pinched waisted petaloid bottom
+    // High-fill dark reddish-mahogany cola torso, embossed shoulder & swirling lower waist
     const colaGrad = ctx.createLinearGradient(cx - 44, 0, cx + 44, 0);
-    colaGrad.addColorStop(0, '#070201');
-    colaGrad.addColorStop(0.32, '#240c05');
-    colaGrad.addColorStop(0.65, '#130502');
-    colaGrad.addColorStop(1, '#060101');
+    colaGrad.addColorStop(0, '#160502');
+    colaGrad.addColorStop(0.35, '#42150b');
+    colaGrad.addColorStop(0.68, '#2b0d06');
+    colaGrad.addColorStop(1, '#120301');
     ctx.fillStyle = colaGrad;
     ctx.beginPath();
-    ctx.moveTo(cx - 44, 118);
-    ctx.lineTo(cx + 44, 118);
+    ctx.moveTo(cx - 28, 72);
+    ctx.lineTo(cx + 28, 72);
+    ctx.bezierCurveTo(cx + 42, 92, cx + 44, 114, cx + 44, 144);
     ctx.lineTo(cx + 44, 224);
-    ctx.quadraticCurveTo(cx + 30, 252, cx + 41, 294);
+    ctx.quadraticCurveTo(cx + 31, 252, cx + 41, 294);
     ctx.quadraticCurveTo(cx + 39, 326, cx + 18, 328);
     ctx.quadraticCurveTo(cx, 320, cx - 18, 328);
     ctx.quadraticCurveTo(cx - 39, 326, cx - 41, 294);
-    ctx.quadraticCurveTo(cx - 30, 252, cx - 44, 224);
+    ctx.quadraticCurveTo(cx - 31, 252, cx - 44, 224);
+    ctx.lineTo(cx - 44, 144);
+    ctx.bezierCurveTo(cx - 44, 114, cx - 42, 92, cx - 28, 72);
     ctx.closePath();
     ctx.fill();
 
-    // Fizzy cream foam rim line
-    ctx.fillStyle = 'rgba(232, 204, 174, 0.78)';
-    ctx.fillRect(cx - 42, 116, 84, 7);
+    // Subtle criss-cross PET rib glints on shoulder
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 1.1;
+    for (let y = 84; y <= 132; y += 14) {
+      ctx.beginPath();
+      ctx.moveTo(cx - 34, y);
+      ctx.lineTo(cx + 34, y + 10);
+      ctx.moveTo(cx + 34, y);
+      ctx.lineTo(cx - 34, y + 10);
+      ctx.stroke();
+    }
 
-    // Purple wrap label + red splash + CAMPA COLA
-    ctx.fillStyle = '#4c1d95';
-    ctx.fillRect(cx - 44, 152, 88, 68);
+    // Royal purple wrap label + Celebrating 50 Years + crimson-magenta splash + CAMPA COLA (no front MRP)
+    ctx.fillStyle = '#5a2d98';
+    ctx.fillRect(cx - 44, 148, 88, 72);
     ctx.save();
-    ctx.translate(cx + 3, 184);
-    ctx.rotate(-0.15);
-    ctx.fillStyle = '#e11d48';
-    ctx.fillRect(-34, -15, 68, 28);
+    ctx.translate(cx + 1, 184);
+    ctx.rotate(-0.2);
+    const thGrad = ctx.createLinearGradient(-34, 18, 34, -18);
+    thGrad.addColorStop(0, '#e33b35');
+    thGrad.addColorStop(1, '#9b318a');
+    ctx.fillStyle = thGrad;
+    ctx.fillRect(-35, -24, 70, 48);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 17px Manrope, sans-serif';
+    ctx.font = '900 18px Manrope, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('CAMPA', 0, 0);
+    ctx.fillText('CAMPA', 0, 1);
     ctx.restore();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 9px Manrope, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('COLA · 200ml', cx, 211);
+    ctx.font = '700 5.5px Manrope, sans-serif';
+    ctx.fillText('CELEBRATING 50 YEARS', cx - 2, 158);
+    ctx.font = '800 9px Manrope, sans-serif';
+    ctx.fillText('COLA', cx + 3, 212);
 
     // Glossy PET vertical specular streak
     const gloss = ctx.createLinearGradient(cx - 32, 0, cx - 14, 0);
     gloss.addColorStop(0, 'rgba(255,255,255,0)');
-    gloss.addColorStop(0.5, 'rgba(255,255,255,0.24)');
+    gloss.addColorStop(0.5, 'rgba(255,255,255,0.22)');
     gloss.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = gloss;
-    ctx.fillRect(cx - 32, 86, 18, 230);
+    ctx.fillRect(cx - 32, 74, 18, 240);
 
     return canvas.toDataURL('image/png');
   }
