@@ -302,7 +302,7 @@ export interface CampaBottleRig {
   root: THREE.Group;
   labelMesh: THREE.Mesh;
   setExplodedAmount: (t: number) => void;
-  updateLiquid: (dt: number, elapsedSec: number) => void;
+  updateLiquid: (dt: number, elapsedSec: number, impulseX?: number, impulseZ?: number) => void;
   dispose: () => void;
 }
 
@@ -715,11 +715,19 @@ export function createCampaBottleRig(
   const _worldDownNormal = new THREE.Vector3();
   const _worldSurfacePoint = new THREE.Vector3();
 
-  const updateLiquid = (dt: number, elapsedSec: number) => {
+  const _localAccel = new THREE.Vector3();
+
+  const updateLiquid = (
+    dt: number,
+    elapsedSec: number,
+    impulseX: number = 0,
+    impulseZ: number = 0
+  ) => {
     root.updateWorldMatrix(true, false);
     root.matrixWorld.decompose(_wPos, _wQuat, _wScale);
     _invQuat.copy(_wQuat).invert();
     _localUp.set(0, 1, 0).applyQuaternion(_invQuat);
+    _localAccel.set(impulseX, 0, impulseZ).applyQuaternion(_invQuat);
 
     const safeUpY = Math.max(0.35, _localUp.y);
     const targetSlopeX = THREE.MathUtils.clamp(_localUp.x / safeUpY, -1.1, 1.1);
@@ -730,21 +738,21 @@ export function createCampaBottleRig(
       sloshState.slopeZ = targetSlopeZ;
       liquidInitialized = true;
     } else {
-      stepLiquidSlosh(sloshState, targetSlopeX, targetSlopeZ, dt);
+      stepLiquidSlosh(sloshState, targetSlopeX, targetSlopeZ, dt, _localAccel.x, _localAccel.z);
     }
 
     const sx = sloshState.slopeX;
     const sz = sloshState.slopeZ;
     const tiltSq = Math.min(1, sx * sx + sz * sz);
-    const y0 = 1.07 - 0.024 * tiltSq;
+    const y0 = 1.07 - 0.026 * tiltSq;
 
-    const sloshEnergy = Math.min(1, (Math.abs(sloshState.velX) + Math.abs(sloshState.velZ)) * 0.25);
-    const rippleAmp = 0.002 + sloshEnergy * 0.011;
+    const sloshEnergy = Math.min(1.2, (Math.abs(sloshState.velX) + Math.abs(sloshState.velZ)) * 0.24);
+    const rippleAmp = 0.002 + sloshEnergy * 0.026;
 
     const discPosAttr = foamDiscGeo.attributes.position as THREE.BufferAttribute;
     const bandPosAttr = foamBandGeo.attributes.position as THREE.BufferAttribute;
 
-    discPosAttr.setXYZ(0, 0, y0 + Math.sin(elapsedSec * 6.5) * rippleAmp * 0.5, 0);
+    discPosAttr.setXYZ(0, 0, y0 + Math.sin(elapsedSec * 8.2) * rippleAmp * 0.45, 0);
 
     for (let i = 0; i <= radialSegs; i++) {
       const theta = (i / radialSegs) * Math.PI * 2;
@@ -755,22 +763,24 @@ export function createCampaBottleRig(
       let r = getColaInnerRadiusAtY(edgeY);
       for (let iter = 0; iter < 3; iter++) {
         edgeY = y0 - (sx * cos + sz * sin) * r;
-        edgeY = THREE.MathUtils.clamp(edgeY, 0.58, 1.28);
+        edgeY = THREE.MathUtils.clamp(edgeY, 0.48, 1.28);
         r = getColaInnerRadiusAtY(edgeY);
       }
 
-      const wave = Math.sin(theta * 2 - elapsedSec * 7.2) * rippleAmp;
-      const clampedEdgeY = THREE.MathUtils.clamp(edgeY + wave, 0.58, 1.28);
+      const wave =
+        (Math.sin(theta * 2 - elapsedSec * 9.0) + 0.45 * Math.cos(theta * 3 + elapsedSec * 13.0)) *
+        rippleAmp;
+      const clampedEdgeY = THREE.MathUtils.clamp(edgeY + wave, 0.48, 1.28);
       const rEdge = getColaInnerRadiusAtY(clampedEdgeY);
 
-      const midY = THREE.MathUtils.lerp(y0, clampedEdgeY, 0.58) - wave * 0.45;
+      const midY = THREE.MathUtils.lerp(y0, clampedEdgeY, 0.58) - wave * 0.4;
       const midR = rEdge * 0.58;
 
       discPosAttr.setXYZ(1 + i, midR * cos, midY, midR * sin);
       discPosAttr.setXYZ(1 + (radialSegs + 1) + i, rEdge * 0.996 * cos, clampedEdgeY, rEdge * 0.996 * sin);
 
       const bandBotR = rEdge * 1.003;
-      const bandTopY = Math.min(1.29, clampedEdgeY + 0.044);
+      const bandTopY = Math.min(1.29, clampedEdgeY + 0.044 + sloshEnergy * 0.018);
       const bandTopR = getColaInnerRadiusAtY(bandTopY) * 1.003;
       bandPosAttr.setXYZ(i * 2, bandBotR * cos, clampedEdgeY - 0.004, bandBotR * sin);
       bandPosAttr.setXYZ(i * 2 + 1, bandTopR * cos, bandTopY, bandTopR * sin);

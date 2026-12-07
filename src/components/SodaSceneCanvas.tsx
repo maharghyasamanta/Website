@@ -497,9 +497,14 @@ export default function SodaSceneCanvas({
       renderer.compile(scene, camera);
     }
 
-    // 6. Pointer & Parallax State
+    // 6. Pointer, Motion Impulse & Parallax State
     const pointer = { x: 0, y: 0, px: width / 2, py: height / 2 };
+    const prevPointer = { x: 0, y: 0 };
+    const pointerVel = { x: 0, y: 0 };
     const currentMouse = { x: 0, y: 0 };
+    let prevOrbitAzimuth = controls.getAzimuthalAngle();
+    let prevOrbitPolar = controls.getPolarAngle();
+    const orbitVel = { x: 0, z: 0 };
 
     const handlePointerMove = (e: PointerEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -774,9 +779,26 @@ export default function SodaSceneCanvas({
 
       const st = stateRef.current;
 
-      // Damped mouse interpolation
-      currentMouse.x = expDamp(currentMouse.x, pointer.x, 3.2, dt);
-      currentMouse.y = expDamp(currentMouse.y, pointer.y, 3.2, dt);
+      // Damped mouse interpolation + rapid movement velocity tracking
+      currentMouse.x = expDamp(currentMouse.x, pointer.x, 5.4, dt);
+      currentMouse.y = expDamp(currentMouse.y, pointer.y, 5.4, dt);
+
+      const safeDt = Math.max(0.008, dt);
+      const rawVx = THREE.MathUtils.clamp((pointer.x - prevPointer.x) / safeDt, -5, 5);
+      const rawVy = THREE.MathUtils.clamp((pointer.y - prevPointer.y) / safeDt, -5, 5);
+      prevPointer.x = pointer.x;
+      prevPointer.y = pointer.y;
+      pointerVel.x = expDamp(pointerVel.x, rawVx, 16, dt);
+      pointerVel.y = expDamp(pointerVel.y, rawVy, 16, dt);
+
+      const curAz = controls.getAzimuthalAngle();
+      const curPol = controls.getPolarAngle();
+      const rawOrbitVx = THREE.MathUtils.clamp((curAz - prevOrbitAzimuth) / safeDt, -5, 5);
+      const rawOrbitVz = THREE.MathUtils.clamp((curPol - prevOrbitPolar) / safeDt, -5, 5);
+      prevOrbitAzimuth = curAz;
+      prevOrbitPolar = curPol;
+      orbitVel.x = expDamp(orbitVel.x, rawOrbitVx, 14, dt);
+      orbitVel.z = expDamp(orbitVel.z, rawOrbitVz, 14, dt);
 
       // Auto-spin + cursor tilt on hero item (upright and grounded on coaster in Table Mode)
       if (st.autoSpin && !st.isSwitching) {
@@ -833,7 +855,9 @@ export default function SodaSceneCanvas({
       campaRig.setExplodedAmount(st.explodedValue);
       biriyaniRig.setExplodedAmount(st.explodedValue);
       if (campaRig.root.visible) {
-        campaRig.updateLiquid(dt, elapsed);
+        const impulseX = THREE.MathUtils.clamp(pointerVel.x * 0.68 + orbitVel.x * 0.52, -1.25, 1.25);
+        const impulseZ = THREE.MathUtils.clamp(pointerVel.y * 0.58 + orbitVel.z * 0.52, -1.25, 1.25);
+        campaRig.updateLiquid(dt, elapsed, impulseX, impulseZ);
       }
       if (biriyaniRig.root.visible) {
         biriyaniRig.updateSteam(elapsed);

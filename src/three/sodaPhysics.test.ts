@@ -143,9 +143,14 @@ test('stepLiquidSlosh stays frozen on dt <= 0 and sloshes toward target gravity 
   assert.ok(slosh.slopeX < -0.2);
   assert.ok(slosh.slopeZ > 0.1);
 
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 240; i++) {
     stepLiquidSlosh(slosh, -0.35, 0.2, 1 / 60);
   }
   assert.ok(Math.abs(slosh.slopeX - -0.35) < 0.02);
   assert.ok(Math.abs(slosh.slopeZ - 0.2) < 0.02);
+
+  // Rapid movement impulse immediately kicks liquid velocity & slope away from rest
+  stepLiquidSlosh(slosh, -0.35, 0.2, 1 / 60, 1.1, -0.8);
+  assert.ok(Math.abs(slosh.velX) > 0.7);
+  assert.ok(Math.abs(slosh.velZ) > 0.5);
 });

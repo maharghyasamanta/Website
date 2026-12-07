@@ -230,24 +230,26 @@ export interface LiquidSloshState {
 }
 
 /**
- * Steps a 2-axis underdamped spring-damper slosh simulator so liquid inside a rotating bottle
- * stays level with gravity and visibly sloshes with inertia when tilted or spun.
+ * Steps a 2-axis underdamped spring-damper slosh simulator so liquid inside a rotating
+ * or rapidly moved bottle stays level with gravity and visibly splashes/oscillates with inertia.
  */
 export function stepLiquidSlosh(
   state: LiquidSloshState,
   targetSlopeX: number,
   targetSlopeZ: number,
-  dt: number
+  dt: number,
+  accelX: number = 0,
+  accelZ: number = 0
 ): LiquidSloshState {
   if (dt <= 0) return state;
-  const clampedTargetX = Math.max(-1.15, Math.min(1.15, targetSlopeX));
-  const clampedTargetZ = Math.max(-1.15, Math.min(1.15, targetSlopeZ));
+  const clampedTargetX = Math.max(-1.25, Math.min(1.25, targetSlopeX + accelX));
+  const clampedTargetZ = Math.max(-1.25, Math.min(1.25, targetSlopeZ + accelZ));
 
   const safeDt = Math.min(0.05, dt);
   const subSteps = 2;
   const subDt = safeDt / subSteps;
-  const stiffness = 38;
-  const damping = 4.0;
+  const stiffness = 44;
+  const damping = 2.6;
 
   let sx = state.slopeX;
   let sz = state.slopeZ;
@@ -263,8 +265,8 @@ export function stepLiquidSlosh(
     sz += vz * subDt;
   }
 
-  state.slopeX = Math.max(-1.25, Math.min(1.25, sx));
-  state.slopeZ = Math.max(-1.25, Math.min(1.25, sz));
+  state.slopeX = Math.max(-1.35, Math.min(1.35, sx));
+  state.slopeZ = Math.max(-1.35, Math.min(1.35, sz));
   state.velX = vx;
   state.velZ = vz;
   return state;
