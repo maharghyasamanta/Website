@@ -1562,8 +1562,14 @@ export interface SharedBerryResources {
   cloveHeadMat: THREE.MeshStandardMaterial;
   iceCubeGeo: THREE.BufferGeometry;
   iceCubeMat: THREE.MeshPhysicalMaterial;
-  iceCoreGeo: THREE.BufferGeometry;
-  iceCoreMat: THREE.MeshStandardMaterial;
+  iceInnerWallMat: THREE.MeshPhysicalMaterial;
+  iceFresnelMat: THREE.ShaderMaterial;
+  iceFrostPlaneGeo: THREE.BufferGeometry;
+  iceFrostMat: THREE.MeshStandardMaterial;
+  iceAirBubbleGeo: THREE.BufferGeometry;
+  iceAirBubbleMat: THREE.MeshPhysicalMaterial;
+  icePuddleGeo: THREE.BufferGeometry;
+  icePuddleMat: THREE.MeshPhysicalMaterial;
   dispose: () => void;
 }
 
@@ -1673,6 +1679,7 @@ export function createSharedBerryResources(
     aniseMaps: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture };
     cardamomMaps: { map: THREE.Texture; bumpMap: THREE.Texture };
     leafMaps: { map: THREE.Texture; bumpMap: THREE.Texture };
+    iceMaps?: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture; frostCoreMap: THREE.Texture };
   }
 ): SharedBerryResources {
   // Smooth Bing Cherry profile via SplineCurve + LatheGeometry + seam normal smoothing
@@ -1868,49 +1875,176 @@ export function createSharedBerryResources(
     metalness: 0.03,
   });
 
-  // Sculpted Crystal Ice Cube with concave melted dimples & inner frozen fracture core for Campa Cola
-  const iceCubeGeo = new THREE.BoxGeometry(0.32, 0.29, 0.32, 6, 6, 6);
+  // Sculpted Crystal Ice Cube: chiseled-yet-melted bar ice with chamfered edges & gentle concave melt faces
+  const iceCubeGeo = new THREE.BoxGeometry(0.32, 0.28, 0.32, 16, 16, 16);
   const icePos = iceCubeGeo.attributes.position;
   for (let i = 0; i < icePos.count; i++) {
     const ix = icePos.getX(i);
     const iy = icePos.getY(i);
     const iz = icePos.getZ(i);
-    const ax = Math.abs(ix) / 0.16;
-    const ay = Math.abs(iy) / 0.145;
-    const az = Math.abs(iz) / 0.16;
-    const maxCoord = Math.max(ax, ay, az);
-    const dimple = maxCoord > 0.85 ? -0.014 * Math.max(0, 1 - (ax * ax + ay * ay + az * az - 1)) : 0;
-    const cornerBevel = 0.86 + 0.14 / Math.max(1, Math.hypot(ax, ay, az));
-    const wave = Math.sin(ix * 14 + iy * 12) * 0.006;
-    icePos.setXYZ(
-      i,
-      ix * cornerBevel + Math.sign(ix) * dimple + wave,
-      iy * cornerBevel + Math.sign(iy) * dimple,
-      iz * cornerBevel + Math.sign(iz) * dimple - wave
-    );
+
+    const ux = ix / 0.16;
+    const uy = iy / 0.14;
+    const uz = iz / 0.16;
+
+    // Superellipsoid (p = 5.4) with 0.50 blend creates crisp beveled cube edges that catch specular glints
+    const p = 5.4;
+    const lp = Math.pow(Math.pow(Math.abs(ux), p) + Math.pow(Math.abs(uy), p) + Math.pow(Math.abs(uz), p), 1 / p) || 1;
+    const rx = (ux / lp) * 0.16;
+    const ry = (uy / lp) * 0.14;
+    const rz = (uz / lp) * 0.16;
+
+    const blend = 0.52;
+    let mx = THREE.MathUtils.lerp(ix, rx, blend);
+    let my = THREE.MathUtils.lerp(iy, ry, blend);
+    let mz = THREE.MathUtils.lerp(iz, rz, blend);
+
+    // Subtle freezer-tray concave melt dish on top & bottom faces
+    const r2XZ = ux * ux + uz * uz;
+    if (Math.abs(uy) > 0.78) {
+      const hollow = Math.max(0, 1 - r2XZ * 0.65) * 0.015;
+      my -= Math.sign(uy) * hollow;
+    }
+
+    // Gentle trapezoidal ice-tray taper and organic wet surface undulations
+    const taper = 1 - uy * 0.075;
+    const waveX = Math.sin(uy * 3.8 + uz * 3.2) * 0.004;
+    const waveZ = Math.cos(ux * 3.5 - uy * 3.7) * 0.004;
+    const waveY = Math.sin(ux * 3.1 + uz * 2.9) * 0.003;
+    mx = mx * taper + waveX;
+    mz = mz * taper + waveZ;
+    my += waveY;
+
+    icePos.setXYZ(i, mx, my, mz);
   }
   iceCubeGeo.computeVertexNormals();
+
+  const iceMaps = spiceMaps?.iceMaps;
   const iceCubeMat = new THREE.MeshPhysicalMaterial({
-    color: 0xdbeafe,
-    roughness: 0.04,
-    metalness: 0.08,
+    color: 0xffffff,
+    bumpMap: iceMaps?.bumpMap ?? null,
+    bumpScale: 0.007,
+    roughnessMap: iceMaps?.roughnessMap ?? null,
+    roughness: 0.016,
+    metalness: 0.1,
     clearcoat: 1.0,
+    clearcoatRoughness: 0.01,
+    ior: 1.31,
+    reflectivity: 0.96,
+    specularIntensity: 1.0,
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    envMapIntensity: 4.5,
+  });
+
+  // BackSide inner refractive rim wall gives secondary internal facet edge glints
+  const iceInnerWallMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe0f2fe,
+    roughness: 0.05,
+    metalness: 0.08,
+    clearcoat: 0.95,
     clearcoatRoughness: 0.02,
     ior: 1.31,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.1,
     depthWrite: false,
-    envMapIntensity: 2.3,
+    side: THREE.BackSide,
+    envMapIntensity: 3.2,
   });
 
-  const iceCoreGeo = new THREE.BoxGeometry(0.14, 0.125, 0.14, 2, 2, 2);
-  const iceCoreMat = new THREE.MeshStandardMaterial({
-    color: 0xf0f9ff,
-    roughness: 0.65,
+  // Fresnel Rim + Directional Key Glint Shader: clear in center, gleaming bright icy edges
+  const iceFresnelMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    vertexShader: `
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+      void main() {
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mvPosition.xyz;
+        vNormalView = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+      void main() {
+        vec3 n = normalize(vNormalView);
+        vec3 v = normalize(vViewPos);
+        float ndotv = clamp(abs(dot(n, v)), 0.0, 1.0);
+        float fresnel = pow(1.0 - ndotv, 2.35);
+
+        // Crisp upper-right key highlight + secondary cool cyan rim catch
+        vec3 lightDir1 = normalize(vec3(0.55, 0.72, 0.65));
+        vec3 halfVec1 = normalize(lightDir1 + v);
+        float spec1 = pow(max(dot(n, halfVec1), 0.0), 42.0);
+
+        vec3 lightDir2 = normalize(vec3(-0.65, 0.35, 0.3));
+        vec3 halfVec2 = normalize(lightDir2 + v);
+        float spec2 = pow(max(dot(n, halfVec2), 0.0), 28.0) * 0.55;
+
+        // Sharp edge highlight at normal breaks / beveled ribs
+        float ridge = smoothstep(0.18, 0.85, fresnel);
+        vec3 iceTint = mix(vec3(0.84, 0.95, 1.0), vec3(1.0), clamp(ridge + spec1, 0.0, 1.0));
+        float alpha = clamp(fresnel * 0.72 + spec1 * 0.85 + spec2 * 0.45, 0.02, 0.88);
+        gl_FragColor = vec4(iceTint, alpha);
+      }
+    `,
+  });
+
+  const iceFrostPlaneGeo = new THREE.PlaneGeometry(0.24, 0.24);
+  const iceFrostMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: iceMaps?.frostCoreMap ?? null,
+    roughness: 0.4,
     metalness: 0.02,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.58,
     depthWrite: false,
+    side: THREE.DoubleSide,
+    envMapIntensity: 1.8,
+  });
+
+  const iceAirBubbleGeo = new THREE.SphereGeometry(0.01, 10, 8);
+  const iceAirBubbleMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.04,
+    metalness: 0.04,
+    clearcoat: 1.0,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+    envMapIntensity: 3.0,
+  });
+
+  // Irregular glossy condensation puddle beneath tabletop ice cubes
+  const icePuddleGeo = new THREE.CircleGeometry(0.24, 24);
+  const puddlePos = icePuddleGeo.attributes.position;
+  for (let i = 1; i < puddlePos.count; i++) {
+    const px = puddlePos.getX(i);
+    const py = puddlePos.getY(i);
+    const ang = Math.atan2(py, px);
+    const wobble = 1 + Math.sin(ang * 3 + 0.6) * 0.1 + Math.cos(ang * 5 - 0.4) * 0.06;
+    puddlePos.setXY(i, px * wobble, py * wobble);
+  }
+  icePuddleGeo.rotateX(-Math.PI / 2);
+  icePuddleGeo.computeVertexNormals();
+
+  const icePuddleMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe0f2fe,
+    roughness: 0.02,
+    metalness: 0.05,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.01,
+    ior: 1.33,
+    transparent: true,
+    opacity: 0.24,
+    depthWrite: false,
+    envMapIntensity: 2.5,
   });
 
   return {
@@ -1940,8 +2074,14 @@ export function createSharedBerryResources(
     cloveHeadMat,
     iceCubeGeo,
     iceCubeMat,
-    iceCoreGeo,
-    iceCoreMat,
+    iceInnerWallMat,
+    iceFresnelMat,
+    iceFrostPlaneGeo,
+    iceFrostMat,
+    iceAirBubbleGeo,
+    iceAirBubbleMat,
+    icePuddleGeo,
+    icePuddleMat,
     dispose: () => {
       cherryBodyGeo.dispose();
       cherryBodyMat.dispose();
@@ -1969,10 +2109,69 @@ export function createSharedBerryResources(
       cloveHeadMat.dispose();
       iceCubeGeo.dispose();
       iceCubeMat.dispose();
-      iceCoreGeo.dispose();
-      iceCoreMat.dispose();
+      iceInnerWallMat.dispose();
+      iceFresnelMat.dispose();
+      iceFrostPlaneGeo.dispose();
+      iceFrostMat.dispose();
+      iceAirBubbleGeo.dispose();
+      iceAirBubbleMat.dispose();
+      icePuddleGeo.dispose();
+      icePuddleMat.dispose();
     },
   };
+}
+
+function populateCrystalIceCube(targetGroup: THREE.Group, res: SharedBerryResources, variantSeed: number) {
+  // Subtle organic proportion variation so each ice cube has unique melt dimensions
+  const sx = 0.96 + Math.sin(variantSeed * 1.9) * 0.07;
+  const sy = 0.94 + Math.cos(variantSeed * 2.3) * 0.06;
+  const sz = 0.96 - Math.sin(variantSeed * 1.4) * 0.06;
+  targetGroup.scale.set(sx, sy, sz);
+
+  // 1. Intersecting feathered frost-fissure planes + scattered frozen air bubbles inside
+  const planeAngles: Array<[number, number, number, number]> = [
+    [0.24 + variantSeed * 0.15, 0.35 + variantSeed * 0.55, 0.12, 0.88],
+    [1.18 - variantSeed * 0.12, -0.52 + variantSeed * 0.35, 0.65, 0.78],
+  ];
+  for (const [rx, ry, rz, sc] of planeAngles) {
+    const plane = new THREE.Mesh(res.iceFrostPlaneGeo, res.iceFrostMat);
+    plane.rotation.set(rx, ry, rz);
+    plane.scale.setScalar(sc);
+    plane.position.set(
+      Math.sin(variantSeed * 2.1 + rx) * 0.014,
+      Math.cos(variantSeed * 1.7 + ry) * 0.01,
+      Math.sin(variantSeed * 3.1 + rz) * 0.014
+    );
+    targetGroup.add(plane);
+  }
+
+  // Spread tiny frozen micro-bubbles naturally inside the crystal block
+  for (let i = 0; i < 4; i++) {
+    const a = variantSeed * 1.7 + i * 1.55;
+    const b = new THREE.Mesh(res.iceAirBubbleGeo, res.iceAirBubbleMat);
+    b.position.set(
+      Math.cos(a) * (0.025 + i * 0.012),
+      Math.sin(a * 1.3) * 0.032,
+      Math.sin(a * 0.8) * (0.022 + i * 0.011)
+    );
+    const bs = 0.55 + ((i * 7 + variantSeed) % 4) * 0.22;
+    b.scale.set(bs, bs * 1.45, bs);
+    targetGroup.add(b);
+  }
+
+  // 2. BackSide inner rim + FrontSide wet clear crystal + Fresnel edge sheen pass
+  const innerWall = new THREE.Mesh(res.iceCubeGeo, res.iceInnerWallMat);
+  innerWall.scale.setScalar(0.925);
+  innerWall.renderOrder = 2;
+
+  const outerShell = new THREE.Mesh(res.iceCubeGeo, res.iceCubeMat);
+  outerShell.renderOrder = 3;
+
+  const fresnelRim = new THREE.Mesh(res.iceCubeGeo, res.iceFresnelMat);
+  fresnelRim.scale.setScalar(1.002);
+  fresnelRim.renderOrder = 4;
+
+  targetGroup.add(innerWall, outerShell, fresnelRim);
 }
 
 /**
@@ -2066,12 +2265,11 @@ export function createCompositeBerryGroup(
 
   // Chilled Crystal Ice Cube sub-assembly for Campa Cola
   const iceSub = new THREE.Group();
-  const iceOuter = new THREE.Mesh(res.iceCubeGeo, res.iceCubeMat);
-  const iceInner = new THREE.Mesh(res.iceCoreGeo, res.iceCoreMat);
-  iceOuter.add(iceInner);
-  iceOuter.rotation.set(0.45 + variantIndex * 0.3, 0.7 + variantIndex * 0.4, 0.25);
-  iceSub.scale.setScalar(0.85);
-  iceSub.add(iceOuter);
+  const iceCluster = new THREE.Group();
+  populateCrystalIceCube(iceCluster, res, variantIndex + 1);
+  iceCluster.rotation.set(0.42 + variantIndex * 0.34, 0.65 + variantIndex * 0.48, 0.24);
+  iceSub.scale.setScalar(0.92);
+  iceSub.add(iceCluster);
   iceSub.visible = false;
 
   group.add(cherrySub, blueberrySub, iceSub, starAniseSub);
@@ -2429,23 +2627,30 @@ export function createTableEnvironmentRig(
     addContactShadow(biriyaniProps, cl.x, tableTopY + 0.0015, cl.z, 0.16, 0.1);
   }
 
-  // Chilled crystal ice cubes resting on the wooden table for Campa Cola
+  // Chilled crystal ice cubes resting on the wooden table for Campa Cola + wet melt puddles
   const iceTablePositions = [
-    { x: -1.3, z: 0.96, scale: 0.88, rotY: 0.42 },
-    { x: -1.6, z: 1.24, scale: 0.74, rotY: 1.18 },
-    { x: -0.92, z: 1.38, scale: 0.8, rotY: -0.62 },
+    { x: -1.3, z: 0.96, scale: 0.9, rotY: 0.42 },
+    { x: -1.6, z: 1.24, scale: 0.76, rotY: 1.18 },
+    { x: -0.92, z: 1.38, scale: 0.82, rotY: -0.62 },
   ];
-  for (const ic of iceTablePositions) {
+  iceTablePositions.forEach((ic, idx) => {
     const iceGroup = new THREE.Group();
-    const iceShell = new THREE.Mesh(sharedRes.iceCubeGeo, sharedRes.iceCubeMat);
-    const iceCore = new THREE.Mesh(sharedRes.iceCoreGeo, sharedRes.iceCoreMat);
-    iceGroup.add(iceCore, iceShell);
+    const iceBody = new THREE.Group();
+    populateCrystalIceCube(iceBody, sharedRes, idx + 4);
+    iceGroup.add(iceBody);
     iceGroup.scale.setScalar(ic.scale);
     iceGroup.rotation.set(0.03, ic.rotY, -0.02);
-    iceGroup.position.set(ic.x, tableTopY + 0.145 * ic.scale, ic.z);
+    iceGroup.position.set(ic.x, tableTopY + 0.132 * ic.scale, ic.z);
     campaProps.add(iceGroup);
+
+    const puddle = new THREE.Mesh(sharedRes.icePuddleGeo, sharedRes.icePuddleMat);
+    puddle.position.set(ic.x + 0.01, tableTopY + 0.0022, ic.z + 0.01);
+    puddle.rotation.y = ic.rotY * 0.7;
+    puddle.scale.set(ic.scale * 1.15, 1, ic.scale * 0.94);
+    campaProps.add(puddle);
+
     addContactShadow(campaProps, ic.x + 0.012, tableTopY + 0.0015, ic.z + 0.012, ic.scale * 0.48, ic.scale * 0.48);
-  }
+  });
 
   const setFlavor = (flavor: FlavorId) => {
     const placement = computeTablePlacement(flavor, tableTopY, coasterThickness);

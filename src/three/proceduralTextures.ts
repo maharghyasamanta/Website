@@ -2152,3 +2152,190 @@ export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
 
   return canvas.toDataURL('image/png');
 }
+
+/**
+ * Generates surface melt bump/roughness maps plus a feathered internal frost-fissure
+ * and micro-bubble RGBA texture so ice cubes look crystalline rather than boxy.
+ */
+export function createIceCrystalMaps(): {
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  frostCoreMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+
+  // Deterministic PRNG so textures remain consistent across reloads
+  let seed = 42197;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // 1. Surface Bump Map: smooth liquid-melt ripples and gentle thermal undulations
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d')!;
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 42; i++) {
+    const x0 = rand() * size;
+    const y0 = rand() * size;
+    const len = 36 + rand() * 88;
+    const angle = (rand() - 0.5) * 1.4;
+    const x1 = x0 + Math.cos(angle) * len;
+    const y1 = y0 + Math.sin(angle) * len;
+    const shade = Math.round(108 + rand() * 48);
+    drawSeamless(size, 0, 0, (dx, dy) => {
+      bCtx.strokeStyle = `rgba(${shade},${shade},${shade},0.34)`;
+      bCtx.lineWidth = 4 + rand() * 14;
+      bCtx.lineCap = 'round';
+      bCtx.beginPath();
+      bCtx.moveTo(x0 + dx, y0 + dy);
+      bCtx.quadraticCurveTo(
+        (x0 + x1) * 0.5 + dx + (rand() - 0.5) * 18,
+        (y0 + y1) * 0.5 + dy + (rand() - 0.5) * 18,
+        x1 + dx,
+        y1 + dy
+      );
+      bCtx.stroke();
+    });
+  }
+
+  for (let i = 0; i < 18; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const r = 10 + rand() * 24;
+    drawSeamless(size, cx, cy, (dx, dy) => {
+      const g = bCtx.createRadialGradient(dx, dy, 1, dx, dy, r);
+      const peak = i % 2 === 0 ? 'rgba(162,162,162,0.28)' : 'rgba(96,96,96,0.28)';
+      g.addColorStop(0, peak);
+      g.addColorStop(1, 'rgba(128,128,128,0)');
+      bCtx.fillStyle = g;
+      bCtx.beginPath();
+      bCtx.arc(dx, dy, r, 0, Math.PI * 2);
+      bCtx.fill();
+    });
+  }
+
+  // 2. Surface Roughness Map: mirror-wet clear exterior with subtle misty frost patches
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d')!;
+  rCtx.fillStyle = '#0c0c0c';
+  rCtx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 24; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const r = 12 + rand() * 34;
+    drawSeamless(size, cx, cy, (dx, dy) => {
+      const g = rCtx.createRadialGradient(dx, dy, 1, dx, dy, r);
+      const alpha = 0.12 + rand() * 0.18;
+      g.addColorStop(0, `rgba(110,110,110,${alpha})`);
+      g.addColorStop(0.65, `rgba(60,60,60,${alpha * 0.45})`);
+      g.addColorStop(1, 'rgba(12,12,12,0)');
+      rCtx.fillStyle = g;
+      rCtx.beginPath();
+      rCtx.arc(dx, dy, r, 0, Math.PI * 2);
+      rCtx.fill();
+    });
+  }
+
+  // 3. Feathered Internal Frost Fissures & Trapped Micro-Bubbles (RGBA transparent)
+  const frostCanvas = document.createElement('canvas');
+  frostCanvas.width = size;
+  frostCanvas.height = size;
+  const fCtx = frostCanvas.getContext('2d')!;
+  fCtx.clearRect(0, 0, size, size);
+
+  const half = size * 0.5;
+  // Subtle translucent freezer-mist core (kept restrained so cubes stay crystal clear)
+  for (let i = 0; i < 8; i++) {
+    const angle = rand() * Math.PI * 2;
+    const dist = rand() * size * 0.14;
+    const cx = half + Math.cos(angle) * dist;
+    const cy = half + Math.sin(angle) * dist;
+    const r = 18 + rand() * 34;
+    const g = fCtx.createRadialGradient(cx, cy, 2, cx, cy, r);
+    const a = 0.045 + rand() * 0.075;
+    g.addColorStop(0, `rgba(244, 250, 255, ${a})`);
+    g.addColorStop(0.55, `rgba(220, 240, 255, ${a * 0.4})`);
+    g.addColorStop(1, 'rgba(220, 240, 255, 0)');
+    fCtx.fillStyle = g;
+    fCtx.beginPath();
+    fCtx.arc(cx, cy, r, 0, Math.PI * 2);
+    fCtx.fill();
+  }
+
+  // Sharp angular internal crystalline fracture planes / ice veins
+  for (let i = 0; i < 26; i++) {
+    const startA = rand() * Math.PI * 2;
+    const startR = rand() * size * 0.2;
+    const x0 = half + Math.cos(startA) * startR;
+    const y0 = half + Math.sin(startA) * startR;
+    const len = 22 + rand() * 54;
+    const segA = startA + (rand() - 0.5) * 1.3;
+    const x1 = x0 + Math.cos(segA) * len;
+    const y1 = y0 + Math.sin(segA) * len;
+
+    const grad = fCtx.createLinearGradient(x0, y0, x1, y1);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+    grad.addColorStop(0.5, 'rgba(224, 242, 254, 0.52)');
+    grad.addColorStop(1, 'rgba(224, 242, 254, 0)');
+    fCtx.strokeStyle = grad;
+    fCtx.lineWidth = 0.7 + rand() * 1.4;
+    fCtx.lineCap = 'round';
+    fCtx.beginPath();
+    fCtx.moveTo(x0, y0);
+    fCtx.lineTo((x0 + x1) * 0.5 + (rand() - 0.5) * 14, (y0 + y1) * 0.5 + (rand() - 0.5) * 14);
+    fCtx.lineTo(x1, y1);
+    fCtx.stroke();
+  }
+
+  // Tiny scattered frozen micro air-bubbles (crisply sparkled, not clustered blobs)
+  for (let i = 0; i < 36; i++) {
+    const angle = rand() * Math.PI * 2;
+    const dist = Math.pow(rand(), 0.6) * size * 0.32;
+    const bx = half + Math.cos(angle) * dist;
+    const by = half + Math.sin(angle) * dist;
+    const br = 0.9 + rand() * 2.4;
+    const bg = fCtx.createRadialGradient(bx - br * 0.3, by - br * 0.3, 0.15, bx, by, br);
+    bg.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    bg.addColorStop(0.55, 'rgba(224, 242, 254, 0.42)');
+    bg.addColorStop(1, 'rgba(224, 242, 254, 0)');
+    fCtx.fillStyle = bg;
+    fCtx.beginPath();
+    fCtx.arc(bx, by, br, 0, Math.PI * 2);
+    fCtx.fill();
+  }
+
+  // Soft circular edge vignette mask so internal planes have zero rectangular outline
+  fCtx.globalCompositeOperation = 'destination-in';
+  const maskGrad = fCtx.createRadialGradient(half, half, size * 0.08, half, half, size * 0.46);
+  maskGrad.addColorStop(0, 'rgba(255,255,255,1)');
+  maskGrad.addColorStop(0.7, 'rgba(255,255,255,0.75)');
+  maskGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  fCtx.fillStyle = maskGrad;
+  fCtx.fillRect(0, 0, size, size);
+  fCtx.globalCompositeOperation = 'source-over';
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.needsUpdate = true;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.needsUpdate = true;
+
+  const frostCoreMap = new THREE.CanvasTexture(frostCanvas);
+  frostCoreMap.colorSpace = THREE.SRGBColorSpace;
+  frostCoreMap.needsUpdate = true;
+
+  return { bumpMap, roughnessMap, frostCoreMap };
+}
+

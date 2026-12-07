@@ -22,6 +22,7 @@ import {
   createWovenCoasterMaps,
   createLinenFabricMaps,
   createContactShadowTexture,
+  createIceCrystalMaps,
 } from '../three/proceduralTextures';
 import {
   createSodaCanRig,
@@ -337,6 +338,7 @@ export default function SodaSceneCanvas({
     const coasterMaps = createWovenCoasterMaps(maxAniso);
     const linenMaps = createLinenFabricMaps(maxAniso);
     const contactShadowTex = createContactShadowTexture();
+    const iceMaps = createIceCrystalMaps();
 
     const canPivot = new THREE.Group();
     const initialFlavor = stateRef.current.flavor;
@@ -386,6 +388,7 @@ export default function SodaSceneCanvas({
       aniseMaps,
       cardamomMaps,
       leafMaps: mintMaps,
+      iceMaps,
     });
 
     const tableRig = createTableEnvironmentRig(
@@ -1034,6 +1037,9 @@ export default function SodaSceneCanvas({
       cherrySkinTex.dispose();
       condensationMaps.bumpMap.dispose();
       condensationMaps.roughnessMap.dispose();
+      iceMaps.bumpMap.dispose();
+      iceMaps.roughnessMap.dispose();
+      iceMaps.frostCoreMap.dispose();
       blueberryBloomTex.dispose();
       bubbleGeo.dispose();
       bubbleMat.dispose();
