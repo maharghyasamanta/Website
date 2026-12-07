@@ -13,6 +13,8 @@ import {
   createCopperHammeredMaps,
   createSteamPuffTexture,
   createMintLeafMaps,
+  createStarAniseWoodMaps,
+  createCardamomHuskMaps,
 } from '../three/proceduralTextures';
 import {
   createSodaCanRig,
@@ -277,6 +279,8 @@ export default function SodaSceneCanvas({
     const copperMaps = createCopperHammeredMaps(maxAniso);
     const steamPuffTex = createSteamPuffTexture();
     const mintMaps = createMintLeafMaps(maxAniso);
+    const aniseMaps = createStarAniseWoodMaps(maxAniso);
+    const cardamomMaps = createCardamomHuskMaps(maxAniso);
 
     const canPivot = new THREE.Group();
     const initialFlavor = stateRef.current.flavor;
@@ -300,7 +304,11 @@ export default function SodaSceneCanvas({
     // Entrance fade/float scale
     canPivot.position.y = -0.08;
 
-    const sharedBerryRes = createSharedBerryResources(cherrySkinTex, blueberryBloomTex);
+    const sharedBerryRes = createSharedBerryResources(cherrySkinTex, blueberryBloomTex, {
+      aniseMaps,
+      cardamomMaps,
+      leafMaps: mintMaps,
+    });
 
     const berriesFGGroup = new THREE.Group();
     const berriesBGGroup = new THREE.Group();
@@ -781,6 +789,11 @@ export default function SodaSceneCanvas({
       steamPuffTex.dispose();
       mintMaps.map.dispose();
       mintMaps.bumpMap.dispose();
+      aniseMaps.map.dispose();
+      aniseMaps.bumpMap.dispose();
+      aniseMaps.roughnessMap.dispose();
+      cardamomMaps.map.dispose();
+      cardamomMaps.bumpMap.dispose();
       cherrySkinTex.dispose();
       condensationMaps.bumpMap.dispose();
       condensationMaps.roughnessMap.dispose();

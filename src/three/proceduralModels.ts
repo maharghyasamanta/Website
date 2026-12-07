@@ -1016,22 +1016,127 @@ export interface SharedBerryResources {
   blueberryCrownGeo: THREE.BufferGeometry;
   blueberryCrownMat: THREE.MeshStandardMaterial;
   aniseArmGeo: THREE.BufferGeometry;
+  aniseHubGeo: THREE.BufferGeometry;
+  aniseTwigGeo: THREE.BufferGeometry;
   aniseSeedGeo: THREE.BufferGeometry;
   anisePodMat: THREE.MeshStandardMaterial;
   aniseSeedMat: THREE.MeshPhysicalMaterial;
   cardamomBodyGeo: THREE.BufferGeometry;
   cardamomMat: THREE.MeshStandardMaterial;
+  cloveStemGeo: THREE.BufferGeometry;
+  cloveHeadGeo: THREE.BufferGeometry;
+  cloveStemMat: THREE.MeshStandardMaterial;
   cloveHeadMat: THREE.MeshStandardMaterial;
   dispose: () => void;
 }
 
 /**
+ * Builds a hollowed boat-shaped Star Anise follicle carpel with curled woody lips,
+ * concave seed pocket, upturned beak tip, and interior crevice AO vertex colors.
+ */
+function createStarAniseCarpelGeometry(): THREE.BufferGeometry {
+  const segT = 22;
+  const segPhi = 24;
+  const length = 0.56;
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+
+  const cHull = new THREE.Color(0xffffff);
+  const cLip = new THREE.Color(0xdba57b);
+  const cCavity = new THREE.Color(0x2e0f05);
+  const tmpColor = new THREE.Color();
+
+  for (let it = 0; it <= segT; it++) {
+    const t = it / segT; // 0 (center hub) .. 1 (pointed tip)
+    const z = t * length;
+    const width = 0.032 + Math.sin(Math.pow(t, 0.72) * Math.PI) * 0.112;
+    const height = 0.042 + Math.sin(Math.pow(t, 0.72) * Math.PI) * 0.068;
+    const keelLift = -0.025 * Math.sin(t * Math.PI) + t * t * 0.055;
+
+    // Split open follicle window between t=0.14 and t=0.74
+    const open =
+      t > 0.14 && t < 0.74 ? Math.pow(Math.sin(((t - 0.14) / 0.6) * Math.PI), 0.72) : 0;
+
+    for (let ip = 0; ip <= segPhi; ip++) {
+      const phi = (ip / segPhi) * Math.PI * 2; // 0 = top center ridge, PI = bottom keel
+      const sinP = Math.sin(phi);
+      const cosP = Math.cos(phi);
+
+      let x = sinP * width;
+      let y = cosP * height + keelLift;
+
+      // Carve deep concave boat hollow at the top ridge and curl woody lips outward
+      if (open > 0 && cosP > 0) {
+        if (cosP > 0.34) {
+          const depthFrac = Math.pow((cosP - 0.34) / 0.66, 1.25);
+          y -= open * 0.128 * depthFrac;
+          x *= 1 - open * 0.25 * depthFrac;
+        } else {
+          const lipFlare = Math.sin((cosP / 0.34) * Math.PI);
+          x *= 1 + open * 0.18 * lipFlare;
+          y += open * 0.022 * lipFlare;
+        }
+      }
+
+      // Pinch tip cleanly to sharp point
+      if (t > 0.92) {
+        const tipPinch = 1 - (t - 0.92) / 0.08;
+        x *= tipPinch;
+        y = keelLift + (y - keelLift) * tipPinch;
+      }
+
+      positions.push(x, y, z);
+      uvs.push((ip / segPhi) * 1.4, t * 1.6);
+
+      if (open > 0.15 && cosP > 0.4) {
+        const ao = Math.min(1, open * ((cosP - 0.4) / 0.6));
+        tmpColor.copy(cLip).lerp(cCavity, ao);
+      } else if (open > 0.12 && cosP > 0.02) {
+        tmpColor.copy(cHull).lerp(cLip, open * 0.85);
+      } else {
+        tmpColor.copy(cHull);
+      }
+      colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
+    }
+  }
+
+  const stride = segPhi + 1;
+  for (let it = 0; it < segT; it++) {
+    for (let ip = 0; ip < segPhi; ip++) {
+      const a = it * stride + ip;
+      const b = a + 1;
+      const c = (it + 1) * stride + ip;
+      const d = c + 1;
+      indices.push(a, c, d);
+      indices.push(a, d, b);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
  * Creates shared geometries and materials for realistic 3D Bing cherries, dusty blueberries,
- * organic sculpted star anise & green cardamom pods, and arched botanical leaves.
+ * hollowed fibrous Star Anise & ribbed Green Cardamom pods, whole Cloves, and veined leaves.
  */
 export function createSharedBerryResources(
   cherrySkinTex: THREE.Texture,
-  blueberryBloomTex: THREE.Texture
+  blueberryBloomTex: THREE.Texture,
+  spiceMaps?: {
+    aniseMaps: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture };
+    cardamomMaps: { map: THREE.Texture; bumpMap: THREE.Texture };
+    leafMaps: { map: THREE.Texture; bumpMap: THREE.Texture };
+  }
 ): SharedBerryResources {
   // Smooth Bing Cherry profile via SplineCurve + LatheGeometry + seam normal smoothing
   const cherryPoints = new THREE.SplineCurve([
@@ -1074,17 +1179,20 @@ export function createSharedBerryResources(
     metalness: 0.02,
   });
 
-  // Curved arched botanical leaf blade
+  // Curved arched botanical leaf blade with veined texture
   const leafBladeGeo = createCurvedLeafGeometry(0.46, 0.92);
 
   const leafMat = new THREE.MeshPhysicalMaterial({
-    color: 0x15803d,
-    roughness: 0.44,
-    metalness: 0.03,
-    clearcoat: 0.18,
-    clearcoatRoughness: 0.5,
+    color: spiceMaps ? 0xffffff : 0x15803d,
+    map: spiceMaps?.leafMaps.map ?? null,
+    bumpMap: spiceMaps?.leafMaps.bumpMap ?? null,
+    bumpScale: 0.014,
+    roughness: 0.46,
+    metalness: 0.02,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.52,
     side: THREE.DoubleSide,
-    envMapIntensity: 0.95,
+    envMapIntensity: 0.9,
   });
 
   const bayLeafMat = new THREE.MeshStandardMaterial({
@@ -1144,37 +1252,40 @@ export function createSharedBerryResources(
     metalness: 0.0,
   });
 
-  // Organic 3D Star Anise boat-carpel sculpted via tapered spindle LatheGeometry
-  const armPoints = new THREE.SplineCurve([
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.09, 0.08),
-    new THREE.Vector2(0.115, 0.22),
-    new THREE.Vector2(0.075, 0.38),
-    new THREE.Vector2(0.018, 0.5),
-    new THREE.Vector2(0.0, 0.52),
-  ]).getPoints(14);
-  const aniseArmGeo = new THREE.LatheGeometry(armPoints, 14);
-  aniseArmGeo.scale(1.0, 1.0, 0.68);
-  aniseArmGeo.rotateX(Math.PI / 2 - 0.18);
+  // Hollowed Fibrous 3D Star Anise Boat-Carpel, Central Disk, Crooked Twig, & Glossy Chestnut Seed
+  const aniseArmGeo = createStarAniseCarpelGeometry();
+  const aniseHubGeo = new THREE.CylinderGeometry(0.12, 0.09, 0.08, 16);
+  const twigCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -0.02, 0),
+    new THREE.Vector3(0.02, -0.1, 0.01),
+    new THREE.Vector3(-0.015, -0.19, 0.025),
+  ]);
+  const aniseTwigGeo = new THREE.TubeGeometry(twigCurve, 8, 0.026, 7, false);
 
-  const aniseSeedGeo = new THREE.SphereGeometry(0.062, 12, 12);
-  aniseSeedGeo.scale(0.85, 0.65, 1.25);
+  const aniseSeedGeo = new THREE.SphereGeometry(0.058, 14, 12);
+  aniseSeedGeo.scale(0.82, 0.64, 1.32);
 
   const anisePodMat = new THREE.MeshStandardMaterial({
-    color: 0x5c220e,
-    roughness: 0.84,
-    metalness: 0.04,
-    envMapIntensity: 0.9,
+    color: spiceMaps ? 0xffffff : 0x7a3114,
+    map: spiceMaps?.aniseMaps.map ?? null,
+    bumpMap: spiceMaps?.aniseMaps.bumpMap ?? null,
+    bumpScale: 0.024,
+    roughnessMap: spiceMaps?.aniseMaps.roughnessMap ?? null,
+    roughness: 0.86,
+    metalness: 0.03,
+    vertexColors: true,
+    envMapIntensity: 0.72,
   });
   const aniseSeedMat = new THREE.MeshPhysicalMaterial({
-    color: 0x240b03,
+    color: 0x3b1306,
     roughness: 0.14,
-    metalness: 0.08,
-    clearcoat: 0.9,
-    envMapIntensity: 1.5,
+    metalness: 0.06,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.45,
   });
 
-  // Pleated 3D Green Cardamom Pod (ribbed spindle geometry)
+  // Pleated 3D Green Cardamom Pod (ribbed 3-lobed spindle with fibrous husk map)
   const cardPoints = new THREE.SplineCurve([
     new THREE.Vector2(0.0, -0.44),
     new THREE.Vector2(0.07, -0.36),
@@ -1184,28 +1295,39 @@ export function createSharedBerryResources(
     new THREE.Vector2(0.045, 0.42),
     new THREE.Vector2(0.0, 0.46),
   ]).getPoints(18);
-  const cardamomBodyGeo = new THREE.LatheGeometry(cardPoints, 18);
+  const cardamomBodyGeo = new THREE.LatheGeometry(cardPoints, 20);
   const cardPos = cardamomBodyGeo.attributes.position;
   for (let i = 0; i < cardPos.count; i++) {
     const x = cardPos.getX(i);
     const z = cardPos.getZ(i);
     const angle = Math.atan2(z, x);
-    // Subtle 3-lobed triangular cardamom pod cross-section + longitudinal flutes
-    const flute = 1 + Math.cos(angle * 3) * 0.11 + Math.cos(angle * 9) * 0.035;
+    const flute = 1 + Math.cos(angle * 3) * 0.13 + Math.cos(angle * 9) * 0.04;
     cardPos.setX(i, x * flute);
     cardPos.setZ(i, z * flute);
   }
   cardamomBodyGeo.computeVertexNormals();
 
   const cardamomMat = new THREE.MeshStandardMaterial({
-    color: 0x65a30d,
-    roughness: 0.72,
+    color: spiceMaps ? 0xffffff : 0x7c9a37,
+    map: spiceMaps?.cardamomMaps.map ?? null,
+    bumpMap: spiceMaps?.cardamomMaps.bumpMap ?? null,
+    bumpScale: 0.018,
+    roughness: 0.78,
     metalness: 0.02,
-    envMapIntensity: 0.85,
+    envMapIntensity: 0.78,
+  });
+
+  // Whole Clove Bud (fluted woody stem + plump spherical cinnamon flower head)
+  const cloveStemGeo = new THREE.CylinderGeometry(0.036, 0.018, 0.34, 6);
+  const cloveHeadGeo = new THREE.SphereGeometry(0.056, 12, 10);
+  const cloveStemMat = new THREE.MeshStandardMaterial({
+    color: 0x2f1207,
+    roughness: 0.84,
+    metalness: 0.02,
   });
   const cloveHeadMat = new THREE.MeshStandardMaterial({
-    color: 0x3b170b,
-    roughness: 0.76,
+    color: 0x6b3218,
+    roughness: 0.7,
     metalness: 0.03,
   });
 
@@ -1223,11 +1345,16 @@ export function createSharedBerryResources(
     blueberryCrownGeo,
     blueberryCrownMat,
     aniseArmGeo,
+    aniseHubGeo,
+    aniseTwigGeo,
     aniseSeedGeo,
     anisePodMat,
     aniseSeedMat,
     cardamomBodyGeo,
     cardamomMat,
+    cloveStemGeo,
+    cloveHeadGeo,
+    cloveStemMat,
     cloveHeadMat,
     dispose: () => {
       cherryBodyGeo.dispose();
@@ -1243,11 +1370,16 @@ export function createSharedBerryResources(
       blueberryCrownGeo.dispose();
       blueberryCrownMat.dispose();
       aniseArmGeo.dispose();
+      aniseHubGeo.dispose();
+      aniseTwigGeo.dispose();
       aniseSeedGeo.dispose();
       anisePodMat.dispose();
       aniseSeedMat.dispose();
       cardamomBodyGeo.dispose();
       cardamomMat.dispose();
+      cloveStemGeo.dispose();
+      cloveHeadGeo.dispose();
+      cloveStemMat.dispose();
       cloveHeadMat.dispose();
     },
   };
@@ -1255,7 +1387,7 @@ export function createSharedBerryResources(
 
 /**
  * Builds a composite 3D floating orbiter Group containing Cherry, Blueberry,
- * and alternating sculpted Star Anise / Green Cardamom spice sub-groups.
+ * and alternating hollowed Star Anise / Ribbed Cardamom + Whole Clove sub-groups.
  */
 export function createCompositeBerryGroup(
   res: SharedBerryResources,
@@ -1291,10 +1423,10 @@ export function createCompositeBerryGroup(
   blueberrySub.add(bBody, bCrown, bNub);
   blueberrySub.visible = false;
 
-  // Biriyani Spice sub-assembly: alternates Star Anise pod & Ribbed Cardamom + Clove pair
+  // Biriyani Spice sub-assembly: alternates hollowed Star Anise & Ribbed Cardamom + Whole Cloves
   const starAniseSub = new THREE.Group();
   if (variantIndex % 3 === 1) {
-    // Twin ribbed green cardamom pods + woody clove stem
+    // Twin ribbed green cardamom pods + realistic whole clove bud
     const podA = new THREE.Mesh(res.cardamomBodyGeo, res.cardamomMat);
     podA.position.set(-0.14, 0.04, 0.05);
     podA.rotation.set(0.4, 0.3, 0.55);
@@ -1302,29 +1434,41 @@ export function createCompositeBerryGroup(
     podB.scale.setScalar(0.84);
     podB.position.set(0.18, -0.08, -0.04);
     podB.rotation.set(-0.35, -0.4, -0.75);
-    const cloveStem = new THREE.Mesh(res.cherryCalyxGeo, res.cloveHeadMat);
-    cloveStem.scale.set(0.9, 1.4, 0.9);
-    cloveStem.position.set(0.02, -0.18, 0.14);
-    cloveStem.rotation.set(0.8, 0.2, 0.3);
-    starAniseSub.add(podA, podB, cloveStem);
+
+    const cloveGroup = new THREE.Group();
+    const cloveStem = new THREE.Mesh(res.cloveStemGeo, res.cloveStemMat);
+    const cloveHead = new THREE.Mesh(res.cloveHeadGeo, res.cloveHeadMat);
+    cloveHead.position.set(0, 0.19, 0);
+    cloveGroup.add(cloveStem, cloveHead);
+    cloveGroup.position.set(0.02, -0.18, 0.14);
+    cloveGroup.rotation.set(0.8, 0.2, 0.3);
+    starAniseSub.add(podA, podB, cloveGroup);
   } else {
-    // Sculpted 8-carpel 3D Star Anise pod with glossy dark seeds + central pedicel nub
+    // Sculpted 8-carpel hollowed Star Anise pod with nestled chestnut seeds + gnarled stem hub
+    const hub = new THREE.Mesh(res.aniseHubGeo, res.anisePodMat);
+    hub.position.set(0, -0.01, 0);
+    const twig = new THREE.Mesh(res.aniseTwigGeo, res.cloveStemMat);
+    starAniseSub.add(hub, twig);
+
     for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI * 2) / 8 + (i % 2) * 0.06;
+      const a = (i * Math.PI * 2) / 8 + ((i * 5) % 3 - 1) * 0.045;
+      const carpelScale = i === 6 ? 0.78 : 0.92 + ((i * 7) % 3) * 0.06;
       const carpel = new THREE.Mesh(res.aniseArmGeo, res.anisePodMat);
       carpel.rotation.y = a;
-      carpel.scale.setScalar(0.92 + ((i * 7) % 3) * 0.07);
+      carpel.rotation.x = ((i % 3) - 1) * 0.035;
+      carpel.scale.setScalar(carpelScale);
       starAniseSub.add(carpel);
 
-      const seed = new THREE.Mesh(res.aniseSeedGeo, res.aniseSeedMat);
-      seed.position.set(Math.sin(a) * 0.24, 0.09, Math.cos(a) * 0.24);
-      seed.rotation.y = a;
-      starAniseSub.add(seed);
+      // Leave 1 carpel open & empty for authentic dried botanical character
+      if (i !== 5) {
+        const seedDist = 0.23 * carpelScale;
+        const seed = new THREE.Mesh(res.aniseSeedGeo, res.aniseSeedMat);
+        seed.position.set(Math.sin(a) * seedDist, 0.008, Math.cos(a) * seedDist);
+        seed.rotation.y = a;
+        seed.scale.setScalar(carpelScale);
+        starAniseSub.add(seed);
+      }
     }
-    const centerStem = new THREE.Mesh(res.cherryCalyxGeo, res.cloveHeadMat);
-    centerStem.scale.set(0.9, 1.2, 0.9);
-    centerStem.position.set(0, -0.08, 0);
-    starAniseSub.add(centerStem);
     starAniseSub.rotation.x = 0.72;
   }
   starAniseSub.visible = false;

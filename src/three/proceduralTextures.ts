@@ -727,6 +727,210 @@ export function createMintLeafMaps(maxAnisotropy: number = 4): {
 }
 
 /**
+ * Generates fibrous dried-bark albedo, wrinkled ridge bump, and woody roughness maps
+ * for 3D Star Anise carpels (Illicium verum).
+ */
+export function createStarAniseWoodMaps(maxAnisotropy: number = 4): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d')!;
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d')!;
+
+  // Base cinnamon-russet dried bark gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, '#4f1d0b');
+  grad.addColorStop(0.35, '#8c3c19');
+  grad.addColorStop(0.7, '#9e4720');
+  grad.addColorStop(1, '#5a220d');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  bCtx.fillStyle = '#787878';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#cfcfcf';
+  rCtx.fillRect(0, 0, size, size);
+
+  let seed = 8841;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  // Organic weathered dried-husk mottling
+  for (let i = 0; i < 420; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 10 + rand() * 26;
+    const pale = rand() > 0.45;
+    drawSeamless(size, x, y, (dx, dy) => {
+      const g = ctx.createRadialGradient(dx, dy, 0, dx, dy, r);
+      g.addColorStop(
+        0,
+        pale ? `rgba(196, 118, 66, ${0.08 + rand() * 0.1})` : `rgba(42, 13, 4, ${0.12 + rand() * 0.14})`
+      );
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(dx, dy, r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  // Fine longitudinal fibrous bark grain + wrinkled ridges
+  for (let i = 0; i < 720; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 32 + rand() * 88;
+    const lw = 1.0 + rand() * 2.2;
+    const bright = rand() > 0.48;
+    drawSeamless(size, x, y, (dx, dy) => {
+      ctx.strokeStyle = bright
+        ? `rgba(194, 120, 72, ${0.14 + rand() * 0.16})`
+        : `rgba(44, 14, 4, ${0.18 + rand() * 0.22})`;
+      ctx.lineWidth = lw;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(dx, dy);
+      ctx.quadraticCurveTo(
+        dx + (rand() - 0.5) * 8,
+        dy + len * 0.5,
+        dx + (rand() - 0.5) * 6,
+        dy + len
+      );
+      ctx.stroke();
+
+      bCtx.strokeStyle = bright ? 'rgba(225,225,225,0.28)' : 'rgba(38,38,38,0.32)';
+      bCtx.lineWidth = lw * 1.1;
+      bCtx.beginPath();
+      bCtx.moveTo(dx, dy);
+      bCtx.lineTo(dx + (rand() - 0.5) * 5, dy + len);
+      bCtx.stroke();
+    });
+  }
+
+  // Subtle transverse dried bark wrinkles & micro-pits
+  for (let i = 0; i < 280; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rx = 6 + rand() * 14;
+    drawSeamless(size, x, y, (dx, dy) => {
+      bCtx.strokeStyle = 'rgba(42,42,42,0.28)';
+      bCtx.lineWidth = 1.4;
+      bCtx.beginPath();
+      bCtx.moveTo(dx - rx, dy);
+      bCtx.quadraticCurveTo(dx, dy + (rand() - 0.5) * 5, dx + rx, dy);
+      bCtx.stroke();
+
+      rCtx.fillStyle = `rgba(175,175,175,${0.25 + rand() * 0.25})`;
+      rCtx.fillRect(dx - rx * 0.5, dy - 1, rx, 2);
+    });
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = maxAnisotropy;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+
+  return { map, bumpMap, roughnessMap };
+}
+
+/**
+ * Generates fibrous striated papery sage-green husk textures for 3D Cardamom pods.
+ */
+export function createCardamomHuskMaps(maxAnisotropy: number = 4): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d')!;
+
+  // Dried olive-sage husk with warm tawny calyx tips at top & bottom
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, '#695328');
+  grad.addColorStop(0.14, '#7d9b37');
+  grad.addColorStop(0.5, '#9ab551');
+  grad.addColorStop(0.86, '#769132');
+  grad.addColorStop(1, '#5e4921');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  bCtx.fillStyle = '#787878';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Longitudinal fibrous cardamom veins
+  let seed = 432;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 160; i++) {
+    const x = rand() * size;
+    const pale = rand() > 0.4;
+    ctx.strokeStyle = pale
+      ? `rgba(218, 232, 162, ${0.14 + rand() * 0.16})`
+      : `rgba(74, 92, 26, ${0.15 + rand() * 0.16})`;
+    ctx.lineWidth = 1.2 + rand() * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.bezierCurveTo(x + (rand() - 0.5) * 6, size * 0.33, x + (rand() - 0.5) * 6, size * 0.66, x, size);
+    ctx.stroke();
+
+    bCtx.strokeStyle = pale ? 'rgba(210,210,210,0.34)' : 'rgba(55,55,55,0.34)';
+    bCtx.lineWidth = 1.4;
+    bCtx.beginPath();
+    bCtx.moveTo(x, 0);
+    bCtx.lineTo(x, size);
+    bCtx.stroke();
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  map.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+  bumpMap.anisotropy = maxAnisotropy;
+
+  return { map, bumpMap };
+}
+
+/**
  * Generates seamless hammered-copper patina albedo, bump, and roughness maps
  * with realistic warm rose-copper body and soot-kissed lower base patina.
  */
