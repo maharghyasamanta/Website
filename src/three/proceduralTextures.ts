@@ -1064,6 +1064,274 @@ export function createSteamPuffTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * Generates high-resolution seamless oiled walnut dining-table plank albedo, bump, and roughness maps.
+ */
+export function createWalnutTableMaps(maxAnisotropy: number = 4): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d')!;
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d')!;
+
+  // Warm walnut wood planks (4 horizontal planks across tile height)
+  const plankCount = 4;
+  const plankH = size / plankCount;
+  const plankTones = ['#4a2e1b', '#553520', '#412817', '#50321e'];
+
+  for (let p = 0; p < plankCount; p++) {
+    const py = p * plankH;
+    ctx.fillStyle = plankTones[p];
+    ctx.fillRect(0, py, size, plankH);
+
+    // Subtle tonal depth within each plank
+    const pGrad = ctx.createLinearGradient(0, py, 0, py + plankH);
+    pGrad.addColorStop(0, 'rgba(18, 9, 4, 0.22)');
+    pGrad.addColorStop(0.18, 'rgba(120, 74, 40, 0.08)');
+    pGrad.addColorStop(0.82, 'rgba(120, 74, 40, 0.05)');
+    pGrad.addColorStop(1, 'rgba(16, 8, 3, 0.28)');
+    ctx.fillStyle = pGrad;
+    ctx.fillRect(0, py, size, plankH);
+  }
+
+  bCtx.fillStyle = '#888888';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#868686';
+  rCtx.fillRect(0, 0, size, size);
+
+  let seed = 919;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  // Organic horizontal walnut grain fibers & cathedral wave streaks
+  for (let p = 0; p < plankCount; p++) {
+    const py = p * plankH;
+    const waveFreq = 0.008 + rand() * 0.008;
+    const waveAmp = 5 + rand() * 9;
+    const phase = rand() * Math.PI * 2;
+
+    for (let i = 0; i < 220; i++) {
+      const y = py + 4 + rand() * (plankH - 8);
+      const dark = rand() > 0.38;
+      const lw = 0.8 + rand() * 2.2;
+      ctx.strokeStyle = dark
+        ? `rgba(26, 13, 6, ${0.14 + rand() * 0.18})`
+        : `rgba(148, 96, 56, ${0.09 + rand() * 0.12})`;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      for (let x = 0; x <= size; x += 32) {
+        const wy = y + Math.sin(x * waveFreq + phase + y * 0.03) * waveAmp;
+        if (x === 0) ctx.moveTo(x, wy);
+        else ctx.lineTo(x, wy);
+      }
+      ctx.stroke();
+
+      bCtx.strokeStyle = dark ? 'rgba(65,65,65,0.28)' : 'rgba(165,165,165,0.22)';
+      bCtx.lineWidth = lw;
+      bCtx.beginPath();
+      for (let x = 0; x <= size; x += 64) {
+        const wy = y + Math.sin(x * waveFreq + phase + y * 0.03) * waveAmp;
+        if (x === 0) bCtx.moveTo(x, wy);
+        else bCtx.lineTo(x, wy);
+      }
+      bCtx.stroke();
+
+      if (dark) {
+        rCtx.strokeStyle = `rgba(195,195,195,${0.18 + rand() * 0.18})`;
+        rCtx.lineWidth = lw;
+        rCtx.beginPath();
+        rCtx.moveTo(0, y);
+        rCtx.lineTo(size, y);
+        rCtx.stroke();
+      }
+    }
+
+    // Crisp plank bevel seam groove
+    ctx.fillStyle = 'rgba(12, 5, 2, 0.72)';
+    ctx.fillRect(0, py, size, 3);
+    bCtx.fillStyle = '#202020';
+    bCtx.fillRect(0, py, size, 4);
+    rCtx.fillStyle = '#e5e5e5';
+    rCtx.fillRect(0, py, size, 4);
+  }
+
+  // Fine wood vessel pores
+  for (let i = 0; i < 1600; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 6 + rand() * 16;
+    ctx.fillStyle = 'rgba(20, 9, 4, 0.25)';
+    ctx.fillRect(x, y, len, 1);
+    bCtx.fillStyle = 'rgba(40,40,40,0.35)';
+    bCtx.fillRect(x, y, len, 1);
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 2);
+  map.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 2);
+  bumpMap.anisotropy = maxAnisotropy;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(3, 2);
+
+  return { map, bumpMap, roughnessMap };
+}
+
+/**
+ * Generates woven slate-cork coaster & brass-trim trivet textures.
+ */
+export function createWovenCoasterMaps(maxAnisotropy: number = 4): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d')!;
+
+  ctx.fillStyle = '#332b24';
+  ctx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#707070';
+  bCtx.fillRect(0, 0, size, size);
+
+  const step = 8;
+  for (let y = 0; y < size; y += step) {
+    for (let x = 0; x < size; x += step) {
+      const horiz = ((x / step + y / step) | 0) % 2 === 0;
+      ctx.fillStyle = horiz ? '#4b3f35' : '#28211c';
+      ctx.fillRect(x + 1, y + 1, step - 2, step - 2);
+      bCtx.fillStyle = horiz ? '#bcbcbc' : '#4a4a4a';
+      bCtx.fillRect(x + 1, y + 1, step - 2, step - 2);
+    }
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(4, 4);
+  map.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(4, 4);
+  bumpMap.anisotropy = maxAnisotropy;
+
+  return { map, bumpMap };
+}
+
+/**
+ * Generates natural oatmeal-cream woven linen napkin textures.
+ */
+export function createLinenFabricMaps(maxAnisotropy: number = 4): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d')!;
+
+  ctx.fillStyle = '#ddd3c2';
+  ctx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < size; i += 3) {
+    ctx.fillStyle = i % 6 === 0 ? 'rgba(180, 166, 145, 0.25)' : 'rgba(248, 243, 234, 0.28)';
+    ctx.fillRect(0, i, size, 1);
+    ctx.fillRect(i, 0, 1, size);
+
+    bCtx.fillStyle = i % 6 === 0 ? '#626262' : '#a8a8a8';
+    bCtx.fillRect(0, i, size, 1);
+    bCtx.fillRect(i, 0, 1, size);
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 4);
+  map.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 4);
+
+  return { map, bumpMap };
+}
+
+/**
+ * Generates a soft ambient-occlusion contact shadow decal for grounding items on the wooden table.
+ */
+export function createContactShadowTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect(0, 0, size, size);
+  const grad = ctx.createRadialGradient(
+    size * 0.5,
+    size * 0.5,
+    size * 0.08,
+    size * 0.5,
+    size * 0.5,
+    size * 0.48
+  );
+  grad.addColorStop(0, 'rgba(8, 4, 1, 0.78)');
+  grad.addColorStop(0.5, 'rgba(10, 5, 2, 0.42)');
+  grad.addColorStop(0.8, 'rgba(12, 6, 2, 0.12)');
+  grad.addColorStop(1, 'rgba(12, 6, 2, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
  * Generates crisp procedural 2D preview thumbnails for the right-side carousel cards
  * so cards have zero external URL dependencies.
  */

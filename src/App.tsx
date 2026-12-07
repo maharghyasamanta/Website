@@ -10,6 +10,7 @@ export default function App() {
   const [flavor, setFlavor] = useState<FlavorId>('classic');
   const [activeSection, setActiveSection] = useState<NavSectionId>('home');
   const [isSwitching, setIsSwitching] = useState(false);
+  const [tableView, setTableView] = useState(true);
   const [autoSpin, setAutoSpin] = useState(false);
   const [exploded, setExploded] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
@@ -19,7 +20,8 @@ export default function App() {
   useEffect(() => {
     document.body.dataset.flavor = flavor;
     document.body.dataset.canExploded = String(exploded);
-  }, [flavor, exploded]);
+    document.body.dataset.tableView = String(tableView);
+  }, [flavor, exploded, tableView]);
 
   const handleSelectFlavor = (next: FlavorId) => {
     if (isSwitching || next === flavor) return;
@@ -30,6 +32,7 @@ export default function App() {
     <div className="relative min-h-screen w-full overflow-hidden">
       <SodaSceneCanvas
         flavor={flavor}
+        tableView={tableView}
         autoSpin={autoSpin}
         exploded={exploded}
         resetSignal={resetSignal}
@@ -60,9 +63,11 @@ export default function App() {
       {activeSection === 'home' && !shopOpen && !contactOpen && (
         <ControlsDock
           flavor={flavor}
+          tableView={tableView}
           autoSpin={autoSpin}
           exploded={exploded}
           isSwitching={isSwitching}
+          onToggleTableView={() => setTableView((v) => !v)}
           onToggleAutoSpin={() => setAutoSpin((v) => !v)}
           onToggleExploded={() => setExploded((v) => !v)}
           onResetCamera={() => setResetSignal((n) => n + 1)}

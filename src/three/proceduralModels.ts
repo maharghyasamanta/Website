@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { FlavorId } from '../data/flavors';
+import { computeTablePlacement } from './sodaPhysics';
 
 /**
  * Averages vertex normals along the 0 <-> 2*PI wrap seam of a LatheGeometry
@@ -299,6 +301,7 @@ export function createSodaCanRig(
 export interface BiriyaniHandiRig {
   root: THREE.Group;
   setExplodedAmount: (t: number) => void;
+  setTableModeAmount: (t: number) => void;
   updateSteam: (elapsedSec: number) => void;
   dispose: () => void;
 }
@@ -982,11 +985,20 @@ export function createBiriyaniHandiRig(
     steamMesh.instanceMatrix.needsUpdate = true;
   };
 
-  const setExplodedAmount = (t: number) => {
-    const clamped = Math.max(0, Math.min(1, t));
-    lidGroup.position.y = 1.08 + clamped * 0.62;
+  let currentExploded = 0;
+  let currentTableMode = 0;
+
+  const applyPartTransforms = () => {
+    const clamped = Math.max(0, Math.min(1, currentExploded));
+    const tableClamp = Math.max(0, Math.min(1, currentTableMode));
+    const lidOpacityScale = Math.max(0.001, 1 - tableClamp * (1 - clamped));
+
+    lidGroup.position.y = 1.08 + clamped * 0.62 - tableClamp * (1 - clamped) * 0.25;
     lidGroup.rotation.z = -0.26 * (1 - clamped);
     lidGroup.position.x = 0.18 * (1 - clamped);
+    lidGroup.scale.setScalar(lidOpacityScale);
+    lidGroup.visible = lidOpacityScale > 0.02;
+
     garnishGroup.position.y = clamped * 0.56;
     riceCluster.position.y = clamped * 0.32;
     brassRim.position.y = 0.42 + clamped * 0.14;
@@ -994,9 +1006,20 @@ export function createBiriyaniHandiRig(
     baseFoot.position.y = -clamped * 0.28;
   };
 
+  const setExplodedAmount = (t: number) => {
+    currentExploded = t;
+    applyPartTransforms();
+  };
+
+  const setTableModeAmount = (t: number) => {
+    currentTableMode = t;
+    applyPartTransforms();
+  };
+
   return {
     root,
     setExplodedAmount,
+    setTableModeAmount,
     updateSteam,
     dispose: () => disposables.forEach((d) => d.dispose()),
   };
@@ -1493,3 +1516,358 @@ export function createCompositeLeafGroup(res: SharedBerryResources): THREE.Group
   leafGroup.add(blade, petiole);
   return leafGroup;
 }
+
+export interface TableEnvironmentRig {
+  root: THREE.Group;
+  coasterGroup: THREE.Group;
+  setFlavor: (flavor: FlavorId) => void;
+  setVisible: (visible: boolean) => void;
+  dispose: () => void;
+}
+
+/**
+ * Builds a photorealistic walnut dining tabletop scene with real-size physical scale cues:
+ * woven cork-and-brass coaster/trivet, folded oatmeal linen napkin, sculpted 16.3cm dining spoon,
+ * stationary copper dum lid (for Biriyani), and resting real-size botanical garnishes.
+ */
+export function createTableEnvironmentRig(
+  walnutMaps: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
+  coasterMaps: { map: THREE.Texture; bumpMap: THREE.Texture },
+  linenMaps: { map: THREE.Texture; bumpMap: THREE.Texture },
+  copperMaps: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
+  contactShadowTex: THREE.CanvasTexture,
+  sharedRes: SharedBerryResources,
+  isSoftwareGl: boolean,
+  tableTopY: number = -1.16
+): TableEnvironmentRig {
+  const root = new THREE.Group();
+  const disposables: Array<{ dispose: () => void }> = [];
+
+  // 1. Oiled Walnut Dining Table Slab (top face at y = tableTopY, deep enough to fade naturally into DOF fog)
+  const tableGeo = new THREE.BoxGeometry(24, 0.72, 18);
+  const tableEdgeGeo = new THREE.CylinderGeometry(0.18, 0.18, 24, 16);
+  tableEdgeGeo.rotateZ(Math.PI / 2);
+  const tableMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: walnutMaps.map,
+    bumpMap: walnutMaps.bumpMap,
+    bumpScale: 0.018,
+    roughnessMap: walnutMaps.roughnessMap,
+    roughness: 0.54,
+    metalness: 0.04,
+    envMapIntensity: 0.58,
+  });
+  disposables.push(tableGeo, tableEdgeGeo, tableMat);
+
+  const tableSlab = new THREE.Mesh(tableGeo, tableMat);
+  tableSlab.position.set(0, tableTopY - 0.36, -3.2);
+  tableSlab.receiveShadow = !isSoftwareGl;
+  const frontBullnose = new THREE.Mesh(tableEdgeGeo, tableMat);
+  frontBullnose.position.set(0, tableTopY - 0.18, 5.8);
+  root.add(tableSlab, frontBullnose);
+
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: contactShadowTex,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+  });
+  const shadowPlaneGeo = new THREE.PlaneGeometry(1, 1);
+  shadowPlaneGeo.rotateX(-Math.PI / 2);
+  disposables.push(shadowMat, shadowPlaneGeo);
+
+  const addContactShadow = (parent: THREE.Object3D, x: number, y: number, z: number, sx: number, sz: number) => {
+    const decal = new THREE.Mesh(shadowPlaneGeo, shadowMat);
+    decal.position.set(x, y, z);
+    decal.scale.set(sx, 1, sz);
+    parent.add(decal);
+    return decal;
+  };
+
+  // 2. Brass-Rimmed Woven Coaster / Trivet at center (0, tableTopY, 0)
+  const coasterGroup = new THREE.Group();
+  coasterGroup.position.set(0, tableTopY, 0);
+
+  const coasterThickness = 0.036;
+  const coasterGeo = new THREE.CylinderGeometry(0.84, 0.87, coasterThickness, 48);
+  const coasterMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: coasterMaps.map,
+    bumpMap: coasterMaps.bumpMap,
+    bumpScale: 0.015,
+    roughness: 0.86,
+    metalness: 0.04,
+    envMapIntensity: 0.52,
+  });
+  const bezelGeo = new THREE.TorusGeometry(0.865, 0.016, 10, 48);
+  bezelGeo.rotateX(Math.PI / 2);
+  const bezelMat = new THREE.MeshStandardMaterial({
+    color: 0xd4a448,
+    metalness: 0.88,
+    roughness: 0.24,
+    envMapIntensity: 1.25,
+  });
+  disposables.push(coasterGeo, coasterMat, bezelGeo, bezelMat);
+
+  const coasterMesh = new THREE.Mesh(coasterGeo, coasterMat);
+  coasterMesh.position.y = coasterThickness * 0.5;
+  coasterMesh.receiveShadow = !isSoftwareGl;
+  coasterMesh.castShadow = !isSoftwareGl;
+
+  const bezelMesh = new THREE.Mesh(bezelGeo, bezelMat);
+  bezelMesh.position.y = 0.016;
+  // Shadow underneath coaster on walnut + crisp inner contact AO on coaster top directly under can/pot base
+  addContactShadow(coasterGroup, 0.04, 0.0015, 0.05, 2.35, 2.35);
+  addContactShadow(coasterGroup, 0.02, coasterThickness + 0.0015, 0.02, 1.56, 1.56);
+  coasterGroup.add(coasterMesh, bezelMesh);
+  root.add(coasterGroup);
+
+  // 3. Folded Oatmeal Linen Napkin + Real-Size 16.3cm Dining Spoon (Mid-right clear of HUD titles & cards)
+  const placeSettingRight = new THREE.Group();
+  placeSettingRight.position.set(1.92, tableTopY, -0.78);
+  placeSettingRight.rotation.y = -0.22;
+
+  const linenMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: linenMaps.map,
+    bumpMap: linenMaps.bumpMap,
+    bumpScale: 0.014,
+    roughness: 0.92,
+    metalness: 0.0,
+    envMapIntensity: 0.45,
+  });
+  const napkinLowerGeo = new THREE.BoxGeometry(1.12, 0.036, 2.65);
+  const napkinUpperGeo = new THREE.BoxGeometry(1.06, 0.026, 2.52);
+  disposables.push(linenMat, napkinLowerGeo, napkinUpperGeo);
+
+  const napkinLower = new THREE.Mesh(napkinLowerGeo, linenMat);
+  napkinLower.position.y = 0.018;
+  napkinLower.receiveShadow = !isSoftwareGl;
+  napkinLower.castShadow = !isSoftwareGl;
+
+  const napkinUpper = new THREE.Mesh(napkinUpperGeo, linenMat);
+  napkinUpper.position.set(0.01, 0.049, 0.01);
+  napkinUpper.receiveShadow = !isSoftwareGl;
+  addContactShadow(placeSettingRight, 0.05, 0.0015, 0.06, 1.42, 3.0);
+  placeSettingRight.add(napkinLower, napkinUpper);
+
+  // Real-size 16.3cm Dining Spoon resting atop folded napkin
+  const spoonGroup = new THREE.Group();
+  spoonGroup.position.set(0, 0.062, 0.05);
+  spoonGroup.rotation.y = 0.05;
+
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    metalness: 0.94,
+    roughness: 0.16,
+    side: THREE.DoubleSide,
+    envMapIntensity: 1.45,
+  });
+  const bowlGeo = new THREE.SphereGeometry(0.24, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.46);
+  bowlGeo.scale(0.86, 0.45, 1.46);
+  bowlGeo.rotateX(Math.PI);
+
+  const handleCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.095, -0.78),
+    new THREE.Vector3(0, 0.068, -0.32),
+    new THREE.Vector3(0, 0.042, 0.48),
+    new THREE.Vector3(0, 0.018, 1.38),
+  ]);
+  const handleGeo = new THREE.TubeGeometry(handleCurve, 22, 0.044, 10, false);
+  handleGeo.scale(1.28, 0.34, 1.0);
+
+  const handleTipGeo = new THREE.SphereGeometry(0.088, 14, 10);
+  handleTipGeo.scale(1.0, 0.24, 2.2);
+  disposables.push(steelMat, bowlGeo, handleGeo, handleTipGeo);
+
+  const bowlMesh = new THREE.Mesh(bowlGeo, steelMat);
+  bowlMesh.position.set(0, 0.11, -1.08);
+  bowlMesh.castShadow = !isSoftwareGl;
+
+  const handleMesh = new THREE.Mesh(handleGeo, steelMat);
+  handleMesh.castShadow = !isSoftwareGl;
+
+  const tipMesh = new THREE.Mesh(handleTipGeo, steelMat);
+  tipMesh.position.set(0, 0.018, 1.4);
+  tipMesh.castShadow = !isSoftwareGl;
+
+  addContactShadow(spoonGroup, 0.03, 0.002, -1.06, 0.58, 0.85);
+  spoonGroup.add(bowlMesh, handleMesh, tipMesh);
+  placeSettingRight.add(spoonGroup);
+  root.add(placeSettingRight);
+
+  // 4. Flavor-Specific Tabletop Garnishes (framed cleanly in open center/left foreground) + Resting Copper Lid
+  const classicProps = new THREE.Group();
+  const blueProps = new THREE.Group();
+  const biriyaniProps = new THREE.Group();
+  root.add(classicProps, blueProps, biriyaniProps);
+
+  const spawnCherryOnTable = (x: number, z: number, scale: number, rotY: number) => {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(sharedRes.cherryBodyGeo, sharedRes.cherryBodyMat);
+    const calyx = new THREE.Mesh(sharedRes.cherryCalyxGeo, sharedRes.stemMat);
+    calyx.position.set(0, 0.34, 0);
+    const stem = new THREE.Mesh(sharedRes.cherryStemGeo, sharedRes.stemMat);
+    body.castShadow = !isSoftwareGl;
+    g.add(body, calyx, stem);
+    g.scale.setScalar(scale);
+    g.rotation.set(0.14, rotY, -0.1);
+    g.position.set(x, tableTopY + 0.43 * scale, z);
+    classicProps.add(g);
+    addContactShadow(classicProps, x + 0.02, tableTopY + 0.0015, z + 0.02, scale * 1.45, scale * 1.45);
+  };
+
+  spawnCherryOnTable(-1.26, 0.92, 0.3, 0.6);
+  spawnCherryOnTable(-1.58, 0.68, 0.28, 2.2);
+  spawnCherryOnTable(-0.78, 1.38, 0.29, -0.8);
+
+  const spawnBlueberryOnTable = (x: number, z: number, scale: number, tiltZ: number) => {
+    const g = new THREE.Group();
+    const bBody = new THREE.Mesh(sharedRes.blueberryBodyGeo, sharedRes.blueberryMat);
+    const bCrown = new THREE.Mesh(sharedRes.blueberryCrownGeo, sharedRes.blueberryCrownMat);
+    bCrown.position.set(0, 0.39, 0);
+    bBody.castShadow = !isSoftwareGl;
+    g.add(bBody, bCrown);
+    g.scale.setScalar(scale);
+    g.rotation.set(0.24, x * 2.5, tiltZ);
+    g.position.set(x, tableTopY + 0.41 * scale, z);
+    blueProps.add(g);
+    addContactShadow(blueProps, x + 0.015, tableTopY + 0.0015, z + 0.015, scale * 1.35, scale * 1.35);
+  };
+
+  spawnBlueberryOnTable(-1.22, 0.98, 0.195, 0.2);
+  spawnBlueberryOnTable(-1.46, 0.74, 0.18, -0.3);
+  spawnBlueberryOnTable(-0.98, 1.24, 0.19, 0.15);
+  spawnBlueberryOnTable(-0.62, 1.38, 0.185, -0.2);
+
+  const tableLeaf = createCompositeLeafGroup(sharedRes);
+  tableLeaf.scale.setScalar(0.42);
+  tableLeaf.rotation.set(-Math.PI * 0.48, 0.1, 0.65);
+  tableLeaf.position.set(-1.52, tableTopY + 0.035, 1.22);
+  blueProps.add(tableLeaf);
+  addContactShadow(blueProps, -1.52, tableTopY + 0.0015, 1.22, 0.48, 0.32);
+
+  // Stationary Copper Dum Lid resting cleanly on the walnut table behind-left of the Handi
+  const tableCopperMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    map: copperMaps.map,
+    bumpMap: copperMaps.bumpMap,
+    bumpScale: 0.014,
+    roughnessMap: copperMaps.roughnessMap,
+    roughness: 0.3,
+    metalness: 0.88,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.24,
+    envMapIntensity: 1.35,
+  });
+  const tableLidProfile = new THREE.SplineCurve([
+    new THREE.Vector2(0.0, 0.22),
+    new THREE.Vector2(0.24, 0.2),
+    new THREE.Vector2(0.58, 0.1),
+    new THREE.Vector2(0.79, 0.0),
+    new THREE.Vector2(0.84, -0.025),
+    new THREE.Vector2(0.825, -0.042),
+    new THREE.Vector2(0.58, 0.072),
+    new THREE.Vector2(0.24, 0.172),
+    new THREE.Vector2(0.0, 0.192),
+  ]).getPoints(28);
+  const tableLidGeo = new THREE.LatheGeometry(tableLidProfile, 44, -Math.PI, Math.PI * 2);
+  smoothLatheSeamNormals(tableLidGeo, 44, tableLidProfile.length);
+  const tableLidStemGeo = new THREE.CylinderGeometry(0.035, 0.05, 0.1, 14);
+  const tableLidKnobGeo = new THREE.SphereGeometry(0.095, 16, 16);
+  disposables.push(tableCopperMat, tableLidGeo, tableLidStemGeo, tableLidKnobGeo);
+
+  const tableLidGroup = new THREE.Group();
+  const tableLidMesh = new THREE.Mesh(tableLidGeo, tableCopperMat);
+  tableLidMesh.castShadow = !isSoftwareGl;
+  const tableLidStem = new THREE.Mesh(tableLidStemGeo, bezelMat);
+  tableLidStem.position.y = 0.24;
+  const tableLidKnob = new THREE.Mesh(tableLidKnobGeo, bezelMat);
+  tableLidKnob.position.y = 0.32;
+  tableLidGroup.add(tableLidMesh, tableLidStem, tableLidKnob);
+  tableLidGroup.scale.setScalar(1.38);
+  tableLidGroup.position.set(-2.15, tableTopY + 0.042 * 1.38, -2.15);
+  biriyaniProps.add(tableLidGroup);
+  addContactShadow(biriyaniProps, -2.12, tableTopY + 0.0015, -2.12, 2.75, 2.75);
+
+  // Real-size whole biriyani spices resting cleanly in open left-center wood foreground
+  const spawnStarAniseOnTable = (x: number, z: number, scale: number, yaw: number) => {
+    const pod = new THREE.Group();
+    const hub = new THREE.Mesh(sharedRes.aniseHubGeo, sharedRes.anisePodMat);
+    pod.add(hub);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI * 2) / 8;
+      const carpelScale = 0.9 + (i % 3) * 0.06;
+      const carpel = new THREE.Mesh(sharedRes.aniseArmGeo, sharedRes.anisePodMat);
+      carpel.rotation.y = a;
+      carpel.scale.setScalar(carpelScale);
+      pod.add(carpel);
+      if (i !== 5) {
+        const seed = new THREE.Mesh(sharedRes.aniseSeedGeo, sharedRes.aniseSeedMat);
+        seed.position.set(Math.sin(a) * 0.23 * carpelScale, 0.008, Math.cos(a) * 0.23 * carpelScale);
+        seed.rotation.y = a;
+        seed.scale.setScalar(carpelScale);
+        pod.add(seed);
+      }
+    }
+    pod.scale.setScalar(scale);
+    pod.rotation.set(0.05, yaw, 0.04);
+    pod.position.set(x, tableTopY + 0.14 * scale, z);
+    biriyaniProps.add(pod);
+    addContactShadow(biriyaniProps, x, tableTopY + 0.0015, z, scale * 1.5, scale * 1.5);
+  };
+
+  spawnStarAniseOnTable(-1.52, 1.24, 0.35, 0.45);
+  spawnStarAniseOnTable(-0.48, 1.62, 0.32, 1.85);
+
+  const cardamomPositions = [
+    { x: -1.1, z: 1.42, yaw: 0.65, scale: 0.24 },
+    { x: -1.24, z: 1.58, yaw: -0.45, scale: 0.22 },
+  ];
+  for (const cp of cardamomPositions) {
+    const card = new THREE.Mesh(sharedRes.cardamomBodyGeo, sharedRes.cardamomMat);
+    card.scale.setScalar(cp.scale);
+    card.rotation.set(Math.PI * 0.5, cp.yaw, 0.35);
+    card.position.set(cp.x, tableTopY + 0.22 * cp.scale, cp.z);
+    biriyaniProps.add(card);
+    addContactShadow(biriyaniProps, cp.x, tableTopY + 0.0015, cp.z, 0.24, 0.16);
+  }
+
+  const clovePositions = [
+    { x: -1.36, z: 1.48, yaw: 1.1 },
+    { x: -0.78, z: 1.56, yaw: -0.75 },
+  ];
+  for (const cl of clovePositions) {
+    const cg = new THREE.Group();
+    const stem = new THREE.Mesh(sharedRes.cloveStemGeo, sharedRes.cloveStemMat);
+    const head = new THREE.Mesh(sharedRes.cloveHeadGeo, sharedRes.cloveHeadMat);
+    head.position.set(0, 0.19, 0);
+    cg.add(stem, head);
+    cg.scale.setScalar(0.29);
+    cg.rotation.set(Math.PI * 0.48, cl.yaw, 0.22);
+    cg.position.set(cl.x, tableTopY + 0.032, cl.z);
+    biriyaniProps.add(cg);
+    addContactShadow(biriyaniProps, cl.x, tableTopY + 0.0015, cl.z, 0.16, 0.1);
+  }
+
+  const setFlavor = (flavor: FlavorId) => {
+    const placement = computeTablePlacement(flavor === 'biriyani', tableTopY, coasterThickness);
+    coasterGroup.scale.set(placement.coasterScale, 1, placement.coasterScale);
+    classicProps.visible = flavor === 'classic';
+    blueProps.visible = flavor === 'blue';
+    biriyaniProps.visible = flavor === 'biriyani';
+  };
+
+  setFlavor('classic');
+
+  return {
+    root,
+    coasterGroup,
+    setFlavor,
+    setVisible: (visible: boolean) => {
+      root.visible = visible;
+    },
+    dispose: () => disposables.forEach((d) => d.dispose()),
+  };
+}
+

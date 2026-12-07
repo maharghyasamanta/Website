@@ -191,3 +191,30 @@ export function formatInr(amount: number): string {
   }).format(isWhole ? Math.round(amount) : amount);
   return `₹${formatted}`;
 }
+
+export interface TablePlacementResult {
+  scale: number;
+  pivotY: number;
+  coasterScale: number;
+  baseOffsetLocal: number;
+}
+
+/**
+ * Computes real-world proportional tabletop scale and flush vertical pivot placement
+ * so the 350ml Soda Can (12.2cm) and 480g Copper Handi (15.5cm wide) sit cleanly on the coaster.
+ */
+export function computeTablePlacement(
+  isBiriyani: boolean,
+  tableTopY: number = -1.16,
+  coasterThickness: number = 0.036
+): TablePlacementResult {
+  const scale = isBiriyani ? 1.38 : 0.94;
+  const baseOffsetLocal = isBiriyani ? 0.86 : 1.28;
+  const coasterTopY = tableTopY + coasterThickness;
+  return {
+    scale,
+    pivotY: coasterTopY + baseOffsetLocal * scale,
+    coasterScale: isBiriyani ? 1.62 : 1.0,
+    baseOffsetLocal,
+  };
+}

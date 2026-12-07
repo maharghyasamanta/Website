@@ -15,6 +15,10 @@ import {
   createMintLeafMaps,
   createStarAniseWoodMaps,
   createCardamomHuskMaps,
+  createWalnutTableMaps,
+  createWovenCoasterMaps,
+  createLinenFabricMaps,
+  createContactShadowTexture,
 } from '../three/proceduralTextures';
 import {
   createSodaCanRig,
@@ -22,6 +26,7 @@ import {
   createSharedBerryResources,
   createCompositeBerryGroup,
   createCompositeLeafGroup,
+  createTableEnvironmentRig,
 } from '../three/proceduralModels';
 import {
   expDamp,
@@ -29,11 +34,13 @@ import {
   computeBerryRepulsion,
   computeBerryFloat,
   computeParallaxOffset,
+  computeTablePlacement,
   PARALLAX_MULTIPLIERS,
 } from '../three/sodaPhysics';
 
 export interface SodaSceneProps {
   flavor: FlavorId;
+  tableView: boolean;
   autoSpin: boolean;
   exploded: boolean;
   resetSignal: number;
@@ -113,6 +120,7 @@ const LEAF_LAYOUT: Array<{
 
 export default function SodaSceneCanvas({
   flavor,
+  tableView,
   autoSpin,
   exploded,
   resetSignal,
@@ -123,6 +131,8 @@ export default function SodaSceneCanvas({
   // Mutable refs so React UI updates never tear down WebGL
   const stateRef = useRef({
     flavor,
+    tableView,
+    tableBlend: tableView ? 1 : 0,
     autoSpin,
     exploded,
     isSwitching: false,
@@ -135,6 +145,7 @@ export default function SodaSceneCanvas({
 
   const sceneHooksRef = useRef<{
     triggerFlavorSwitch: (nextFlavor: FlavorId) => void;
+    setTableView: (nextTable: boolean) => void;
     resetCamera: () => void;
   } | null>(null);
 
@@ -183,13 +194,32 @@ export default function SodaSceneCanvas({
 
     const scene = new THREE.Scene();
     const initialFlavorCfg = FLAVORS[stateRef.current.flavor];
-    scene.fog = new THREE.FogExp2(initialFlavorCfg.fogHex, 0.032);
+    const initialIsTable = stateRef.current.tableView;
+
+    const getBackdropColors = (f: FlavorId, isTable: boolean) => {
+      const c = FLAVORS[f];
+      const inner = new THREE.Color(c.bgInner);
+      const mid = new THREE.Color(c.bgMid);
+      const outer = new THREE.Color(c.bgOuter);
+      const fog = new THREE.Color(c.fogHex);
+      if (isTable) {
+        inner.lerp(new THREE.Color('#2a1d15'), 0.78);
+        mid.lerp(new THREE.Color('#140e0a'), 0.85);
+        outer.lerp(new THREE.Color('#070504'), 0.9);
+        fog.lerp(new THREE.Color('#0c0806'), 0.88);
+      }
+      return { inner, mid, outer, fog };
+    };
+
+    const initBg = getBackdropColors(stateRef.current.flavor, initialIsTable);
+    const sceneFog = new THREE.FogExp2(initBg.fog.getHex(), initialIsTable ? 0.082 : 0.032);
+    scene.fog = sceneFog;
 
     // Resolution-independent radial gradient backdrop inside WebGL
     const bgUniforms = {
-      uInner: { value: new THREE.Color(initialFlavorCfg.bgInner) },
-      uMid: { value: new THREE.Color(initialFlavorCfg.bgMid) },
-      uOuter: { value: new THREE.Color(initialFlavorCfg.bgOuter) },
+      uInner: { value: initBg.inner.clone() },
+      uMid: { value: initBg.mid.clone() },
+      uOuter: { value: initBg.outer.clone() },
     };
     const bgGeo = new THREE.PlaneGeometry(2, 2);
     const bgMat = new THREE.ShaderMaterial({
@@ -223,18 +253,27 @@ export default function SodaSceneCanvas({
     scene.add(bgMesh);
 
     const aspect = width / height;
-    const camera = new THREE.PerspectiveCamera(32, aspect, 0.1, 100);
-    const getCamZ = (asp: number) => (asp < 0.85 ? 13.8 : 9.5);
-    const defaultCamPos = new THREE.Vector3(0, 0.08, getCamZ(aspect));
-    camera.position.copy(defaultCamPos);
+    const getCamZ = (asp: number, isTable: boolean) =>
+      isTable ? (asp < 0.85 ? 12.6 : 8.2) : asp < 0.85 ? 13.8 : 9.5;
+    const getCamTarget = (isTable: boolean) =>
+      isTable ? new THREE.Vector3(0, -0.32, 0) : new THREE.Vector3(0, 0, 0);
+    const getCamPos = (asp: number, isTable: boolean) =>
+      isTable
+        ? new THREE.Vector3(0.34, 0.92, getCamZ(asp, true))
+        : new THREE.Vector3(0, 0.08, getCamZ(asp, false));
+
+    const camera = new THREE.PerspectiveCamera(initialIsTable ? 36 : 32, aspect, 0.1, 100);
+    camera.position.copy(getCamPos(aspect, initialIsTable));
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableZoom = false;
     controls.enablePan = false;
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.06;
-    controls.minPolarAngle = Math.PI * 0.28;
-    controls.maxPolarAngle = Math.PI * 0.72;
+    controls.target.copy(getCamTarget(initialIsTable));
+    controls.minPolarAngle = initialIsTable ? Math.PI * 0.22 : Math.PI * 0.28;
+    controls.maxPolarAngle = initialIsTable ? Math.PI * 0.46 : Math.PI * 0.72;
+    controls.update();
 
     // 2. Studio Environment Map via RoomEnvironment + PMREMGenerator
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -281,11 +320,19 @@ export default function SodaSceneCanvas({
     const mintMaps = createMintLeafMaps(maxAniso);
     const aniseMaps = createStarAniseWoodMaps(maxAniso);
     const cardamomMaps = createCardamomHuskMaps(maxAniso);
+    const walnutMaps = createWalnutTableMaps(maxAniso);
+    const coasterMaps = createWovenCoasterMaps(maxAniso);
+    const linenMaps = createLinenFabricMaps(maxAniso);
+    const contactShadowTex = createContactShadowTexture();
 
     const canPivot = new THREE.Group();
     const initialFlavor = stateRef.current.flavor;
-    canPivot.rotation.z = initialFlavor === 'biriyani' ? -0.14 : -0.42;
-    canPivot.scale.setScalar(initialFlavor === 'biriyani' ? 1.48 : 1.42);
+    const initTablePlacement = computeTablePlacement(initialFlavor === 'biriyani');
+    canPivot.rotation.z = initialIsTable ? 0 : initialFlavor === 'biriyani' ? -0.14 : -0.42;
+    canPivot.scale.setScalar(
+      initialIsTable ? initTablePlacement.scale : initialFlavor === 'biriyani' ? 1.48 : 1.42
+    );
+    canPivot.position.y = initialIsTable ? initTablePlacement.pivotY : -0.08;
     scene.add(canPivot);
 
     const initialTex = initialFlavor === 'blue' ? blueTex : classicTex;
@@ -299,10 +346,8 @@ export default function SodaSceneCanvas({
     );
     canRig.root.visible = initialFlavor !== 'biriyani';
     biriyaniRig.root.visible = initialFlavor === 'biriyani';
+    biriyaniRig.setTableModeAmount(initialIsTable ? 1 : 0);
     canPivot.add(canRig.root, biriyaniRig.root);
-
-    // Entrance fade/float scale
-    canPivot.position.y = -0.08;
 
     const sharedBerryRes = createSharedBerryResources(cherrySkinTex, blueberryBloomTex, {
       aniseMaps,
@@ -310,9 +355,25 @@ export default function SodaSceneCanvas({
       leafMaps: mintMaps,
     });
 
+    const tableRig = createTableEnvironmentRig(
+      walnutMaps,
+      coasterMaps,
+      linenMaps,
+      copperMaps,
+      contactShadowTex,
+      sharedBerryRes,
+      isSoftwareGl
+    );
+    tableRig.setFlavor(initialFlavor);
+    tableRig.setVisible(initialIsTable);
+    scene.add(tableRig.root);
+
     const berriesFGGroup = new THREE.Group();
     const berriesBGGroup = new THREE.Group();
     const leavesBGGroup = new THREE.Group();
+    berriesFGGroup.visible = !initialIsTable;
+    berriesBGGroup.visible = !initialIsTable;
+    leavesBGGroup.visible = !initialIsTable;
     scene.add(leavesBGGroup, berriesBGGroup, berriesFGGroup);
 
     const applyOrbiterFlavor = (
@@ -384,6 +445,7 @@ export default function SodaSceneCanvas({
     });
     const bubblesInstanced = new THREE.InstancedMesh(bubbleGeo, bubbleMat, bubbleCount);
     bubblesInstanced.frustumCulled = false;
+    bubblesInstanced.visible = !initialIsTable;
     scene.add(bubblesInstanced);
 
     const bubbleStates: BubbleState[] = Array.from({ length: bubbleCount }, (_, i) => ({
@@ -421,7 +483,7 @@ export default function SodaSceneCanvas({
       viewH = container.clientHeight || window.innerHeight;
       const asp = viewW / Math.max(1, viewH);
       camera.aspect = asp;
-      camera.position.z = getCamZ(asp);
+      camera.position.z = getCamZ(asp, stateRef.current.tableView);
       camera.updateProjectionMatrix();
       renderer.setSize(viewW, viewH);
     };
@@ -457,40 +519,25 @@ export default function SodaSceneCanvas({
         ease: 'power2.inOut',
       });
 
-      gsap.to(canPivot.rotation, {
-        z: nextFlavor === 'biriyani' ? -0.14 : -0.42,
-        duration: 1.2,
-        ease: 'power2.inOut',
-      });
-      gsap.to(canPivot.scale, {
-        x: nextFlavor === 'biriyani' ? 1.48 : 1.42,
-        y: nextFlavor === 'biriyani' ? 1.48 : 1.42,
-        z: nextFlavor === 'biriyani' ? 1.48 : 1.42,
-        duration: 1.2,
-        ease: 'power2.inOut',
-      });
-
-      const targetInner = new THREE.Color(cfg.bgInner);
-      const targetMid = new THREE.Color(cfg.bgMid);
-      const targetOuter = new THREE.Color(cfg.bgOuter);
+      const targetBg = getBackdropColors(nextFlavor, stateRef.current.tableView);
       gsap.to(bgUniforms.uInner.value, {
-        r: targetInner.r,
-        g: targetInner.g,
-        b: targetInner.b,
+        r: targetBg.inner.r,
+        g: targetBg.inner.g,
+        b: targetBg.inner.b,
         duration: 1.5,
         ease: 'power2.inOut',
       });
       gsap.to(bgUniforms.uMid.value, {
-        r: targetMid.r,
-        g: targetMid.g,
-        b: targetMid.b,
+        r: targetBg.mid.r,
+        g: targetBg.mid.g,
+        b: targetBg.mid.b,
         duration: 1.5,
         ease: 'power2.inOut',
       });
       gsap.to(bgUniforms.uOuter.value, {
-        r: targetOuter.r,
-        g: targetOuter.g,
-        b: targetOuter.b,
+        r: targetBg.outer.r,
+        g: targetBg.outer.g,
+        b: targetBg.outer.b,
         duration: 1.5,
         ease: 'power2.inOut',
       });
@@ -516,6 +563,7 @@ export default function SodaSceneCanvas({
             canRig.bodyMaterial.map = nextFlavor === 'blue' ? blueTex : classicTex;
             canRig.bodyMaterial.needsUpdate = true;
           }
+          tableRig.setFlavor(nextFlavor);
 
           gsap.to(spinProxy, {
             val: 720,
@@ -574,19 +622,80 @@ export default function SodaSceneCanvas({
       });
     };
 
-    const resetCamera = () => {
+    const transitionCameraMode = (isTable: boolean, duration: number = 0.85) => {
       const asp = viewW / Math.max(1, viewH);
+      const nextPos = getCamPos(asp, isTable);
+      const nextTarget = getCamTarget(isTable);
+      controls.minPolarAngle = isTable ? Math.PI * 0.22 : Math.PI * 0.28;
+      controls.maxPolarAngle = isTable ? Math.PI * 0.46 : Math.PI * 0.72;
+
       gsap.to(camera.position, {
-        x: defaultCamPos.x,
-        y: defaultCamPos.y,
-        z: getCamZ(asp),
-        duration: 0.7,
-        ease: 'power2.out',
+        x: nextPos.x,
+        y: nextPos.y,
+        z: nextPos.z,
+        duration,
+        ease: 'power2.inOut',
         onUpdate: () => controls.update(),
+      });
+      gsap.to(controls.target, {
+        x: nextTarget.x,
+        y: nextTarget.y,
+        z: nextTarget.z,
+        duration,
+        ease: 'power2.inOut',
+      });
+      gsap.to(camera, {
+        fov: isTable ? 36 : 32,
+        duration,
+        ease: 'power2.inOut',
+        onUpdate: () => camera.updateProjectionMatrix(),
+      });
+
+      const targetBg = getBackdropColors(stateRef.current.flavor, isTable);
+      gsap.to(bgUniforms.uInner.value, {
+        r: targetBg.inner.r,
+        g: targetBg.inner.g,
+        b: targetBg.inner.b,
+        duration: 0.9,
+        ease: 'power2.inOut',
+      });
+      gsap.to(bgUniforms.uMid.value, {
+        r: targetBg.mid.r,
+        g: targetBg.mid.g,
+        b: targetBg.mid.b,
+        duration: 0.9,
+        ease: 'power2.inOut',
+      });
+      gsap.to(bgUniforms.uOuter.value, {
+        r: targetBg.outer.r,
+        g: targetBg.outer.g,
+        b: targetBg.outer.b,
+        duration: 0.9,
+        ease: 'power2.inOut',
+      });
+      gsap.to(sceneFog, {
+        density: isTable ? 0.082 : 0.032,
+        duration: 0.75,
+        ease: 'power2.inOut',
       });
     };
 
-    sceneHooksRef.current = { triggerFlavorSwitch, resetCamera };
+    const setTableView = (nextTable: boolean) => {
+      if (stateRef.current.tableView === nextTable) return;
+      stateRef.current.tableView = nextTable;
+      gsap.to(stateRef.current, {
+        tableBlend: nextTable ? 1 : 0,
+        duration: 0.65,
+        ease: 'power2.inOut',
+      });
+      transitionCameraMode(nextTable, 0.75);
+    };
+
+    const resetCamera = () => {
+      transitionCameraMode(stateRef.current.tableView, 0.7);
+    };
+
+    sceneHooksRef.current = { triggerFlavorSwitch, setTableView, resetCamera };
 
     // 8. Animation Loop (GPU rAF vs Software WebGL afterDraw pacing)
     let frameId = 0;
@@ -629,20 +738,36 @@ export default function SodaSceneCanvas({
       currentMouse.x = expDamp(currentMouse.x, pointer.x, 3.2, dt);
       currentMouse.y = expDamp(currentMouse.y, pointer.y, 3.2, dt);
 
-      // Auto-spin + cursor tilt on hero can
+      // Auto-spin + cursor tilt on hero item (upright and grounded on coaster in Table Mode)
       if (st.autoSpin && !st.isSwitching) {
         st.autoSpinAngle = (st.autoSpinAngle + dt * 36) % 360;
       }
+      const studioWeight = 1 - st.tableBlend;
       const tilt = computeCursorTilt(
-        currentMouse.x,
-        currentMouse.y,
+        currentMouse.x * studioWeight,
+        currentMouse.y * studioWeight,
         st.switchSpinDeg + st.autoSpinAngle
       );
       canRig.root.rotation.y = tilt.yawRad;
       canRig.root.rotation.x = tilt.pitchRad;
       biriyaniRig.root.rotation.y = tilt.yawRad;
       biriyaniRig.root.rotation.x = tilt.pitchRad;
-      canPivot.position.y = Math.sin(elapsed * 1.05) * 0.14;
+      biriyaniRig.setTableModeAmount(st.tableBlend);
+
+      const showingBiriyani = biriyaniRig.root.visible;
+      const studioRotZ = showingBiriyani ? -0.14 : -0.42;
+      const studioScale = showingBiriyani ? 1.48 : 1.42;
+      const studioPosY = Math.sin(elapsed * 1.05) * 0.14;
+      const tablePlacement = computeTablePlacement(showingBiriyani);
+
+      const targetRotZ = THREE.MathUtils.lerp(studioRotZ, 0, st.tableBlend);
+      const targetScale = THREE.MathUtils.lerp(studioScale, tablePlacement.scale, st.tableBlend);
+      const targetPosY = THREE.MathUtils.lerp(studioPosY, tablePlacement.pivotY, st.tableBlend);
+
+      canPivot.rotation.z = st.isSwitching || st.tableBlend > 0.01 && st.tableBlend < 0.99 ? targetRotZ : expDamp(canPivot.rotation.z, targetRotZ, 12, dt);
+      const nextScale = st.tableBlend > 0.01 && st.tableBlend < 0.99 ? targetScale : expDamp(canPivot.scale.x, targetScale, 12, dt);
+      canPivot.scale.setScalar(nextScale);
+      canPivot.position.y = st.tableBlend > 0.01 && st.tableBlend < 0.99 ? targetPosY : expDamp(canPivot.position.y, targetPosY, 12, dt);
 
       // Smooth exploded-view separation + rising dum steam
       const targetExplode = st.exploded ? 1 : 0;
@@ -654,106 +779,118 @@ export default function SodaSceneCanvas({
       }
 
       // Smooth horizon fog & particle atmosphere transition
+      const fogColors = getBackdropColors(st.flavor, st.tableView);
       if (scene.fog instanceof THREE.FogExp2) {
-        _targetFogColor.setHex(FLAVORS[st.flavor].fogHex);
-        scene.fog.color.lerp(_targetFogColor, 1 - Math.exp(-3 * dt));
+        scene.fog.color.lerp(fogColors.fog, 1 - Math.exp(-3 * dt));
       }
       _targetFogColor.setHex(st.flavor === 'biriyani' ? 0xfcd34d : 0xffffff);
       bubbleMat.color.lerp(_targetFogColor, 1 - Math.exp(-3 * dt));
       bubbleMat.opacity = expDamp(
         bubbleMat.opacity,
-        st.flavor === 'biriyani' ? 0.22 : 0.44,
+        (st.flavor === 'biriyani' ? 0.22 : 0.44) * studioWeight,
         3,
         dt
       );
 
-      // Layer parallax
-      const fgPx = computeParallaxOffset(
-        currentMouse.x,
-        currentMouse.y,
-        PARALLAX_MULTIPLIERS.foregroundBerries
-      );
-      const bgPx = computeParallaxOffset(
-        currentMouse.x,
-        currentMouse.y,
-        PARALLAX_MULTIPLIERS.backgroundBerries
-      );
-      const leafPx = computeParallaxOffset(
-        currentMouse.x,
-        currentMouse.y,
-        PARALLAX_MULTIPLIERS.leaves
-      );
+      // Toggle Table Environment vs Studio floating layers
+      tableRig.root.position.y = (1 - st.tableBlend) * -3.5;
+      tableRig.setVisible(st.tableBlend > 0.02);
+      const showStudioLayers = st.tableBlend < 0.96;
+      berriesFGGroup.visible = showStudioLayers;
+      berriesBGGroup.visible = showStudioLayers;
+      leavesBGGroup.visible = showStudioLayers;
+      bubblesInstanced.visible = showStudioLayers;
 
-      berriesFGGroup.position.set(fgPx.x * 0.006, -fgPx.y * 0.006, 0);
-      berriesBGGroup.position.set(bgPx.x * 0.006, -bgPx.y * 0.006, 0);
-      leavesBGGroup.position.set(leafPx.x * 0.006, -leafPx.y * 0.006, 0);
-
-      // Update composite berries (repulsion + float + implode/explode)
-      for (let i = 0; i < berryStates.length; i++) {
-        const b = berryStates[i];
-        const targetX = b.basePos.x + b.targetOffset.x;
-        const targetY = b.basePos.y + b.targetOffset.y;
-        const targetZ = b.basePos.z;
-
-        let repX = 0;
-        let repY = 0;
-        let speedMult = 1;
-
-        if (!st.isSwitching) {
-          _projVec.set(targetX, targetY, targetZ).project(camera);
-          const screenX = ((_projVec.x + 1) * 0.5) * viewW;
-          const screenY = ((-_projVec.y + 1) * 0.5) * viewH;
-
-          const rep = computeBerryRepulsion(pointer.px, pointer.py, screenX, screenY);
-          b.currentRepulsion.x = expDamp(b.currentRepulsion.x, rep.targetRx, 6, dt);
-          b.currentRepulsion.y = expDamp(b.currentRepulsion.y, rep.targetRy, 6, dt);
-          speedMult = rep.speedMult;
-          repX = b.currentRepulsion.x * 0.008;
-          repY = -b.currentRepulsion.y * 0.008;
-        }
-
-        b.angle += 12 * speedMult * dt;
-        const harmonic = computeBerryFloat(elapsed, b.index);
-        const floatWorldY = harmonic.floatY * 0.007;
-
-        const px = THREE.MathUtils.lerp(targetX + repX, 0, b.implodeProgress);
-        const py = THREE.MathUtils.lerp(targetY + repY + floatWorldY, 0, b.implodeProgress);
-        const pz = THREE.MathUtils.lerp(targetZ, 0, b.implodeProgress);
-
-        b.group.position.set(px, py, pz);
-        b.group.scale.setScalar(b.baseScale * b.implodeScale);
-        b.group.rotation.y = (b.angle * Math.PI) / 180;
-        b.group.rotation.z = (harmonic.floatAngleDeg * Math.PI) / 180;
-        b.group.rotation.x = Math.sin(elapsed * 0.8 + i) * 0.18;
-      }
-
-      // Update background leaves
-      for (let i = 0; i < leafStates.length; i++) {
-        const l = leafStates[i];
-        const dur = 10 + i * 2;
-        const phase = (elapsed + i * 1.2) * ((Math.PI * 2) / dur);
-        l.group.position.set(
-          l.basePos.x + Math.cos(phase * 0.5) * 0.14,
-          l.basePos.y + Math.sin(phase) * 0.18,
-          l.basePos.z
+      if (showStudioLayers) {
+        // Layer parallax
+        const fgPx = computeParallaxOffset(
+          currentMouse.x,
+          currentMouse.y,
+          PARALLAX_MULTIPLIERS.foregroundBerries
         );
-        l.group.rotation.z = l.baseRot.z + Math.sin(phase * 0.3) * 0.25;
-      }
+        const bgPx = computeParallaxOffset(
+          currentMouse.x,
+          currentMouse.y,
+          PARALLAX_MULTIPLIERS.backgroundBerries
+        );
+        const leafPx = computeParallaxOffset(
+          currentMouse.x,
+          currentMouse.y,
+          PARALLAX_MULTIPLIERS.leaves
+        );
 
-      // Update instanced rising soda bubbles
-      for (let i = 0; i < bubbleCount; i++) {
-        const bs = bubbleStates[i];
-        bs.y += bs.speed * dt;
-        if (bs.y > 3.6) {
-          bs.y = -3.6;
+        berriesFGGroup.position.set(fgPx.x * 0.006, -fgPx.y * 0.006, 0);
+        berriesBGGroup.position.set(bgPx.x * 0.006, -bgPx.y * 0.006, 0);
+        leavesBGGroup.position.set(leafPx.x * 0.006, -leafPx.y * 0.006, 0);
+
+        // Update composite berries (repulsion + float + implode/explode)
+        for (let i = 0; i < berryStates.length; i++) {
+          const b = berryStates[i];
+          const targetX = b.basePos.x + b.targetOffset.x;
+          const targetY = b.basePos.y + b.targetOffset.y;
+          const targetZ = b.basePos.z;
+
+          let repX = 0;
+          let repY = 0;
+          let speedMult = 1;
+
+          if (!st.isSwitching) {
+            _projVec.set(targetX, targetY, targetZ).project(camera);
+            const screenX = ((_projVec.x + 1) * 0.5) * viewW;
+            const screenY = ((-_projVec.y + 1) * 0.5) * viewH;
+
+            const rep = computeBerryRepulsion(pointer.px, pointer.py, screenX, screenY);
+            b.currentRepulsion.x = expDamp(b.currentRepulsion.x, rep.targetRx, 6, dt);
+            b.currentRepulsion.y = expDamp(b.currentRepulsion.y, rep.targetRy, 6, dt);
+            speedMult = rep.speedMult;
+            repX = b.currentRepulsion.x * 0.008;
+            repY = -b.currentRepulsion.y * 0.008;
+          }
+
+          b.angle += 12 * speedMult * dt;
+          const harmonic = computeBerryFloat(elapsed, b.index);
+          const floatWorldY = harmonic.floatY * 0.007;
+
+          const px = THREE.MathUtils.lerp(targetX + repX, 0, b.implodeProgress);
+          const py = THREE.MathUtils.lerp(targetY + repY + floatWorldY, 0, b.implodeProgress);
+          const pz = THREE.MathUtils.lerp(targetZ, 0, b.implodeProgress);
+
+          b.group.position.set(px, py, pz);
+          b.group.scale.setScalar(b.baseScale * b.implodeScale * studioWeight);
+          b.group.rotation.y = (b.angle * Math.PI) / 180;
+          b.group.rotation.z = (harmonic.floatAngleDeg * Math.PI) / 180;
+          b.group.rotation.x = Math.sin(elapsed * 0.8 + i) * 0.18;
         }
-        const driftX = Math.sin(elapsed * 0.9 + bs.driftPhase) * 0.18;
-        _dummy.position.set(bs.x + driftX, bs.y, bs.z);
-        _dummy.scale.setScalar(bs.scale);
-        _dummy.updateMatrix();
-        bubblesInstanced.setMatrixAt(i, _dummy.matrix);
+
+        // Update background leaves
+        for (let i = 0; i < leafStates.length; i++) {
+          const l = leafStates[i];
+          const dur = 10 + i * 2;
+          const phase = (elapsed + i * 1.2) * ((Math.PI * 2) / dur);
+          l.group.position.set(
+            l.basePos.x + Math.cos(phase * 0.5) * 0.14,
+            l.basePos.y + Math.sin(phase) * 0.18,
+            l.basePos.z
+          );
+          l.group.scale.setScalar(l.baseScale * studioWeight);
+          l.group.rotation.z = l.baseRot.z + Math.sin(phase * 0.3) * 0.25;
+        }
+
+        // Update instanced rising soda bubbles
+        for (let i = 0; i < bubbleCount; i++) {
+          const bs = bubbleStates[i];
+          bs.y += bs.speed * dt;
+          if (bs.y > 3.6) {
+            bs.y = -3.6;
+          }
+          const driftX = Math.sin(elapsed * 0.9 + bs.driftPhase) * 0.18;
+          _dummy.position.set(bs.x + driftX, bs.y, bs.z);
+          _dummy.scale.setScalar(bs.scale);
+          _dummy.updateMatrix();
+          bubblesInstanced.setMatrixAt(i, _dummy.matrix);
+        }
+        bubblesInstanced.instanceMatrix.needsUpdate = true;
       }
-      bubblesInstanced.instanceMatrix.needsUpdate = true;
 
       controls.update();
       renderer.render(scene, camera);
@@ -777,6 +914,7 @@ export default function SodaSceneCanvas({
       controls.dispose();
       canRig.dispose();
       biriyaniRig.dispose();
+      tableRig.dispose();
       sharedBerryRes.dispose();
       classicTex.dispose();
       blueTex.dispose();
@@ -794,6 +932,14 @@ export default function SodaSceneCanvas({
       aniseMaps.roughnessMap.dispose();
       cardamomMaps.map.dispose();
       cardamomMaps.bumpMap.dispose();
+      walnutMaps.map.dispose();
+      walnutMaps.bumpMap.dispose();
+      walnutMaps.roughnessMap.dispose();
+      coasterMaps.map.dispose();
+      coasterMaps.bumpMap.dispose();
+      linenMaps.map.dispose();
+      linenMaps.bumpMap.dispose();
+      contactShadowTex.dispose();
       cherrySkinTex.dispose();
       condensationMaps.bumpMap.dispose();
       condensationMaps.roughnessMap.dispose();
@@ -816,6 +962,13 @@ export default function SodaSceneCanvas({
       sceneHooksRef.current.triggerFlavorSwitch(flavor);
     }
   }, [flavor]);
+
+  // Toggle Table Camera <-> Studio View when prop changes
+  useEffect(() => {
+    if (sceneHooksRef.current && stateRef.current.tableView !== tableView) {
+      sceneHooksRef.current.setTableView(tableView);
+    }
+  }, [tableView]);
 
   // Reset camera when signal increments
   useEffect(() => {

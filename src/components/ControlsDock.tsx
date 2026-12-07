@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { ChevronUp, ChevronDown, RotateCcw, Layers, RefreshCw } from 'lucide-react';
+import { ChevronUp, ChevronDown, RotateCcw, Layers, RefreshCw, Camera } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { getNextFlavorId } from '../three/sodaPhysics';
 
 interface ControlsDockProps {
   flavor: FlavorId;
+  tableView: boolean;
   autoSpin: boolean;
   exploded: boolean;
   isSwitching: boolean;
+  onToggleTableView: () => void;
   onToggleAutoSpin: () => void;
   onToggleExploded: () => void;
   onResetCamera: () => void;
@@ -16,9 +18,11 @@ interface ControlsDockProps {
 
 export default function ControlsDock({
   flavor,
+  tableView,
   autoSpin,
   exploded,
   isSwitching,
+  onToggleTableView,
   onToggleAutoSpin,
   onToggleExploded,
   onResetCamera,
@@ -29,17 +33,35 @@ export default function ControlsDock({
 
   return (
     <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center pointer-events-none">
-      <button
-        type="button"
-        onClick={() => setExpanded((prev) => !prev)}
-        aria-expanded={expanded}
-        className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-black/65 hover:bg-black/80 border border-white/15 px-3.5 py-1.5 text-[12px] font-medium text-white/85 hover:text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#fbcfe8]"
-      >
-        {expanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
-        <span className="whitespace-nowrap">
-          {expanded ? 'Hide 3D Controls' : '3D Controls'}
-        </span>
-      </button>
+      <div className="pointer-events-auto flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onToggleTableView}
+          aria-pressed={tableView}
+          className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#fbcfe8] ${
+            tableView
+              ? 'bg-[#fbcfe8] text-[#011d17] border-[#fbcfe8]'
+              : 'bg-black/65 hover:bg-black/80 text-white/85 hover:text-white border-white/15'
+          }`}
+        >
+          <Camera className="w-3.5 h-3.5" />
+          <span className="whitespace-nowrap">
+            {tableView ? 'Table Camera' : 'Studio View'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          aria-expanded={expanded}
+          className="flex items-center gap-1.5 rounded-full bg-black/65 hover:bg-black/80 border border-white/15 px-3.5 py-1.5 text-[12px] font-medium text-white/85 hover:text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#fbcfe8]"
+        >
+          {expanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+          <span className="whitespace-nowrap">
+            {expanded ? 'Hide 3D Controls' : '3D Controls'}
+          </span>
+        </button>
+      </div>
 
       {expanded && (
         <div

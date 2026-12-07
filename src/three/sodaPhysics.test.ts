@@ -10,6 +10,7 @@ import {
   calculatePackTotal,
   formatInr,
   getNextFlavorId,
+  computeTablePlacement,
   PARALLAX_MULTIPLIERS,
 } from './sodaPhysics';
 
@@ -103,4 +104,19 @@ test('getNextFlavorId cycles forward and backward across 3 items', () => {
   assert.equal(getNextFlavorId(order, 'blue', 1), 'biriyani');
   assert.equal(getNextFlavorId(order, 'biriyani', 1), 'classic');
   assert.equal(getNextFlavorId(order, 'classic', -1), 'biriyani');
+});
+
+test('computeTablePlacement places both soda can and biriyani handi flush on coaster surface', () => {
+  const tableTopY = -1.16;
+  const coasterH = 0.036;
+  const coasterTopY = tableTopY + coasterH;
+
+  const soda = computeTablePlacement(false, tableTopY, coasterH);
+  const sodaBottomY = soda.pivotY - soda.baseOffsetLocal * soda.scale;
+  assert.ok(Math.abs(sodaBottomY - coasterTopY) < 1e-6);
+
+  const biriyani = computeTablePlacement(true, tableTopY, coasterH);
+  const biriyaniBottomY = biriyani.pivotY - biriyani.baseOffsetLocal * biriyani.scale;
+  assert.ok(Math.abs(biriyaniBottomY - coasterTopY) < 1e-6);
+  assert.ok(biriyani.coasterScale > soda.coasterScale);
 });
