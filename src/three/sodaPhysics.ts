@@ -201,20 +201,23 @@ export interface TablePlacementResult {
 
 /**
  * Computes real-world proportional tabletop scale and flush vertical pivot placement
- * so the 350ml Soda Can (12.2cm) and 480g Copper Handi (15.5cm wide) sit cleanly on the coaster.
+ * so the 350ml Soda Can (12.2cm), 200ml Campa Cola PET bottle (15.2cm), and 480g Copper Handi (15.5cm wide)
+ * sit cleanly on the coaster.
  */
 export function computeTablePlacement(
-  isBiriyani: boolean,
+  item: boolean | 'classic' | 'blue' | 'campa' | 'biriyani',
   tableTopY: number = -1.16,
   coasterThickness: number = 0.036
 ): TablePlacementResult {
-  const scale = isBiriyani ? 1.38 : 0.94;
-  const baseOffsetLocal = isBiriyani ? 0.86 : 1.28;
+  const kind = typeof item === 'boolean' ? (item ? 'biriyani' : 'classic') : item;
+  const scale = kind === 'biriyani' ? 1.38 : kind === 'campa' ? 1.02 : 0.94;
+  const baseOffsetLocal = kind === 'biriyani' ? 0.86 : kind === 'campa' ? 1.52 : 1.28;
+  const coasterScale = kind === 'biriyani' ? 1.62 : kind === 'campa' ? 0.9 : 1.0;
   const coasterTopY = tableTopY + coasterThickness;
   return {
     scale,
     pivotY: coasterTopY + baseOffsetLocal * scale,
-    coasterScale: isBiriyani ? 1.62 : 1.0,
+    coasterScale,
     baseOffsetLocal,
   };
 }

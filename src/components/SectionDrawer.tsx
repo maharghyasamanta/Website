@@ -230,7 +230,7 @@ export function ShopModal({ open, flavor, onClose, onSelectFlavor }: ShopModalPr
         <div className="mt-5 space-y-5">
           <div>
             <span className="text-xs font-medium text-white/70">Select Item</span>
-            <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
               {FLAVOR_ORDER.map((id) => (
                 <button
                   key={id}
@@ -297,7 +297,7 @@ export function ShopModal({ open, flavor, onClose, onSelectFlavor }: ShopModalPr
               <div className="text-xs text-white/65">
                 {pricing.discountRate > 0
                   ? `Includes ${Math.round(pricing.discountRate * 100)}% pack savings`
-                  : 'Single can pricing'}
+                  : 'Single item pricing'}
               </div>
               <div className="text-2xl font-bold tabular-nums text-white">
                 {formatInr(pricing.total)}

@@ -1,4 +1,4 @@
-export type FlavorId = 'classic' | 'blue' | 'biriyani';
+export type FlavorId = 'classic' | 'blue' | 'campa' | 'biriyani';
 
 export type NavSectionId = 'home' | 'ingredients' | 'taste' | 'eco' | 'reviews';
 
@@ -25,7 +25,7 @@ export interface FlavorConfig {
   tasteProfile: Array<{ label: string; score: number }>;
 }
 
-export const FLAVOR_ORDER: readonly FlavorId[] = ['classic', 'blue', 'biriyani'] as const;
+export const FLAVOR_ORDER: readonly FlavorId[] = ['classic', 'blue', 'campa', 'biriyani'] as const;
 
 export const FLAVORS: Record<FlavorId, FlavorConfig> = {
   classic: {
@@ -185,6 +185,59 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
       { label: 'Saffron Depth', score: 94 },
       { label: 'Heat Warmth', score: 82 },
       { label: 'Grain Fluff', score: 97 },
+    ],
+  },
+  campa: {
+    id: 'campa',
+    name: 'Campa Cola',
+    tagline: 'Celebrating 50 Years · Classic Indian Caramel Cola',
+    price: 20,
+    volumeLabel: '200ml Bottle',
+    berryLabel: 'Chilled Caramel Fizz & Ice',
+    heroLines: ['Campa', 'Cola'],
+    heroDescription:
+      'Celebrating 50 years of the iconic purple-and-crimson fizz. Bold caramelized cola spice with crisp chilled carbonation in a 200ml PET bottle.',
+    sideLines: ['Boldly', 'Fizzy'],
+    packSizes: [1, 6, 12, 24],
+    bgInner: '#6d28d9',
+    bgMid: '#3b0764',
+    bgOuter: '#12031f',
+    fogHex: 0x24073d,
+    canPrimaryHex: '#6b21a8',
+    canSecondaryHex: '#3b0764',
+    canAccentHex: '#ef4444',
+    notes: [
+      'MRP ₹20 · Chilled 200ml PET Bottle',
+      'Celebrating 50 years of classic Indian cola heritage',
+      'High-effervescence caramel sparkle crafted for ice-cold pours',
+    ],
+    ingredients: [
+      {
+        name: 'Carbonated Sparkling Water',
+        detail: 'High-pressure micro-carbonation for a crisp throat bite',
+        amount: '88.6%',
+      },
+      {
+        name: 'Caramelized Sugar & Syrup',
+        detail: 'Deep roasted amber caramel sweetness with classic cola body',
+        amount: '10.9%',
+      },
+      {
+        name: 'Cola Nut & Citrus Spice',
+        detail: 'Proprietary blend of kola nut extract, cinnamon, and lime zest',
+        amount: '0.4%',
+      },
+      {
+        name: 'Sparkling Phosphoric Tang',
+        detail: 'Crisp acidity that cuts richness and lifts aromatics',
+        amount: '0.1%',
+      },
+    ],
+    tasteProfile: [
+      { label: 'Carbonation Bite', score: 97 },
+      { label: 'Caramel Body', score: 93 },
+      { label: 'Spice Kick', score: 89 },
+      { label: 'Chilled Refresh', score: 95 },
     ],
   },
 };

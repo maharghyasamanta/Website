@@ -298,6 +298,352 @@ export function createSodaCanRig(
   };
 }
 
+export interface CampaBottleRig {
+  root: THREE.Group;
+  labelMesh: THREE.Mesh;
+  setExplodedAmount: (t: number) => void;
+  dispose: () => void;
+}
+
+/**
+ * Builds a photorealistic 200ml Campa Cola PET bottle:
+ * ribbed royal-purple screw cap & tamper collar, frosted clear PET shoulder with horizontal grip ribs,
+ * carbonated foam bubble meniscus, dark caramel-black cola liquid, pinched lower waist with 5-lobed petaloid feet,
+ * wrap-around "CAMPA COLA · CELEBRATING 50 YEARS · MRP ₹20" sleeve, and chilled condensation droplets.
+ */
+export function createCampaBottleRig(
+  labelTex: THREE.Texture,
+  foamTex: THREE.Texture,
+  foamBandTex: THREE.Texture,
+  condensationMaps: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
+  isSoftwareGl: boolean
+): CampaBottleRig {
+  const root = new THREE.Group();
+  const disposables: Array<{ dispose: () => void }> = [];
+
+  // 1. Dark Obsidian-Caramel Fizzy Cola Liquid Volume (slender 200ml silhouette y = -1.46 .. +0.76)
+  const colaCurve = new THREE.SplineCurve([
+    new THREE.Vector2(0.0, -1.42),
+    new THREE.Vector2(0.26, -1.46),
+    new THREE.Vector2(0.4, -1.28),
+    new THREE.Vector2(0.39, -1.04),
+    new THREE.Vector2(0.34, -0.74),
+    new THREE.Vector2(0.415, -0.4),
+    new THREE.Vector2(0.432, 0.36),
+    new THREE.Vector2(0.422, 0.68),
+    new THREE.Vector2(0.396, 0.76),
+    new THREE.Vector2(0.0, 0.76),
+  ]);
+  const colaProfile = colaCurve.getPoints(42);
+  const colaGeo = new THREE.LatheGeometry(colaProfile, 52, -Math.PI, Math.PI * 2);
+  const cPos = colaGeo.attributes.position;
+  const cColors = new Float32Array(cPos.count * 3);
+  const cDeep = new THREE.Color(0x090201);
+  const cAmberFeet = new THREE.Color(0x280c04);
+  const cTmp = new THREE.Color();
+
+  for (let i = 0; i < cPos.count; i++) {
+    const x = cPos.getX(i);
+    const y = cPos.getY(i);
+    const z = cPos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r > 0.01) {
+      const a = Math.atan2(z, x);
+      let dr = 0;
+      if (y > 0.4 && y < 0.7) {
+        const ribEnv = Math.sin(((y - 0.4) / 0.3) * Math.PI);
+        dr += Math.sin((y - 0.4) * 78) * 0.008 * ribEnv;
+      } else if (y < -0.44 && y > -1.36) {
+        const swirlEnv = Math.sin(((-0.44 - y) / 0.92) * Math.PI);
+        dr += Math.cos((a - (y + 0.5) * 1.15) * 5) * 0.012 * swirlEnv;
+      }
+      const sr = (r + dr) / r;
+      cPos.setXYZ(i, x * sr, y, z * sr);
+    }
+    const footMix = y < -1.12 ? Math.min(1, (-1.12 - y) / 0.34) : 0;
+    cTmp.copy(cDeep).lerp(cAmberFeet, footMix * 0.85);
+    cColors[i * 3] = cTmp.r;
+    cColors[i * 3 + 1] = cTmp.g;
+    cColors[i * 3 + 2] = cTmp.b;
+  }
+  colaGeo.setAttribute('color', new THREE.BufferAttribute(cColors, 3));
+  smoothLatheSeamNormals(colaGeo, 52, colaProfile.length);
+
+  const colaMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.08,
+    metalness: 0.02,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.1,
+    envMapIntensity: 0.72,
+  });
+  disposables.push(colaGeo, colaMat);
+  const colaCore = new THREE.Mesh(colaGeo, colaMat);
+  colaCore.castShadow = !isSoftwareGl;
+  root.add(colaCore);
+
+  // 2. Effervescent Carbonated Foam Meniscus Top + Lacy Outer Shoulder Bubble Collar
+  const foamDiscGeo = new THREE.CylinderGeometry(0.398, 0.405, 0.026, 44);
+  const foamMat = new THREE.MeshStandardMaterial({
+    color: 0xf6e6d0,
+    map: foamTex,
+    roughness: 0.58,
+    metalness: 0.02,
+  });
+  const foamCollar = new THREE.Mesh(foamDiscGeo, foamMat);
+  foamCollar.position.y = 0.762;
+
+  const foamBandGeo = new THREE.CylinderGeometry(0.394, 0.422, 0.095, 52, 1, true);
+  const foamBandMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: foamBandTex,
+    roughness: 0.35,
+    metalness: 0.04,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const foamBand = new THREE.Mesh(foamBandGeo, foamBandMat);
+  foamBand.position.y = 0.785;
+  foamBand.renderOrder = 2;
+
+  disposables.push(foamDiscGeo, foamMat, foamBandGeo, foamBandMat);
+  root.add(foamCollar, foamBand);
+
+  // 3. Slender Chilled Clear PET Bottle Shell with Horizontal Grip Ribs, Swirling Lower Flutes & 5-Lobe Petaloid Base
+  const petCurve = new THREE.SplineCurve([
+    new THREE.Vector2(0.0, -1.43),
+    new THREE.Vector2(0.24, -1.52),
+    new THREE.Vector2(0.385, -1.44),
+    new THREE.Vector2(0.425, -1.2),
+    new THREE.Vector2(0.405, -0.98),
+    new THREE.Vector2(0.355, -0.74),
+    new THREE.Vector2(0.428, -0.39),
+    new THREE.Vector2(0.444, 0.38),
+    new THREE.Vector2(0.436, 0.68),
+    new THREE.Vector2(0.388, 0.92),
+    new THREE.Vector2(0.245, 1.18),
+    new THREE.Vector2(0.195, 1.32),
+    new THREE.Vector2(0.238, 1.335),
+    new THREE.Vector2(0.195, 1.355),
+    new THREE.Vector2(0.195, 1.44),
+  ]);
+  const petProfile = petCurve.getPoints(64);
+  const petGeo = new THREE.LatheGeometry(petProfile, 56, -Math.PI, Math.PI * 2);
+  const pPos = petGeo.attributes.position;
+  for (let i = 0; i < pPos.count; i++) {
+    const x = pPos.getX(i);
+    const y = pPos.getY(i);
+    const z = pPos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r < 0.01) continue;
+    const angle = Math.atan2(z, x);
+
+    let dr = 0;
+    let dy = 0;
+    // Crisp horizontal grip ribs above the purple label (y = 0.40..0.71)
+    if (y > 0.4 && y < 0.71) {
+      const ribEnv = Math.sin(((y - 0.4) / 0.31) * Math.PI);
+      dr += Math.sin((y - 0.4) * 78) * 0.012 * ribEnv;
+    }
+    // Iconic Campa/Coke 5 swirling diagonal lower flutes in pinched waist
+    if (y < -0.44 && y > -1.36) {
+      const swirlEnv = Math.sin(((-0.44 - y) / 0.92) * Math.PI);
+      dr += Math.cos((angle - (y + 0.5) * 1.15) * 5) * 0.015 * swirlEnv;
+    }
+    // 5-lobe petaloid feet at bottom (y < -1.12)
+    if (y < -1.12) {
+      const baseBlend = Math.min(1, (-1.12 - y) / 0.4);
+      const lobe = Math.cos(angle * 5);
+      dr += lobe * 0.022 * baseBlend;
+      dy = -Math.max(0, -lobe) * 0.032 * baseBlend;
+    }
+    const scaleR = (r + dr) / r;
+    pPos.setXYZ(i, x * scaleR, Math.max(-1.52, y + dy), z * scaleR);
+  }
+  smoothLatheSeamNormals(petGeo, 56, petProfile.length);
+
+  const petShellMat = new THREE.MeshPhysicalMaterial({
+    color: 0xeef5fc,
+    bumpMap: condensationMaps.bumpMap,
+    bumpScale: 0.007,
+    roughnessMap: condensationMaps.roughnessMap,
+    roughness: 0.06,
+    metalness: 0.04,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    transparent: true,
+    opacity: 0.21,
+    depthWrite: false,
+    envMapIntensity: 2.35,
+  });
+
+  // Chilled misty frosted clear shoulder dome above liquid (y = 0.76..1.32)
+  const frostProfile = new THREE.SplineCurve([
+    new THREE.Vector2(0.415, 0.76),
+    new THREE.Vector2(0.386, 0.92),
+    new THREE.Vector2(0.244, 1.18),
+    new THREE.Vector2(0.194, 1.32),
+  ]).getPoints(20);
+  const frostGeo = new THREE.LatheGeometry(frostProfile, 48, -Math.PI, Math.PI * 2);
+  smoothLatheSeamNormals(frostGeo, 48, frostProfile.length);
+  const frostMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe2eaf4,
+    roughness: 0.36,
+    metalness: 0.02,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.24,
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+    envMapIntensity: 1.75,
+  });
+  disposables.push(petGeo, petShellMat, frostGeo, frostMat);
+  const petShell = new THREE.Mesh(petGeo, petShellMat);
+  petShell.renderOrder = 3;
+  const frostDome = new THREE.Mesh(frostGeo, frostMat);
+  frostDome.renderOrder = 2;
+  root.add(petShell, frostDome);
+
+  // 4. Wrap-Around Royal Purple CAMPA COLA Label Sleeve (y = -0.37 .. +0.39)
+  const labelPoints = [
+    new THREE.Vector2(0.431, -0.37),
+    new THREE.Vector2(0.445, -0.18),
+    new THREE.Vector2(0.447, 0.18),
+    new THREE.Vector2(0.444, 0.39),
+  ];
+  const labelGeo = new THREE.LatheGeometry(labelPoints, 56, -Math.PI, Math.PI * 2);
+  const lPos = labelGeo.attributes.position;
+  const lUv = labelGeo.attributes.uv;
+  for (let i = 0; i < lPos.count; i++) {
+    lUv.setY(i, (lPos.getY(i) - -0.37) / (0.39 - -0.37));
+  }
+  lUv.needsUpdate = true;
+  smoothLatheSeamNormals(labelGeo, 56, labelPoints.length);
+
+  const labelMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    map: labelTex,
+    roughness: 0.36,
+    metalness: 0.03,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.24,
+    envMapIntensity: 0.9,
+  });
+  disposables.push(labelGeo, labelMat);
+  const labelMesh = new THREE.Mesh(labelGeo, labelMat);
+  labelMesh.castShadow = !isSoftwareGl;
+  labelMesh.renderOrder = 1;
+  root.add(labelMesh);
+
+  // 5. Fine-Ribbed Royal Purple Screw Cap & Tamper Collar (y = 1.35 .. 1.56)
+  const capMat = new THREE.MeshPhysicalMaterial({
+    color: 0x6b21a8,
+    roughness: 0.34,
+    metalness: 0.05,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.24,
+    envMapIntensity: 1.08,
+  });
+  const capGeo = new THREE.CylinderGeometry(0.214, 0.22, 0.19, 64, 2, false);
+  const capPos = capGeo.attributes.position;
+  for (let i = 0; i < capPos.count; i++) {
+    const x = capPos.getX(i);
+    const y = capPos.getY(i);
+    const z = capPos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r > 0.185) {
+      const a = Math.atan2(z, x);
+      const ribZone = y > -0.075 && y < 0.075 ? 1 : 0.25;
+      const knurl = 1 + Math.cos(a * 54) * 0.02 * ribZone;
+      const chamfer = y > 0.075 ? 0.965 : 1;
+      capPos.setXYZ(i, x * knurl * chamfer, y, z * knurl * chamfer);
+    }
+  }
+  capGeo.computeVertexNormals();
+
+  const tamperRingGeo = new THREE.TorusGeometry(0.216, 0.017, 10, 44);
+  tamperRingGeo.rotateX(Math.PI / 2);
+  disposables.push(capMat, capGeo, tamperRingGeo);
+
+  const capMesh = new THREE.Mesh(capGeo, capMat);
+  capMesh.position.y = 1.465;
+  capMesh.castShadow = !isSoftwareGl;
+  const tamperRing = new THREE.Mesh(tamperRingGeo, capMat);
+  tamperRing.position.y = 1.365;
+  root.add(capMesh, tamperRing);
+
+  // 6. Chilled Bottle Condensation Water Droplets hugging exact PET contour
+  const getPetRadiusAtY = (targetY: number): number => {
+    for (let i = 0; i < petProfile.length - 1; i++) {
+      const a = petProfile[i];
+      const b = petProfile[i + 1];
+      if ((targetY >= a.y && targetY <= b.y) || (targetY <= a.y && targetY >= b.y)) {
+        const span = b.y - a.y || 1e-4;
+        const frac = Math.max(0, Math.min(1, (targetY - a.y) / span));
+        return THREE.MathUtils.lerp(a.x, b.x, frac);
+      }
+    }
+    return 0.42;
+  };
+
+  const dropletGeo = new THREE.SphereGeometry(0.0072, 8, 8);
+  dropletGeo.scale(1, 1.38, 0.42);
+  const dropletMat = new THREE.MeshPhysicalMaterial({
+    color: 0xcbd5e1,
+    roughness: 0.02,
+    metalness: 0.14,
+    clearcoat: 1.0,
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+    envMapIntensity: 2.0,
+  });
+  disposables.push(dropletGeo, dropletMat);
+  const dropletCount = 76;
+  const droplets = new THREE.InstancedMesh(dropletGeo, dropletMat, dropletCount);
+  const dummy = new THREE.Object3D();
+  let seed = 7771;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < dropletCount; i++) {
+    const a = rand() * Math.PI * 2;
+    const upper = rand() > 0.45;
+    const y = upper ? 0.42 + rand() * 0.62 : -1.16 + rand() * 0.72;
+    const baseR = getPetRadiusAtY(y) - 0.001;
+    dummy.position.set(Math.sin(a) * baseR, y, Math.cos(a) * baseR);
+    dummy.rotation.set(0, a, 0);
+    dummy.scale.setScalar(0.55 + rand() * 0.9);
+    dummy.updateMatrix();
+    droplets.setMatrixAt(i, dummy.matrix);
+  }
+  droplets.instanceMatrix.needsUpdate = true;
+  droplets.renderOrder = 4;
+  root.add(droplets);
+
+  const setExplodedAmount = (t: number) => {
+    const clamped = Math.max(0, Math.min(1, t));
+    capMesh.position.y = 1.465 + clamped * 0.78;
+    tamperRing.position.y = 1.365 + clamped * 0.5;
+    petShell.position.y = clamped * 0.24;
+    frostDome.position.y = clamped * 0.24;
+    labelMesh.scale.set(1 + clamped * 0.14, 1, 1 + clamped * 0.14);
+    foamCollar.position.y = 0.762 + clamped * 0.12;
+    foamBand.position.y = 0.785 + clamped * 0.12;
+    colaCore.position.y = -clamped * 0.18;
+  };
+
+  return {
+    root,
+    labelMesh,
+    setExplodedAmount,
+    dispose: () => disposables.forEach((d) => d.dispose()),
+  };
+}
+
 export interface BiriyaniHandiRig {
   root: THREE.Group;
   setExplodedAmount: (t: number) => void;
@@ -1050,6 +1396,10 @@ export interface SharedBerryResources {
   cloveHeadGeo: THREE.BufferGeometry;
   cloveStemMat: THREE.MeshStandardMaterial;
   cloveHeadMat: THREE.MeshStandardMaterial;
+  iceCubeGeo: THREE.BufferGeometry;
+  iceCubeMat: THREE.MeshPhysicalMaterial;
+  iceCoreGeo: THREE.BufferGeometry;
+  iceCoreMat: THREE.MeshStandardMaterial;
   dispose: () => void;
 }
 
@@ -1354,6 +1704,51 @@ export function createSharedBerryResources(
     metalness: 0.03,
   });
 
+  // Sculpted Crystal Ice Cube with concave melted dimples & inner frozen fracture core for Campa Cola
+  const iceCubeGeo = new THREE.BoxGeometry(0.32, 0.29, 0.32, 6, 6, 6);
+  const icePos = iceCubeGeo.attributes.position;
+  for (let i = 0; i < icePos.count; i++) {
+    const ix = icePos.getX(i);
+    const iy = icePos.getY(i);
+    const iz = icePos.getZ(i);
+    const ax = Math.abs(ix) / 0.16;
+    const ay = Math.abs(iy) / 0.145;
+    const az = Math.abs(iz) / 0.16;
+    const maxCoord = Math.max(ax, ay, az);
+    const dimple = maxCoord > 0.85 ? -0.014 * Math.max(0, 1 - (ax * ax + ay * ay + az * az - 1)) : 0;
+    const cornerBevel = 0.86 + 0.14 / Math.max(1, Math.hypot(ax, ay, az));
+    const wave = Math.sin(ix * 14 + iy * 12) * 0.006;
+    icePos.setXYZ(
+      i,
+      ix * cornerBevel + Math.sign(ix) * dimple + wave,
+      iy * cornerBevel + Math.sign(iy) * dimple,
+      iz * cornerBevel + Math.sign(iz) * dimple - wave
+    );
+  }
+  iceCubeGeo.computeVertexNormals();
+  const iceCubeMat = new THREE.MeshPhysicalMaterial({
+    color: 0xdbeafe,
+    roughness: 0.04,
+    metalness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    ior: 1.31,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+    envMapIntensity: 2.3,
+  });
+
+  const iceCoreGeo = new THREE.BoxGeometry(0.14, 0.125, 0.14, 2, 2, 2);
+  const iceCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xf0f9ff,
+    roughness: 0.65,
+    metalness: 0.02,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+  });
+
   return {
     cherryBodyGeo,
     cherryBodyMat,
@@ -1379,6 +1774,10 @@ export function createSharedBerryResources(
     cloveHeadGeo,
     cloveStemMat,
     cloveHeadMat,
+    iceCubeGeo,
+    iceCubeMat,
+    iceCoreGeo,
+    iceCoreMat,
     dispose: () => {
       cherryBodyGeo.dispose();
       cherryBodyMat.dispose();
@@ -1404,13 +1803,17 @@ export function createSharedBerryResources(
       cloveHeadGeo.dispose();
       cloveStemMat.dispose();
       cloveHeadMat.dispose();
+      iceCubeGeo.dispose();
+      iceCubeMat.dispose();
+      iceCoreGeo.dispose();
+      iceCoreMat.dispose();
     },
   };
 }
 
 /**
  * Builds a composite 3D floating orbiter Group containing Cherry, Blueberry,
- * and alternating hollowed Star Anise / Ribbed Cardamom + Whole Clove sub-groups.
+ * Crystal Ice (for Campa Cola), and Star Anise / Cardamom + Clove sub-groups.
  */
 export function createCompositeBerryGroup(
   res: SharedBerryResources,
@@ -1419,6 +1822,7 @@ export function createCompositeBerryGroup(
   group: THREE.Group;
   cherrySub: THREE.Group;
   blueberrySub: THREE.Group;
+  iceSub: THREE.Group;
   starAniseSub: THREE.Group;
 } {
   const group = new THREE.Group();
@@ -1496,8 +1900,18 @@ export function createCompositeBerryGroup(
   }
   starAniseSub.visible = false;
 
-  group.add(cherrySub, blueberrySub, starAniseSub);
-  return { group, cherrySub, blueberrySub, starAniseSub };
+  // Chilled Crystal Ice Cube sub-assembly for Campa Cola
+  const iceSub = new THREE.Group();
+  const iceOuter = new THREE.Mesh(res.iceCubeGeo, res.iceCubeMat);
+  const iceInner = new THREE.Mesh(res.iceCoreGeo, res.iceCoreMat);
+  iceOuter.add(iceInner);
+  iceOuter.rotation.set(0.45 + variantIndex * 0.3, 0.7 + variantIndex * 0.4, 0.25);
+  iceSub.scale.setScalar(0.85);
+  iceSub.add(iceOuter);
+  iceSub.visible = false;
+
+  group.add(cherrySub, blueberrySub, iceSub, starAniseSub);
+  return { group, cherrySub, blueberrySub, iceSub, starAniseSub };
 }
 
 /**
@@ -1699,8 +2113,9 @@ export function createTableEnvironmentRig(
   // 4. Flavor-Specific Tabletop Garnishes (framed cleanly in open center/left foreground) + Resting Copper Lid
   const classicProps = new THREE.Group();
   const blueProps = new THREE.Group();
+  const campaProps = new THREE.Group();
   const biriyaniProps = new THREE.Group();
-  root.add(classicProps, blueProps, biriyaniProps);
+  root.add(classicProps, blueProps, campaProps, biriyaniProps);
 
   const spawnCherryOnTable = (x: number, z: number, scale: number, rotY: number) => {
     const g = new THREE.Group();
@@ -1850,11 +2265,30 @@ export function createTableEnvironmentRig(
     addContactShadow(biriyaniProps, cl.x, tableTopY + 0.0015, cl.z, 0.16, 0.1);
   }
 
+  // Chilled crystal ice cubes resting on the wooden table for Campa Cola
+  const iceTablePositions = [
+    { x: -1.3, z: 0.96, scale: 0.88, rotY: 0.42 },
+    { x: -1.6, z: 1.24, scale: 0.74, rotY: 1.18 },
+    { x: -0.92, z: 1.38, scale: 0.8, rotY: -0.62 },
+  ];
+  for (const ic of iceTablePositions) {
+    const iceGroup = new THREE.Group();
+    const iceShell = new THREE.Mesh(sharedRes.iceCubeGeo, sharedRes.iceCubeMat);
+    const iceCore = new THREE.Mesh(sharedRes.iceCoreGeo, sharedRes.iceCoreMat);
+    iceGroup.add(iceCore, iceShell);
+    iceGroup.scale.setScalar(ic.scale);
+    iceGroup.rotation.set(0.03, ic.rotY, -0.02);
+    iceGroup.position.set(ic.x, tableTopY + 0.145 * ic.scale, ic.z);
+    campaProps.add(iceGroup);
+    addContactShadow(campaProps, ic.x + 0.012, tableTopY + 0.0015, ic.z + 0.012, ic.scale * 0.48, ic.scale * 0.48);
+  }
+
   const setFlavor = (flavor: FlavorId) => {
-    const placement = computeTablePlacement(flavor === 'biriyani', tableTopY, coasterThickness);
+    const placement = computeTablePlacement(flavor, tableTopY, coasterThickness);
     coasterGroup.scale.set(placement.coasterScale, 1, placement.coasterScale);
     classicProps.visible = flavor === 'classic';
     blueProps.visible = flavor === 'blue';
+    campaProps.visible = flavor === 'campa';
     biriyaniProps.visible = flavor === 'biriyani';
   };
 

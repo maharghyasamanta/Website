@@ -20,6 +20,7 @@ export default function HeroOverlay({
     () => ({
       classic: createCardCanThumbnailDataUrl('classic'),
       blue: createCardCanThumbnailDataUrl('blue'),
+      campa: createCardCanThumbnailDataUrl('campa'),
       biriyani: createCardCanThumbnailDataUrl('biriyani'),
     }),
     []
@@ -65,10 +66,10 @@ export default function HeroOverlay({
         </div>
       </div>
 
-      {/* Right Column: 3-Item Carousel Cards + Arrows + Side Headline */}
-      <div className="flex flex-col items-end justify-between py-6 w-[440px] max-md:w-full max-md:items-center max-md:py-0 max-md:mt-auto">
-        <div className="pointer-events-auto flex flex-col items-end gap-4 max-md:items-center mt-10 max-md:mt-16">
-          <div className="flex items-end gap-3.5 max-md:gap-2">
+      {/* Right Column: 4-Item Carousel Cards + Arrows + Side Headline */}
+      <div className="flex flex-col items-end justify-between py-6 w-[456px] max-md:w-full max-md:items-center max-md:py-0 max-md:mt-auto">
+        <div className="pointer-events-auto flex flex-col items-end gap-4 max-md:items-center mt-10 max-md:mt-14">
+          <div className="flex items-end gap-2.5 max-md:gap-1.5">
             {FLAVOR_ORDER.map((id) => {
               const item = FLAVORS[id];
               const active = flavor === id;
@@ -80,12 +81,12 @@ export default function HeroOverlay({
                   disabled={isSwitching}
                   aria-pressed={active}
                   data-flavor={id}
-                  className={`flavor-card ${active ? 'active' : ''} relative flex w-[128px] max-md:w-[106px] flex-col items-center gap-3.5 max-md:gap-1.5 rounded-[26px] max-md:rounded-[22px] px-3 max-md:px-2 pt-14 max-md:pt-10 pb-3.5 max-md:pb-3 text-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbcfe8]`}
+                  className={`flavor-card ${active ? 'active' : ''} relative flex w-[104px] max-md:w-[78px] flex-col items-center gap-2.5 max-md:gap-1 rounded-[24px] max-md:rounded-[18px] px-2.5 max-md:px-1.5 pt-12 max-md:pt-9 pb-3 max-md:pb-2.5 text-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbcfe8]`}
                 >
                   <img
                     src={thumbnails[id]}
                     alt={`${item.name} preview`}
-                    className={`flavor-card-img -mt-24 max-md:-mt-16 w-[112px] max-md:w-[82px] h-auto drop-shadow-[0_18px_30px_rgba(0,0,0,0.5)] ${
+                    className={`flavor-card-img -mt-20 max-md:-mt-14 w-[92px] max-md:w-[64px] h-auto drop-shadow-[0_18px_30px_rgba(0,0,0,0.5)] ${
                       id === 'blue' ? 'brightness-90' : ''
                     }`}
                   />
