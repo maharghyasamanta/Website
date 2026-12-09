@@ -1018,13 +1018,14 @@ function createSerratedMintLeafGeometry(width: number = 0.145, length: number = 
 }
 
 /**
- * Builds an anatomical, sculpted tandoori-roasted Chicken Drumstick (Tangdi) meat mesh
- * with plump asymmetrical muscle belly, chef marinade score slashes, and roasted char vertex shading.
+ * Builds an anatomical, C1-continuous roasted Chicken Drumstick (Tangdi) meat mesh
+ * with smooth plump gastrocnemius muscle lobes, juicy chef marinade slashes,
+ * and an integrated ruffled pulled-back roasted skin cuff at the ankle.
  */
 function createChickenLegGeometry(): THREE.BufferGeometry {
-  const segY = 36;
-  const segPhi = 40;
-  const height = 0.52;
+  const segY = 40;
+  const segPhi = 44;
+  const height = 0.5;
 
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -1032,34 +1033,33 @@ function createChickenLegGeometry(): THREE.BufferGeometry {
   const indices: number[] = [];
 
   const cBase = new THREE.Color(0xffffff);
-  const cCrevice = new THREE.Color(0x521208);
-  const cChar = new THREE.Color(0x3a0c04);
-  const cGlint = new THREE.Color(0xffedd5);
+  const cInnerFlesh = new THREE.Color(0xf4caa0);
+  const cLipChar = new THREE.Color(0x5a1808);
+  const cCuffCrisp = new THREE.Color(0x4b1506);
+  const cGlint = new THREE.Color(0xffe8cc);
   const tmpColor = new THREE.Color();
 
   for (let iy = 0; iy <= segY; iy++) {
-    const v = iy / segY; // 0 = plump thigh-end dome .. 1 = narrow ankle cuff
-    const y = (v - 0.35) * height; // -0.182 .. +0.338
+    const v = iy / segY; // 0 = plump rounded thigh base .. 1 = ruffled ankle tendon cuff
+    const y = (v - 0.34) * height;
 
-    // Classic teardrop/pear drumstick silhouette radius curve
+    // Smooth, C1-continuous pear/teardrop drumstick radial envelope (zero sharp kinks)
     let rProfile = 0;
-    if (v < 0.08) {
-      rProfile = Math.sin((v / 0.08) * (Math.PI / 2)) * 0.138;
-    } else if (v < 0.42) {
-      const k = (v - 0.08) / 0.34;
-      rProfile = 0.138 + Math.sin(k * Math.PI * 0.62) * 0.044;
+    if (v <= 0.34) {
+      const k = v / 0.34;
+      rProfile = 0.172 * Math.pow(Math.sin(k * (Math.PI * 0.5)), 0.72);
+    } else if (v <= 0.9) {
+      const k = (v - 0.34) / 0.56;
+      rProfile = 0.034 + 0.138 * Math.pow(Math.cos(k * (Math.PI * 0.5)), 1.36);
     } else {
-      const k = (v - 0.42) / 0.58;
-      rProfile = 0.178 * Math.pow(1 - k * 0.77, 1.32);
+      // Softly rolled, pulled-back skin cuff closing cleanly onto the tibia shaft
+      const k = (v - 0.9) / 0.1;
+      rProfile = 0.034 + Math.sin(k * Math.PI * 0.88) * 0.009 - k * 0.014;
     }
 
-    // Pull-back roasted skin lip at ankle cuff (v near 0.96)
-    const cuffBump = v > 0.88 ? Math.sin(((v - 0.88) / 0.12) * Math.PI) * 0.012 : 0;
-    rProfile += cuffBump;
-
-    // Gentle natural muscle curvature centerline offset
-    const curveZ = Math.sin(v * Math.PI) * 0.024;
-    const curveX = Math.sin(v * Math.PI * 0.85) * 0.012;
+    // Gentle organic longitudinal curve along the bone axis
+    const curveZ = Math.sin(v * Math.PI) * 0.02;
+    const curveX = Math.sin(v * Math.PI * 0.85) * 0.01;
 
     for (let ip = 0; ip <= segPhi; ip++) {
       const u = ip / segPhi;
@@ -1067,34 +1067,56 @@ function createChickenLegGeometry(): THREE.BufferGeometry {
       const cosP = Math.cos(phi);
       const sinP = Math.sin(phi);
 
-      // Asymmetrical muscle lobes: thicker rounded gastrocnemius dorsal crown
-      const lobeMod = 1 + 0.12 * cosP + 0.05 * Math.cos(phi * 2 + 0.4) - 0.06 * Math.sin(phi * 3);
+      // Asymmetrical muscle lobes + subtle organic skin micro-undulation
+      const lobeMod =
+        1 +
+        0.11 * cosP +
+        0.045 * Math.cos(phi * 2 + 0.35) -
+        0.05 * Math.sin(phi * 3) +
+        0.018 * Math.sin(v * 18 + phi * 4);
 
-      // Three diagonal chef score slits carved across the plump upper-front belly
+      // Integrated ruffled crisp skin fold at the pulled-back ankle cuff (replaces separate torus)
+      const cuffRuffle =
+        v > 0.84
+          ? (0.14 * Math.sin(phi * 5 + 0.6) + 0.08 * Math.cos(phi * 3 - 0.4)) *
+            ((v - 0.84) / 0.16)
+          : 0;
+
+      // Three diagonal chef score slits across the plump upper-front belly revealing spiced flesh
       let slashCarve = 0;
-      if (v > 0.16 && v < 0.68 && cosP > -0.2) {
-        const diagPhase = (v * 3.1 - sinP * 0.22) * Math.PI * 3.0;
+      let slashWall = 0;
+      if (v > 0.2 && v < 0.65 && cosP > -0.15) {
+        const diagPhase = (v * 3.05 - sinP * 0.24) * Math.PI * 3.0;
         const wave = Math.cos(diagPhase);
-        if (wave > 0.72) {
-          const depth = Math.pow((wave - 0.72) / 0.28, 1.4);
-          const wrapFade = Math.min(1, (cosP + 0.2) * 1.4);
+        if (wave > 0.68) {
+          const depth = Math.pow((wave - 0.68) / 0.32, 1.35);
+          const wrapFade = Math.min(1, (cosP + 0.15) * 1.35);
           slashCarve = depth * wrapFade * 0.022;
+        } else if (wave > 0.56) {
+          slashWall = ((wave - 0.56) / 0.12) * Math.min(1, (cosP + 0.15) * 1.35);
         }
       }
 
-      const r = Math.max(0.002, rProfile * lobeMod - slashCarve);
+      const r = Math.max(0.002, rProfile * (lobeMod + cuffRuffle) - slashCarve);
       const x = sinP * r + curveX;
       const z = cosP * r + curveZ;
 
       positions.push(x, y, z);
       uvs.push(u * 1.5, v * 1.4);
 
-      if (slashCarve > 0.004) {
-        const tSlit = Math.min(1, slashCarve / 0.02);
-        tmpColor.copy(cBase).lerp(cCrevice, tSlit * 0.88);
-      } else if (v > 0.86 || (cosP > 0.3 && v > 0.2 && v < 0.48 && slashCarve < 0.001)) {
-        // Crispy roasted edges & warm highlighted crown
-        tmpColor.copy(cBase).lerp(v > 0.86 ? cChar : cGlint, v > 0.86 ? 0.45 : 0.18);
+      if (slashCarve > 0.007) {
+        // Juicy warm-spiced inner chicken flesh inside deeper slit valley
+        const tCore = Math.min(1, (slashCarve - 0.007) / 0.014);
+        tmpColor.copy(cLipChar).lerp(cInnerFlesh, tCore * 0.92);
+      } else if (slashCarve > 0.001 || slashWall > 0.1) {
+        const tEdge = Math.max(slashCarve / 0.007, slashWall);
+        tmpColor.copy(cBase).lerp(cLipChar, Math.min(1, tEdge * 0.78));
+      } else if (v > 0.85) {
+        // Crispy roasted skin cuff transition (warm caramelized brown, never pitch black)
+        const tCuff = Math.min(1, (v - 0.85) / 0.14);
+        tmpColor.copy(cBase).lerp(cCuffCrisp, tCuff * 0.55);
+      } else if (cosP > 0.25 && v > 0.22 && v < 0.5) {
+        tmpColor.copy(cBase).lerp(cGlint, 0.14);
       } else {
         tmpColor.copy(cBase);
       }
@@ -1119,7 +1141,117 @@ function createChickenLegGeometry(): THREE.BufferGeometry {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
-  smoothLatheSeamNormals(geo, segPhi, segY + 1);
+  geo.computeVertexNormals();
+  const legNorm = geo.attributes.normal;
+  for (let iy = 0; iy <= segY; iy++) {
+    const i0 = iy * stride;
+    const i1 = i0 + segPhi;
+    const nx = (legNorm.getX(i0) + legNorm.getX(i1)) * 0.5;
+    const ny = (legNorm.getY(i0) + legNorm.getY(i1)) * 0.5;
+    const nz = (legNorm.getZ(i0) + legNorm.getZ(i1)) * 0.5;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    legNorm.setXYZ(i0, nx / len, ny / len, nz / len);
+    legNorm.setXYZ(i1, nx / len, ny / len, nz / len);
+  }
+  legNorm.needsUpdate = true;
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
+ * Builds a single continuous anatomical tibia drumstick bone tapering smoothly
+ * into a sculpted, dimpled bilobed articular condyle head with porous marrow patina.
+ */
+function createChickenBoneGeometry(): THREE.BufferGeometry {
+  const segY = 26;
+  const segPhi = 32;
+  const height = 0.21;
+
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+
+  const cTendon = new THREE.Color(0xb87642);
+  const cIvory = new THREE.Color(0xf0e4ca);
+  const cMarrowChar = new THREE.Color(0xc7955c);
+  const tmpColor = new THREE.Color();
+
+  for (let iy = 0; iy <= segY; iy++) {
+    const v = iy / segY; // 0 = recessed inside meat cuff .. 1 = rounded articular condyle crown
+    const y = 0.285 + v * height;
+
+    // Slight anatomical shaft waisting (v = 0..0.68) flaring into twin condyle head (v = 0.68..1)
+    let rBase = 0.0235 - Math.sin(Math.min(1, v / 0.68) * Math.PI) * 0.0038;
+    let lobeStrength = 0.05;
+    let tipFlatten = 0;
+
+    if (v > 0.65) {
+      const k = (v - 0.65) / 0.35; // 0..1 across articular knob
+      const cap = Math.sin(k * Math.PI * 0.94);
+      rBase = rBase * (1 - k * 0.72) + cap * 0.036;
+      lobeStrength = 0.05 + Math.sin(k * Math.PI) * 0.29;
+      if (v > 0.93) {
+        rBase *= 1 - ((v - 0.93) / 0.07) * 0.88;
+      }
+      // Dimple center groove between the two articular condyles at the crown
+      tipFlatten = Math.pow(k, 2.2) * 0.008;
+    }
+
+    const leanX = v * 0.007;
+    const leanZ = Math.sin(v * Math.PI * 0.7) * 0.004;
+
+    for (let ip = 0; ip <= segPhi; ip++) {
+      const phi = (ip / segPhi) * Math.PI * 2;
+      const cosP = Math.cos(phi);
+      const sinP = Math.sin(phi);
+      // Bilobed anatomical condyle flare oriented along diagonal axis
+      const condyleMod = 1 + lobeStrength * Math.cos(phi * 2 - 0.45) + 0.04 * Math.sin(phi * 3);
+      const r = Math.max(0.002, rBase * condyleMod);
+      const notchDip = tipFlatten * Math.max(0, -Math.cos(phi * 2 - 0.45));
+
+      positions.push(sinP * r + leanX, y - notchDip, cosP * r + leanZ);
+
+      if (v < 0.16) {
+        tmpColor.copy(cTendon).lerp(cIvory, v / 0.16);
+      } else if (v > 0.76) {
+        const tTip = ((v - 0.76) / 0.24) * (0.45 + 0.55 * (0.5 + 0.5 * sinP));
+        tmpColor.copy(cIvory).lerp(cMarrowChar, Math.min(1, tTip * 0.68));
+      } else {
+        tmpColor.copy(cIvory);
+      }
+      colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
+    }
+  }
+
+  const stride = segPhi + 1;
+  for (let iy = 0; iy < segY; iy++) {
+    for (let ip = 0; ip < segPhi; ip++) {
+      const a = iy * stride + ip;
+      const b = a + 1;
+      const c = (iy + 1) * stride + ip;
+      const d = c + 1;
+      indices.push(a, c, d);
+      indices.push(a, d, b);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const boneNorm = geo.attributes.normal;
+  for (let iy = 0; iy <= segY; iy++) {
+    const i0 = iy * stride;
+    const i1 = i0 + segPhi;
+    const nx = (boneNorm.getX(i0) + boneNorm.getX(i1)) * 0.5;
+    const ny = (boneNorm.getY(i0) + boneNorm.getY(i1)) * 0.5;
+    const nz = (boneNorm.getZ(i0) + boneNorm.getZ(i1)) * 0.5;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    boneNorm.setXYZ(i0, nx / len, ny / len, nz / len);
+    boneNorm.setXYZ(i1, nx / len, ny / len, nz / len);
+  }
+  boneNorm.needsUpdate = true;
   geo.computeBoundingSphere();
   return geo;
 }
@@ -1154,10 +1286,13 @@ export function createBiriyaniHandiRig(
     envMapIntensity: 1.35,
   });
   const brassMat = new THREE.MeshStandardMaterial({
-    color: 0xeab308,
-    metalness: 0.94,
-    roughness: 0.16,
-    envMapIntensity: 1.45,
+    color: 0xdda738,
+    metalness: 0.9,
+    roughness: 0.26,
+    bumpMap: copperMaps.bumpMap,
+    bumpScale: 0.0045,
+    roughnessMap: copperMaps.roughnessMap,
+    envMapIntensity: 1.25,
   });
   const tinInteriorMat = new THREE.MeshStandardMaterial({
     color: 0x6b6e74,
@@ -1169,12 +1304,12 @@ export function createBiriyaniHandiRig(
     color: 0xffffff,
     map: riceMaps.map,
     bumpMap: riceMaps.bumpMap,
-    bumpScale: 0.032,
+    bumpScale: 0.042,
     roughnessMap: riceMaps.roughnessMap,
-    roughness: 0.78,
+    roughness: 0.72,
     metalness: 0.02,
     vertexColors: true,
-    envMapIntensity: 0.65,
+    envMapIntensity: 0.55,
   });
   const mintMat = new THREE.MeshPhysicalMaterial({
     color: mintMaps ? 0xffffff : 0x166534,
@@ -1208,25 +1343,21 @@ export function createBiriyaniHandiRig(
     color: chickenMaps ? 0xffffff : 0xb45309,
     map: chickenMaps?.map ?? null,
     bumpMap: chickenMaps?.bumpMap ?? null,
-    bumpScale: 0.02,
+    bumpScale: 0.036,
     roughnessMap: chickenMaps?.roughnessMap ?? null,
-    roughness: 0.28,
-    metalness: 0.03,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.18,
+    roughness: 0.44,
+    metalness: 0.02,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.36,
     vertexColors: true,
-    envMapIntensity: 1.35,
+    envMapIntensity: 1.05,
   });
   const chickenBoneMat = new THREE.MeshStandardMaterial({
-    color: 0xf4ecd8,
-    roughness: 0.48,
-    metalness: 0.02,
-    envMapIntensity: 0.85,
-  });
-  const chickenTipCharMat = new THREE.MeshStandardMaterial({
-    color: 0xb98c58,
+    color: 0xffffff,
+    vertexColors: true,
     roughness: 0.62,
     metalness: 0.02,
+    envMapIntensity: 0.72,
   });
   disposables.push(
     copperMat,
@@ -1238,8 +1369,7 @@ export function createBiriyaniHandiRig(
     saffronStrandMat,
     cashewMat,
     chickenMeatMat,
-    chickenBoneMat,
-    chickenTipCharMat
+    chickenBoneMat
   );
 
   // 1. Seamless Hammered Copper Handi Vessel (phiStart = -PI + welded seam normals)
@@ -1315,13 +1445,13 @@ export function createBiriyaniHandiRig(
   const riceMound = new THREE.Mesh(riceGeo, riceMat);
   riceCluster.add(riceMound);
 
-  // 6a. Dense Overlapping 3D Tapered Basmati Grains (1,650 natural grains)
+  // 6a. Dense Overlapping 3D Tapered Basmati Grains (2,900 fluffy natural grains + drumstick bed)
   const grainPoints = [
-    new THREE.Vector2(0.0, -0.024),
-    new THREE.Vector2(0.0038, -0.014),
-    new THREE.Vector2(0.0056, 0.0),
-    new THREE.Vector2(0.0038, 0.014),
-    new THREE.Vector2(0.0, 0.024),
+    new THREE.Vector2(0.0, -0.026),
+    new THREE.Vector2(0.0046, -0.015),
+    new THREE.Vector2(0.0068, 0.0),
+    new THREE.Vector2(0.0046, 0.015),
+    new THREE.Vector2(0.0, 0.026),
   ];
   const grainGeo = new THREE.LatheGeometry(grainPoints, 8);
   grainGeo.rotateX(Math.PI / 2);
@@ -1329,15 +1459,17 @@ export function createBiriyaniHandiRig(
 
   const grainMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    roughness: 0.42,
+    roughness: 0.48,
     metalness: 0.02,
-    clearcoat: 0.34,
-    clearcoatRoughness: 0.24,
-    envMapIntensity: 0.9,
+    clearcoat: 0.24,
+    clearcoatRoughness: 0.34,
+    envMapIntensity: 0.72,
   });
   disposables.push(grainGeo, grainMat);
 
-  const grainCount = 1650;
+  const domeGrainCount = 2550;
+  const collarGrainCount = 350;
+  const grainCount = domeGrainCount + collarGrainCount;
   const grains = new THREE.InstancedMesh(grainGeo, grainMat, grainCount);
   const dummy = new THREE.Object3D();
   const upVec = new THREE.Vector3(0, 1, 0);
@@ -1346,9 +1478,9 @@ export function createBiriyaniHandiRig(
   const localQuat = new THREE.Quaternion();
   const localEuler = new THREE.Euler();
 
-  const whitePal = [new THREE.Color(0xfffef7), new THREE.Color(0xfcf5e1), new THREE.Color(0xf8edd0)];
-  const goldPal = [new THREE.Color(0xfde68a), new THREE.Color(0xfcd34d), new THREE.Color(0xfbbf24)];
-  const saffronPal = [new THREE.Color(0xf59e0b), new THREE.Color(0xea580c), new THREE.Color(0xd97706)];
+  const whitePal = [new THREE.Color(0xf7edd8), new THREE.Color(0xf2e4c4), new THREE.Color(0xebdab2)];
+  const goldPal = [new THREE.Color(0xf5d67e), new THREE.Color(0xefc252), new THREE.Color(0xe5ad32)];
+  const saffronPal = [new THREE.Color(0xe38818), new THREE.Color(0xd45b12), new THREE.Color(0xc96b14)];
 
   let seed = 404;
   const rand = () => {
@@ -1357,10 +1489,25 @@ export function createBiriyaniHandiRig(
   };
   const eps = 0.015;
   for (let i = 0; i < grainCount; i++) {
-    const theta = rand() * Math.PI * 2;
-    const rad = Math.sqrt(rand()) * 0.71;
-    const x = Math.cos(theta) * rad;
-    const z = Math.sin(theta) * rad;
+    let x: number;
+    let z: number;
+    let extraY = rand() * 0.012;
+    let rad: number;
+
+    if (i < domeGrainCount) {
+      const theta = rand() * Math.PI * 2;
+      rad = Math.sqrt(rand()) * 0.72;
+      x = Math.cos(theta) * rad;
+      z = Math.sin(theta) * rad;
+    } else {
+      // Extra pillowy basmati grains banked tightly around the chicken leg belly seam
+      const cx = -0.11 + (rand() - 0.5) * 0.34;
+      const cz = 0.05 + (rand() - 0.5) * 0.28;
+      x = cx;
+      z = cz;
+      rad = Math.hypot(x, z);
+      extraY += 0.008 + (1 - Math.min(1, Math.hypot(x + 0.11, z - 0.05) / 0.22)) * 0.018;
+    }
     const y = getBiriyaniMoundY(x, z);
 
     // Estimate surface normal from mound heightfield
@@ -1371,12 +1518,12 @@ export function createBiriyaniHandiRig(
 
     // Natural clumped yaw + tilted pitch so overlapping grains create fluffy 3D volume
     const flowYaw = Math.sin(x * 7.5 + z * 5.2) * 0.7 + (rand() - 0.5) * Math.PI * 1.8;
-    localEuler.set((rand() - 0.5) * 0.62, flowYaw, (rand() - 0.5) * 0.35);
+    localEuler.set((rand() - 0.5) * 0.68, flowYaw, (rand() - 0.5) * 0.38);
     localQuat.setFromEuler(localEuler);
 
-    dummy.position.set(x, y + 0.001 + rand() * 0.01, z);
+    dummy.position.set(x, y + 0.002 + extraY, z);
     dummy.quaternion.copy(alignQuat).multiply(localQuat);
-    dummy.scale.set(0.85 + rand() * 0.35, 0.85 + rand() * 0.35, 0.82 + rand() * 0.45);
+    dummy.scale.set(0.86 + rand() * 0.38, 0.86 + rand() * 0.38, 0.84 + rand() * 0.44);
     dummy.updateMatrix();
     grains.setMatrixAt(i, dummy.matrix);
 
@@ -1387,10 +1534,9 @@ export function createBiriyaniHandiRig(
       Math.sin(nx * 5.2 + Math.cos(ny * 4.1) * 1.4) * 0.55 +
       Math.cos(ny * 6.4 - Math.sin(nx * 3.7) * 1.2) * 0.45 +
       Math.sin((nx + ny) * 9.5) * 0.25 +
-      (rand() - 0.5) * 0.55;
+      (rand() - 0.5) * 0.52;
     const pal = swirl > 0.34 ? saffronPal : swirl > -0.22 ? goldPal : whitePal;
     const chosen = pal[Math.floor(rand() * pal.length)].clone();
-    // Subtle outer rim AO tinting on edge grains
     if (rad > 0.56) {
       chosen.multiplyScalar(1 - ((rad - 0.56) / 0.16) * 0.28);
     }
@@ -1401,19 +1547,19 @@ export function createBiriyaniHandiRig(
   grains.computeBoundingSphere();
   riceCluster.add(grains);
 
-  // 6b. Flaky Caramelized Fried Onion Slivers (Birista - 52 crinkled flat crescent ribbons)
+  // 6b. Flaky Caramelized Fried Onion Slivers (Birista - 64 crinkled flat crescent ribbons)
   const biristaGeo = createCrispyBiristaGeometry();
   const biristaMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    roughness: 0.35,
-    metalness: 0.04,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.34,
+    roughness: 0.38,
+    metalness: 0.03,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.38,
     side: THREE.DoubleSide,
   });
   disposables.push(biristaGeo, biristaMat);
 
-  const biristaCount = 52;
+  const biristaCount = 64;
   const birista = new THREE.InstancedMesh(biristaGeo, biristaMat, biristaCount);
   const biristaPal = [
     new THREE.Color(0x5c200a),
@@ -1436,7 +1582,7 @@ export function createBiriyaniHandiRig(
     localEuler.set((rand() - 0.5) * 0.65, rand() * Math.PI * 2, (rand() - 0.5) * 0.5);
     localQuat.setFromEuler(localEuler);
 
-    dummy.position.set(x, y + 0.011 + rand() * 0.01, z);
+    dummy.position.set(x, y + 0.012 + rand() * 0.01, z);
     dummy.quaternion.copy(alignQuat).multiply(localQuat);
     dummy.scale.setScalar(0.9 + rand() * 0.65);
     dummy.updateMatrix();
@@ -1448,7 +1594,7 @@ export function createBiriyaniHandiRig(
   birista.computeBoundingSphere();
   riceCluster.add(birista);
 
-  // 6c. Chopped Fresh Coriander & Mint Leaf Flecks tucked into rice (24 instances)
+  // 6c. Chopped Fresh Coriander & Mint Leaf Flecks tucked into rice (36 instances)
   const herbFleckGeo = createSerratedMintLeafGeometry(0.026, 0.044);
   const herbFleckMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -1456,7 +1602,7 @@ export function createBiriyaniHandiRig(
     side: THREE.DoubleSide,
   });
   disposables.push(herbFleckGeo, herbFleckMat);
-  const herbFleckCount = 24;
+  const herbFleckCount = 36;
   const herbFlecks = new THREE.InstancedMesh(herbFleckGeo, herbFleckMat, herbFleckCount);
   const herbPal = [new THREE.Color(0x15803d), new THREE.Color(0x166534), new THREE.Color(0x22c55e)];
   for (let i = 0; i < herbFleckCount; i++) {
@@ -1465,7 +1611,7 @@ export function createBiriyaniHandiRig(
     const x = Math.cos(theta) * rad;
     const z = Math.sin(theta) * rad;
     const y = getBiriyaniMoundY(x, z);
-    dummy.position.set(x, y + 0.009, z);
+    dummy.position.set(x, y + 0.01, z);
     dummy.rotation.set(-Math.PI * 0.42 + (rand() - 0.5) * 0.5, rand() * Math.PI * 2, (rand() - 0.5) * 0.5);
     dummy.scale.setScalar(0.75 + rand() * 0.55);
     dummy.updateMatrix();
@@ -1482,10 +1628,7 @@ export function createBiriyaniHandiRig(
   // 7. Crown Showcase Cluster: Tandoori Chicken Leg Piece (Drumstick) + Botanical Mint Sprig + Cashews + Saffron
   const garnishGroup = new THREE.Group();
   const chickenMeatGeo = createChickenLegGeometry();
-  const chickenBoneGeo = new THREE.CylinderGeometry(0.026, 0.022, 0.18, 16);
-  const chickenKnuckleGeo = new THREE.SphereGeometry(0.032, 14, 12);
-  const chickenCharRingGeo = new THREE.TorusGeometry(0.038, 0.012, 10, 20);
-  chickenCharRingGeo.rotateX(Math.PI / 2);
+  const chickenBoneGeo = createChickenBoneGeometry();
 
   const mintLeafGeo = createSerratedMintLeafGeometry(0.145, 0.255);
   const mintStemCurve = new THREE.CatmullRomCurve3([
@@ -1505,41 +1648,28 @@ export function createBiriyaniHandiRig(
   disposables.push(
     chickenMeatGeo,
     chickenBoneGeo,
-    chickenKnuckleGeo,
-    chickenCharRingGeo,
     mintLeafGeo,
     mintStemGeo,
     cashewGeo,
     saffronGeo
   );
 
-  // Hero Roasted Chicken Leg Piece nestled proudly atop the steamed saffron rice dome
+  // Hero Roasted Chicken Leg Piece nestled naturally inside the steamed saffron rice dome
   const chickenLegGroup = new THREE.Group();
   const meatMesh = new THREE.Mesh(chickenMeatGeo, chickenMeatMat);
   meatMesh.castShadow = !isSoftwareGl;
   meatMesh.receiveShadow = !isSoftwareGl;
 
-  const charCollar = new THREE.Mesh(chickenCharRingGeo, chickenMeatMat);
-  charCollar.position.set(0.004, 0.33, 0.004);
+  const boneMesh = new THREE.Mesh(chickenBoneGeo, chickenBoneMat);
+  boneMesh.castShadow = !isSoftwareGl;
+  boneMesh.receiveShadow = !isSoftwareGl;
 
-  const boneShaft = new THREE.Mesh(chickenBoneGeo, chickenBoneMat);
-  boneShaft.position.set(0.006, 0.415, 0.006);
-  boneShaft.rotation.z = -0.05;
-
-  const knuckleLeft = new THREE.Mesh(chickenKnuckleGeo, chickenBoneMat);
-  knuckleLeft.position.set(-0.01, 0.502, 0.012);
-  knuckleLeft.scale.set(0.95, 0.85, 1.05);
-
-  const knuckleRight = new THREE.Mesh(chickenKnuckleGeo, chickenTipCharMat);
-  knuckleRight.position.set(0.026, 0.498, -0.002);
-  knuckleRight.scale.set(0.9, 0.82, 0.95);
-
-  chickenLegGroup.add(meatMesh, charCollar, boneShaft, knuckleLeft, knuckleRight);
-  const peakY = getBiriyaniMoundY(0.0, 0.04);
-  chickenLegGroup.position.set(-0.08, peakY + 0.022, 0.06);
-  // Tilted ~55 deg so the plump masala-glazed drumstick belly nestles into rice and bone showcases proudly
-  chickenLegGroup.rotation.set(0.22, -0.34, -0.96);
-  chickenLegGroup.scale.setScalar(1.2);
+  chickenLegGroup.add(meatMesh, boneMesh);
+  const peakY = getBiriyaniMoundY(-0.05, 0.04);
+  chickenLegGroup.position.set(-0.07, peakY - 0.006, 0.05);
+  // Tilted ~56 deg so the plump thigh end settles deep into rice and sculpted bone showcases upward
+  chickenLegGroup.rotation.set(0.18, -0.26, -0.98);
+  chickenLegGroup.scale.setScalar(1.18);
   garnishGroup.add(chickenLegGroup);
 
   // Asymmetric 5-leaf Pudina (Mint) sprig tucked crisply alongside the chicken drumstick
