@@ -1045,12 +1045,14 @@ function createChickenLegGeometry(): THREE.BufferGeometry {
 
     // Smooth, C1-continuous pear/teardrop drumstick radial envelope (zero sharp kinks)
     let rProfile = 0;
-    if (v <= 0.34) {
+    if (iy === 0) {
+      rProfile = 0;
+    } else if (v <= 0.34) {
       const k = v / 0.34;
-      rProfile = 0.172 * Math.pow(Math.sin(k * (Math.PI * 0.5)), 0.72);
+      rProfile = 0.174 * Math.pow(Math.sin(k * (Math.PI * 0.5)), 0.62);
     } else if (v <= 0.9) {
       const k = (v - 0.34) / 0.56;
-      rProfile = 0.034 + 0.138 * Math.pow(Math.cos(k * (Math.PI * 0.5)), 1.36);
+      rProfile = 0.034 + 0.14 * Math.pow(Math.cos(k * (Math.PI * 0.5)), 1.36);
     } else {
       // Softly rolled, pulled-back skin cuff closing cleanly onto the tibia shaft
       const k = (v - 0.9) / 0.1;
@@ -1131,8 +1133,9 @@ function createChickenLegGeometry(): THREE.BufferGeometry {
       const b = a + 1;
       const c = (iy + 1) * stride + ip;
       const d = c + 1;
-      indices.push(a, c, d);
-      indices.push(a, d, b);
+      // CCW winding when viewed from outside (+X x +Y = +Z outward normal)
+      indices.push(a, b, d);
+      indices.push(a, d, c);
     }
   }
 
@@ -1165,7 +1168,7 @@ function createChickenLegGeometry(): THREE.BufferGeometry {
 function createChickenBoneGeometry(): THREE.BufferGeometry {
   const segY = 26;
   const segPhi = 32;
-  const height = 0.21;
+  const height = 0.235;
 
   const positions: number[] = [];
   const colors: number[] = [];
@@ -1177,24 +1180,26 @@ function createChickenBoneGeometry(): THREE.BufferGeometry {
   const tmpColor = new THREE.Color();
 
   for (let iy = 0; iy <= segY; iy++) {
-    const v = iy / segY; // 0 = recessed inside meat cuff .. 1 = rounded articular condyle crown
-    const y = 0.285 + v * height;
+    const v = iy / segY; // 0 = recessed inside meat cuff .. 1 = closed articular condyle crown
+    const y = 0.255 + v * height;
 
     // Slight anatomical shaft waisting (v = 0..0.68) flaring into twin condyle head (v = 0.68..1)
     let rBase = 0.0235 - Math.sin(Math.min(1, v / 0.68) * Math.PI) * 0.0038;
     let lobeStrength = 0.05;
     let tipFlatten = 0;
 
-    if (v > 0.65) {
+    if (iy === 0 || iy === segY) {
+      rBase = 0;
+    } else if (v > 0.65) {
       const k = (v - 0.65) / 0.35; // 0..1 across articular knob
-      const cap = Math.sin(k * Math.PI * 0.94);
+      const cap = Math.sin(k * Math.PI * 0.96);
       rBase = rBase * (1 - k * 0.72) + cap * 0.036;
-      lobeStrength = 0.05 + Math.sin(k * Math.PI) * 0.29;
-      if (v > 0.93) {
-        rBase *= 1 - ((v - 0.93) / 0.07) * 0.88;
+      lobeStrength = 0.05 + Math.sin(k * Math.PI) * 0.28;
+      if (v > 0.9) {
+        rBase *= Math.max(0.05, Math.cos(((v - 0.9) / 0.1) * (Math.PI * 0.48)));
       }
-      // Dimple center groove between the two articular condyles at the crown
-      tipFlatten = Math.pow(k, 2.2) * 0.008;
+      // Gentle groove between the two articular condyles at the crown
+      tipFlatten = Math.pow(k, 2.2) * 0.007;
     }
 
     const leanX = v * 0.007;
@@ -1206,8 +1211,8 @@ function createChickenBoneGeometry(): THREE.BufferGeometry {
       const sinP = Math.sin(phi);
       // Bilobed anatomical condyle flare oriented along diagonal axis
       const condyleMod = 1 + lobeStrength * Math.cos(phi * 2 - 0.45) + 0.04 * Math.sin(phi * 3);
-      const r = Math.max(0.002, rBase * condyleMod);
-      const notchDip = tipFlatten * Math.max(0, -Math.cos(phi * 2 - 0.45));
+      const r = iy === 0 || iy === segY ? 0 : Math.max(0.002, rBase * condyleMod);
+      const notchDip = iy === segY ? 0.004 : tipFlatten * Math.max(0, -Math.cos(phi * 2 - 0.45));
 
       positions.push(sinP * r + leanX, y - notchDip, cosP * r + leanZ);
 
@@ -1230,8 +1235,9 @@ function createChickenBoneGeometry(): THREE.BufferGeometry {
       const b = a + 1;
       const c = (iy + 1) * stride + ip;
       const d = c + 1;
-      indices.push(a, c, d);
-      indices.push(a, d, b);
+      // CCW winding when viewed from outside (+X x +Y = +Z outward normal)
+      indices.push(a, b, d);
+      indices.push(a, d, c);
     }
   }
 
@@ -1499,14 +1505,18 @@ export function createBiriyaniHandiRig(
       rad = Math.sqrt(rand()) * 0.72;
       x = Math.cos(theta) * rad;
       z = Math.sin(theta) * rad;
+      // Keep direct core directly under drumstick slightly lower so grains don't pierce belly skin
+      if (Math.hypot(x + 0.09, z - 0.05) < 0.12) {
+        extraY = rand() * 0.003;
+      }
     } else {
-      // Extra pillowy basmati grains banked tightly around the chicken leg belly seam
-      const cx = -0.11 + (rand() - 0.5) * 0.34;
-      const cz = 0.05 + (rand() - 0.5) * 0.28;
-      x = cx;
-      z = cz;
+      // Pillowy basmati grains banked tightly in an elliptical collar hugging the chicken drumstick perimeter
+      const ringTheta = rand() * Math.PI * 2;
+      const ringRad = 0.135 + rand() * 0.115;
+      x = -0.09 + Math.cos(ringTheta) * ringRad * 1.2;
+      z = 0.05 + Math.sin(ringTheta) * ringRad * 0.85;
       rad = Math.hypot(x, z);
-      extraY += 0.008 + (1 - Math.min(1, Math.hypot(x + 0.11, z - 0.05) / 0.22)) * 0.018;
+      extraY += 0.008 + (1 - (ringRad - 0.135) / 0.115) * 0.014;
     }
     const y = getBiriyaniMoundY(x, z);
 
@@ -1665,10 +1675,10 @@ export function createBiriyaniHandiRig(
   boneMesh.receiveShadow = !isSoftwareGl;
 
   chickenLegGroup.add(meatMesh, boneMesh);
-  const peakY = getBiriyaniMoundY(-0.05, 0.04);
-  chickenLegGroup.position.set(-0.07, peakY - 0.006, 0.05);
-  // Tilted ~56 deg so the plump thigh end settles deep into rice and sculpted bone showcases upward
-  chickenLegGroup.rotation.set(0.18, -0.26, -0.98);
+  const peakY = getBiriyaniMoundY(-0.06, 0.04);
+  chickenLegGroup.position.set(-0.06, peakY + 0.036, 0.04);
+  // Tilted ~61 deg so the succulent roasted drumstick rests atop its rice nest with bone showcasing proudly
+  chickenLegGroup.rotation.set(0.18, -0.26, -1.06);
   chickenLegGroup.scale.setScalar(1.18);
   garnishGroup.add(chickenLegGroup);
 
