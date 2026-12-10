@@ -99,16 +99,17 @@ test('formatInr formats Indian Rupee values cleanly', () => {
   assert.equal(formatInr(1419.3), '₹1,419.30');
 });
 
-test('getNextFlavorId cycles forward and backward across 4 items', () => {
-  const order = ['classic', 'blue', 'campa', 'biriyani'] as const;
+test('getNextFlavorId cycles forward and backward across 5 items', () => {
+  const order = ['classic', 'blue', 'campa', 'biriyani', 'bengali'] as const;
   assert.equal(getNextFlavorId(order, 'classic', 1), 'blue');
   assert.equal(getNextFlavorId(order, 'blue', 1), 'campa');
   assert.equal(getNextFlavorId(order, 'campa', 1), 'biriyani');
-  assert.equal(getNextFlavorId(order, 'biriyani', 1), 'classic');
-  assert.equal(getNextFlavorId(order, 'classic', -1), 'biriyani');
+  assert.equal(getNextFlavorId(order, 'biriyani', 1), 'bengali');
+  assert.equal(getNextFlavorId(order, 'bengali', 1), 'classic');
+  assert.equal(getNextFlavorId(order, 'classic', -1), 'bengali');
 });
 
-test('computeTablePlacement places soda can, campa 200ml bottle, and biriyani handi flush on coaster surface', () => {
+test('computeTablePlacement places soda can, campa 200ml bottle, biriyani handi, and bengali platter flush on coaster surface', () => {
   const tableTopY = -1.16;
   const coasterH = 0.036;
   const coasterTopY = tableTopY + coasterH;
@@ -126,6 +127,11 @@ test('computeTablePlacement places soda can, campa 200ml bottle, and biriyani ha
   const biriyaniBottomY = biriyani.pivotY - biriyani.baseOffsetLocal * biriyani.scale;
   assert.ok(Math.abs(biriyaniBottomY - coasterTopY) < 1e-6);
   assert.ok(biriyani.coasterScale > soda.coasterScale);
+
+  const bengali = computeTablePlacement('bengali', tableTopY, coasterH);
+  const bengaliBottomY = bengali.pivotY - bengali.baseOffsetLocal * bengali.scale;
+  assert.ok(Math.abs(bengaliBottomY - coasterTopY) < 1e-6);
+  assert.ok(bengali.coasterScale > biriyani.coasterScale);
 });
 
 test('stepLiquidSlosh stays frozen on dt <= 0 and sloshes toward target gravity slope', () => {

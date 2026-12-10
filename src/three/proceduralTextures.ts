@@ -453,12 +453,12 @@ export function createSaffronRiceTexture(maxAnisotropy: number = 4): {
   roughCanvas.height = size;
   const rCtx = roughCanvas.getContext('2d')!;
 
-  // Warm toasted basmati & ghee undertone (never exposes harsh dark mud between 3D grains)
-  ctx.fillStyle = '#a6824c';
+  // Deep roasted masala & ghee shadow undertone so individual grains pop with crisp 3D depth
+  ctx.fillStyle = '#785124';
   ctx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = '#303030';
+  bCtx.fillStyle = '#242424';
   bCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = '#d4d4d4';
+  rCtx.fillStyle = '#dcdcdc';
   rCtx.fillRect(0, 0, size, size);
 
   let seed = 2025;
@@ -476,9 +476,9 @@ export function createSaffronRiceTexture(maxAnisotropy: number = 4): {
     const g = ctx.createRadialGradient(px, py, 4, px, py, rad);
     g.addColorStop(
       0,
-      field > 0.25 ? 'rgba(217, 119, 6, 0.45)' : 'rgba(222, 198, 152, 0.42)'
+      field > 0.25 ? 'rgba(194, 92, 6, 0.5)' : 'rgba(198, 168, 118, 0.44)'
     );
-    g.addColorStop(1, 'rgba(166, 130, 76, 0)');
+    g.addColorStop(1, 'rgba(120, 81, 36, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(px, py, rad, 0, Math.PI * 2);
@@ -498,29 +498,29 @@ export function createSaffronRiceTexture(maxAnisotropy: number = 4): {
     c.closePath();
   };
 
-  // Natural cooked basmati colors (warm ivory, ghee-butter cream, saffron gold — zero chalk white)
+  // Natural cooked basmati colors (warm ivory, ghee-butter cream, saffron gold — crisp separation)
   const deepShadowPalettes = [
-    ['#d5c29d', '#cbb489', '#decda9'],
-    ['#d4a546', '#c48f2e', '#dfb354'],
-    ['#c26414', '#aa480d', '#ce731b'],
+    ['#c5ae82', '#b99f6f', '#ceb98f'],
+    ['#c69232', '#b57d22', '#d29f3e'],
+    ['#b3540d', '#983d08', '#bf6212'],
   ];
   const midPalettes = [
-    ['#efe2c4', '#e8d7b2', '#f3e9cf'],
-    ['#f5d276', '#ecc156', '#e4b343'],
-    ['#e6861e', '#d66e14', '#c95c0f'],
+    ['#e8d7b2', '#dfd0a5', '#eee0be'],
+    ['#eebc4a', '#e3ac34', '#d89b24'],
+    ['#de7514', '#c95c0c', '#b84c08'],
   ];
   const topPalettes = [
-    ['#f8efe0', '#f4e7ce', '#efe0c0'],
-    ['#fae08a', '#f6cd62', '#efc048'],
-    ['#f08a24', '#e27416', '#d45f10'],
+    ['#f5ead2', '#efe0c0', '#ead8b2'],
+    ['#f6d368', '#f0bf42', '#e5ad2a'],
+    ['#ea801a', '#d86810', '#c7520b'],
   ];
 
   // Four dense overlapping grain passes for a lush fluffy basmati carpet
   const passes = [
-    { count: 9000, palettes: deepShadowPalettes, aoAlpha: 0.28, bumpBase: 82, roughHex: '#9a9a9a', lenMin: 14, lenVar: 9, widMin: 4.0, widVar: 1.5 },
-    { count: 9500, palettes: midPalettes, aoAlpha: 0.26, bumpBase: 140, roughHex: '#6a6a6a', lenMin: 15, lenVar: 9, widMin: 3.8, widVar: 1.4 },
-    { count: 8000, palettes: midPalettes, aoAlpha: 0.22, bumpBase: 175, roughHex: '#525252', lenMin: 15, lenVar: 8, widMin: 3.6, widVar: 1.3 },
-    { count: 6500, palettes: topPalettes, aoAlpha: 0.2, bumpBase: 208, roughHex: '#3e3e3e', lenMin: 15, lenVar: 9, widMin: 3.4, widVar: 1.2 },
+    { count: 10000, palettes: deepShadowPalettes, aoAlpha: 0.42, bumpBase: 76, roughHex: '#a4a4a4', lenMin: 14, lenVar: 9, widMin: 3.8, widVar: 1.4 },
+    { count: 10500, palettes: midPalettes, aoAlpha: 0.38, bumpBase: 138, roughHex: '#727272', lenMin: 15, lenVar: 9, widMin: 3.6, widVar: 1.3 },
+    { count: 8500, palettes: midPalettes, aoAlpha: 0.34, bumpBase: 176, roughHex: '#5a5a5a', lenMin: 15, lenVar: 8, widMin: 3.4, widVar: 1.2 },
+    { count: 7200, palettes: topPalettes, aoAlpha: 0.3, bumpBase: 212, roughHex: '#484848', lenMin: 15, lenVar: 9, widMin: 3.2, widVar: 1.1 },
   ];
 
   for (const pass of passes) {
@@ -539,19 +539,19 @@ export function createSaffronRiceTexture(maxAnisotropy: number = 4): {
       const palette = pass.palettes[pIdx];
       const baseColor = palette[Math.floor(rand() * palette.length)];
 
-      // Albedo with soft warm crevice shadow + gentle ghee shine
+      // Albedo with rich dark crevice shadow + gentle ghee shine
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(flowAngle);
-      ctx.fillStyle = `rgba(92, 54, 18, ${pass.aoAlpha})`;
-      ctx.translate(0.9, 1.1);
-      drawGrainPath(ctx, len * 1.05, wid * 1.1);
+      ctx.fillStyle = `rgba(68, 36, 10, ${pass.aoAlpha})`;
+      ctx.translate(1.0, 1.2);
+      drawGrainPath(ctx, len * 1.06, wid * 1.15);
       ctx.fill();
-      ctx.translate(-0.9, -1.1);
+      ctx.translate(-1.0, -1.2);
 
       const gGrad = ctx.createLinearGradient(-len * 0.5, -wid * 0.5, len * 0.5, wid * 0.5);
       gGrad.addColorStop(0, baseColor);
-      gGrad.addColorStop(0.5, pIdx === 0 ? '#faf2e1' : baseColor);
+      gGrad.addColorStop(0.5, pIdx === 0 ? '#f6ecd5' : baseColor);
       gGrad.addColorStop(1, baseColor);
       ctx.fillStyle = gGrad;
       drawGrainPath(ctx, len, wid);
@@ -664,10 +664,10 @@ export function createMintLeafMaps(maxAnisotropy: number = 4): {
   const bCtx = bumpCanvas.getContext('2d')!;
 
   const baseGrad = ctx.createLinearGradient(0, size, 0, 0);
-  baseGrad.addColorStop(0, '#14532d');
-  baseGrad.addColorStop(0.45, '#166534');
-  baseGrad.addColorStop(0.85, '#15803d');
-  baseGrad.addColorStop(1, '#22a14d');
+  baseGrad.addColorStop(0, '#092e18');
+  baseGrad.addColorStop(0.45, '#0f4725');
+  baseGrad.addColorStop(0.85, '#145c30');
+  baseGrad.addColorStop(1, '#1a753d');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, size, size);
 
@@ -958,8 +958,8 @@ export function createCopperHammeredMaps(maxAnisotropy: number = 4): {
   bumpMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
 } {
-  const w = 1024;
-  const h = 512;
+  const w = 512;
+  const h = 256;
   const albedoCanvas = document.createElement('canvas');
   albedoCanvas.width = w;
   albedoCanvas.height = h;
@@ -975,94 +975,138 @@ export function createCopperHammeredMaps(maxAnisotropy: number = 4): {
   roughCanvas.height = h;
   const rCtx = roughCanvas.getContext('2d')!;
 
-  // Rich hand-forged copper heat-patina (charcoal-burnished base -> deep rose-bronze belly -> warm copper rim)
-  const patGrad = aCtx.createLinearGradient(0, h, 0, 0);
-  patGrad.addColorStop(0, '#3d1507');
-  patGrad.addColorStop(0.18, '#7a3113');
-  patGrad.addColorStop(0.52, '#bd592c');
-  patGrad.addColorStop(0.86, '#d97643');
-  patGrad.addColorStop(1, '#ba5a2d');
-  aCtx.fillStyle = patGrad;
-  aCtx.fillRect(0, 0, w, h);
-
-  bCtx.fillStyle = '#888888';
-  bCtx.fillRect(0, 0, w, h);
-  rCtx.fillStyle = '#5c5c5c';
-  rCtx.fillRect(0, 0, w, h);
-
-  // Fine artisanal lathe-spinning brush streaks
-  for (let y = 0; y < h; y++) {
-    const a = y % 3 === 0 ? 0.045 : 0.02;
-    aCtx.fillStyle = y % 2 === 0 ? `rgba(255,215,180,${a})` : `rgba(45,12,4,${a})`;
-    aCtx.fillRect(0, y, w, 1);
-  }
-
   let seed = 777;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
     return seed / 4294967296;
   };
 
-  // Multi-scale crisp hand-hammered copper planishing facets wrapping cleanly across X
-  for (let i = 0; i < 1450; i++) {
-    const x = rand() * w;
-    const y = rand() * h;
-    const r = 6 + rand() * 9;
-    const warm = rand() > 0.48;
-
-    for (let ox = -1; ox <= 1; ox++) {
-      const dx = x + ox * w;
-
-      const ag = aCtx.createRadialGradient(dx - r * 0.15, y - r * 0.15, 0, dx, y, r);
-      ag.addColorStop(0, warm ? 'rgba(255,204,164,0.09)' : 'rgba(72,22,7,0.11)');
-      ag.addColorStop(0.7, 'rgba(35,10,3,0.05)');
-      ag.addColorStop(1, 'rgba(0,0,0,0)');
-      aCtx.fillStyle = ag;
-      aCtx.beginPath();
-      aCtx.arc(dx, y, r, 0, Math.PI * 2);
-      aCtx.fill();
-
-      const bg = bCtx.createRadialGradient(dx, y, 0, dx, y, r);
-      bg.addColorStop(0, '#505050');
-      bg.addColorStop(0.72, '#aeaeae');
-      bg.addColorStop(0.9, '#c6c6c6');
-      bg.addColorStop(1, 'rgba(136,136,136,0)');
-      bCtx.fillStyle = bg;
-      bCtx.beginPath();
-      bCtx.arc(dx, y, r, 0, Math.PI * 2);
-      bCtx.fill();
-
-      rCtx.fillStyle = `rgba(${Math.round(52 + rand() * 44)}, ${Math.round(52 + rand() * 44)}, ${Math.round(52 + rand() * 44)}, 0.32)`;
-      rCtx.beginPath();
-      rCtx.arc(dx, y, r * 0.82, 0, Math.PI * 2);
-      rCtx.fill();
+  // True seamless Voronoi cellular planished facets (eliminates blurry circular polka-dots)
+  const cellsX = 20;
+  const cellsY = 12;
+  const cellPxX = new Float32Array(cellsX * cellsY);
+  const cellPxY = new Float32Array(cellsX * cellsY);
+  const cellTint = new Float32Array(cellsX * cellsY);
+  for (let cy = 0; cy < cellsY; cy++) {
+    for (let cx = 0; cx < cellsX; cx++) {
+      const idx = cy * cellsX + cx;
+      const stagger = (cy % 2) * 0.5;
+      cellPxX[idx] = (cx + stagger + 0.16 + rand() * 0.68) * (w / cellsX);
+      cellPxY[idx] = (cy + 0.16 + rand() * 0.68) * (h / cellsY);
+      cellTint[idx] = (rand() - 0.5) * 0.08;
     }
   }
 
-  // Lower flame soot patina roughness variance
-  const sootRough = rCtx.createLinearGradient(0, h, 0, h * 0.68);
-  sootRough.addColorStop(0, 'rgba(180,180,180,0.45)');
-  sootRough.addColorStop(1, 'rgba(180,180,180,0)');
-  rCtx.fillStyle = sootRough;
-  rCtx.fillRect(0, h * 0.68, w, h * 0.32);
+  const aImg = aCtx.createImageData(w, h);
+  const bImg = bCtx.createImageData(w, h);
+  const rImg = rCtx.createImageData(w, h);
+  const cellW = w / cellsX;
+  const cellH = h / cellsY;
+
+  for (let py = 0; py < h; py++) {
+    const vFromBottom = 1 - py / h;
+    let baseR: number;
+    let baseG: number;
+    let baseB: number;
+    if (vFromBottom < 0.18) {
+      const t = vFromBottom / 0.18;
+      baseR = 54 + t * (132 - 54);
+      baseG = 22 + t * (52 - 22);
+      baseB = 10 + t * (20 - 10);
+    } else if (vFromBottom < 0.55) {
+      const t = (vFromBottom - 0.18) / 0.37;
+      baseR = 132 + t * (204 - 132);
+      baseG = 52 + t * (94 - 52);
+      baseB = 20 + t * (44 - 20);
+    } else {
+      const t = (vFromBottom - 0.55) / 0.45;
+      baseR = 204 + t * (216 - 204);
+      baseG = 94 + t * (112 - 94);
+      baseB = 44 + t * (58 - 44);
+    }
+
+    const latheNoise = Math.sin(py * 2.2) * 2.5 + Math.cos(py * 5.1) * 1.4;
+    const gx = Math.floor(py / cellH);
+
+    for (let px = 0; px < w; px++) {
+      const colCell = Math.floor(px / cellW);
+      let d1 = 1e9;
+      let d2 = 1e9;
+      let bestTint = 0;
+
+      for (let oy = -1; oy <= 1; oy++) {
+        const ncy = gx + oy;
+        if (ncy < 0 || ncy >= cellsY) continue;
+        for (let ox = -1; ox <= 1; ox++) {
+          const ncx = (colCell + ox + cellsX) % cellsX;
+          const idx = ncy * cellsX + ncx;
+          let dx = px - cellPxX[idx];
+          if (dx > w * 0.5) dx -= w;
+          else if (dx < -w * 0.5) dx += w;
+          const dy = py - cellPxY[idx];
+          const dist = Math.hypot(dx, dy);
+          if (dist < d1) {
+            d2 = d1;
+            d1 = dist;
+            bestTint = cellTint[idx];
+          } else if (dist < d2) {
+            d2 = dist;
+          }
+        }
+      }
+
+      const normDist = Math.min(1, d1 / (cellW * 0.72));
+      const edgeProx = Math.max(0, 1 - (d2 - d1) / 3.2);
+      const bumpVal = Math.max(
+        30,
+        Math.min(246, Math.round(74 + Math.pow(normDist, 1.45) * 126 + edgeProx * 44))
+      );
+
+      const heatTone = 1 + bestTint + edgeProx * 0.08 - (1 - normDist) * 0.025;
+      const off = (py * w + px) * 4;
+      aImg.data[off] = Math.max(0, Math.min(255, Math.round(baseR * heatTone + latheNoise)));
+      aImg.data[off + 1] = Math.max(0, Math.min(255, Math.round(baseG * heatTone + latheNoise * 0.55)));
+      aImg.data[off + 2] = Math.max(0, Math.min(255, Math.round(baseB * heatTone + latheNoise * 0.3)));
+      aImg.data[off + 3] = 255;
+
+      bImg.data[off] = bumpVal;
+      bImg.data[off + 1] = bumpVal;
+      bImg.data[off + 2] = bumpVal;
+      bImg.data[off + 3] = 255;
+
+      const baseRough = vFromBottom < 0.22 ? 158 - (vFromBottom / 0.22) * 86 : 60;
+      const roughVal = Math.max(
+        34,
+        Math.min(210, Math.round(baseRough + (1 - normDist) * 18 - edgeProx * 16 + bestTint * 45))
+      );
+      rImg.data[off] = roughVal;
+      rImg.data[off + 1] = roughVal;
+      rImg.data[off + 2] = roughVal;
+      rImg.data[off + 3] = 255;
+    }
+  }
+
+  aCtx.putImageData(aImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
 
   const map = new THREE.CanvasTexture(albedoCanvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.ClampToEdgeWrapping;
-  map.repeat.set(1.5, 1);
+  map.repeat.set(2, 1);
   map.anisotropy = maxAnisotropy;
 
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.ClampToEdgeWrapping;
-  bumpMap.repeat.set(1.5, 1);
+  bumpMap.repeat.set(2, 1);
   bumpMap.anisotropy = maxAnisotropy;
 
   const roughnessMap = new THREE.CanvasTexture(roughCanvas);
   roughnessMap.wrapS = THREE.RepeatWrapping;
   roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
-  roughnessMap.repeat.set(1.5, 1);
+  roughnessMap.repeat.set(2, 1);
 
   return { map, bumpMap, roughnessMap };
 }
@@ -2127,6 +2171,122 @@ export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
     return canvas.toDataURL('image/png');
   }
 
+  if (flavor === 'bengali') {
+    // Ground plate shadow
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 3, 290, 82, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Scalloped white porcelain dinner plate (tilted 3/4 view)
+    ctx.save();
+    ctx.translate(cx, 232);
+    const scallops = 24;
+    ctx.beginPath();
+    for (let i = 0; i <= 120; i++) {
+      const a = (i / 120) * Math.PI * 2;
+      const flute = 1 + 0.035 * Math.cos(a * scallops);
+      const px = Math.cos(a) * 84 * flute;
+      const py = Math.sin(a) * 52 * flute;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    const plateGrad = ctx.createRadialGradient(-18, -14, 12, 0, 0, 90);
+    plateGrad.addColorStop(0, '#ffffff');
+    plateGrad.addColorStop(0.76, '#f8fafc');
+    plateGrad.addColorStop(1, '#cbd5e1');
+    ctx.fillStyle = plateGrad;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148,163,184,0.65)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Inner bright ivory & sunny saffron-yellow basmati bed
+    const riceGrad = ctx.createRadialGradient(-10, -8, 10, 0, 2, 74);
+    riceGrad.addColorStop(0, '#fefce8');
+    riceGrad.addColorStop(0.55, '#fde047');
+    riceGrad.addColorStop(1, '#eab308');
+    ctx.fillStyle = riceGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, -4, 68, 42, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    for (let i = 0; i < 42; i++) {
+      const rx = Math.sin(i * 17.3) * 54;
+      const ry = Math.cos(i * 11.7) * 30 - 4;
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(i * 0.9);
+      ctx.fillStyle = i % 2 === 0 ? '#fffbeb' : '#eab308';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 5.5, 1.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Kolkata braised golden-tan chicken leg piece (left)
+    ctx.save();
+    ctx.translate(-26, -6);
+    ctx.rotate(0.52);
+    ctx.fillStyle = '#f3ead3';
+    ctx.beginPath();
+    ctx.roundRect(10, -4, 22, 8, 3);
+    ctx.fill();
+    const chGrad = ctx.createRadialGradient(-8, -4, 2, -6, 0, 22);
+    chGrad.addColorStop(0, '#dfba84');
+    chGrad.addColorStop(0.55, '#b67d44');
+    chGrad.addColorStop(1, '#78481d');
+    ctx.fillStyle = chGrad;
+    ctx.beginPath();
+    ctx.ellipse(-6, 0, 20, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Whole boiled white egg (top-right)
+    ctx.save();
+    ctx.translate(16, -24);
+    ctx.rotate(0.28);
+    const eggGrad = ctx.createRadialGradient(-4, -5, 2, 0, 0, 18);
+    eggGrad.addColorStop(0, '#ffffff');
+    eggGrad.addColorStop(0.75, '#f5efe2');
+    eggGrad.addColorStop(1, '#d6cbb8');
+    ctx.fillStyle = eggGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 14, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Signature golden-yellow braised Bengali aloo (bottom-right)
+    ctx.save();
+    ctx.translate(22, 6);
+    const alooGrad = ctx.createRadialGradient(-6, -6, 2, 0, 0, 24);
+    alooGrad.addColorStop(0, '#facc15');
+    alooGrad.addColorStop(0.65, '#ca8a04');
+    alooGrad.addColorStop(1, '#92400e');
+    ctx.fillStyle = alooGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 22, 18, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+
+    // Crisp label pill on warm lower rim
+    ctx.fillStyle = 'rgba(28, 16, 4, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(cx - 56, 294, 112, 28, 12);
+    ctx.fill();
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 11px Manrope, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ALOO · EGG · DUM', cx, 312);
+
+    return canvas.toDataURL('image/png');
+  }
+
   const isBlue = flavor === 'blue';
   const bodyW = 114;
   const bodyX = cx - bodyW / 2;
@@ -2436,20 +2596,20 @@ export function createChickenDrumstickMaps(maxAnisotropy: number = 4): {
   roughCanvas.height = size;
   const rCtx = roughCanvas.getContext('2d')!;
 
-  // Rich oven/tandoor browned chicken skin with warm spiced turmeric-paprika-ghee marbling
+  // Rich oven/tandoor browned chicken skin with fibrous muscle strands & seared spice char
   const baseGrad = dCtx.createLinearGradient(0, 0, 0, size);
-  baseGrad.addColorStop(0, '#9c3a14');
-  baseGrad.addColorStop(0.32, '#b84b18');
-  baseGrad.addColorStop(0.66, '#a33e12');
-  baseGrad.addColorStop(1, '#7c2b0d');
+  baseGrad.addColorStop(0, '#8c300e');
+  baseGrad.addColorStop(0.32, '#a84214');
+  baseGrad.addColorStop(0.66, '#94350e');
+  baseGrad.addColorStop(1, '#6e2308');
   dCtx.fillStyle = baseGrad;
   dCtx.fillRect(0, 0, size, size);
 
-  bCtx.fillStyle = '#808080';
+  bCtx.fillStyle = '#787878';
   bCtx.fillRect(0, 0, size, size);
 
-  // Satin roasted skin roughness base (0.42..0.62, avoids plastic gloss)
-  rCtx.fillStyle = '#767676';
+  // Realistic roasted skin roughness base (avoids plastic shine)
+  rCtx.fillStyle = '#929292';
   rCtx.fillRect(0, 0, size, size);
 
   let seed = 88421;
@@ -2457,6 +2617,30 @@ export function createChickenDrumstickMaps(maxAnisotropy: number = 4): {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
+
+  // Longitudinal fibrous poultry meat grain & roasted baste ridges
+  for (let i = 0; i < 620; i++) {
+    const x = rand() * size;
+    const len = 36 + rand() * 84;
+    const y = rand() * size;
+    const dark = rand() > 0.45;
+    drawSeamless(size, x, y, (dx, dy) => {
+      dCtx.strokeStyle = dark ? 'rgba(66, 16, 4, 0.28)' : 'rgba(222, 126, 42, 0.24)';
+      dCtx.lineWidth = 1.2 + rand() * 2.2;
+      dCtx.lineCap = 'round';
+      dCtx.beginPath();
+      dCtx.moveTo(dx, dy);
+      dCtx.quadraticCurveTo(dx + (rand() - 0.5) * 8, dy + len * 0.5, dx + (rand() - 0.5) * 6, dy + len);
+      dCtx.stroke();
+
+      bCtx.strokeStyle = dark ? 'rgba(54,54,54,0.34)' : 'rgba(182,182,182,0.34)';
+      bCtx.lineWidth = 1.4 + rand() * 1.8;
+      bCtx.beginPath();
+      bCtx.moveTo(dx, dy);
+      bCtx.lineTo(dx + (rand() - 0.5) * 6, dy + len);
+      bCtx.stroke();
+    });
+  }
 
   // Savory tandoori roast browning & ghee baste blotches
   for (let i = 0; i < 90; i++) {
@@ -2472,17 +2656,17 @@ export function createChickenDrumstickMaps(maxAnisotropy: number = 4): {
       dCtx.rotate(rot);
       const g = dCtx.createRadialGradient(0, 0, 2, 0, 0, rx);
       if (mode > 0.65) {
-        g.addColorStop(0, 'rgba(64, 14, 6, 0.54)');
-        g.addColorStop(0.6, 'rgba(110, 34, 12, 0.28)');
-        g.addColorStop(1, 'rgba(110, 34, 12, 0)');
+        g.addColorStop(0, 'rgba(54, 12, 4, 0.54)');
+        g.addColorStop(0.6, 'rgba(104, 30, 10, 0.28)');
+        g.addColorStop(1, 'rgba(104, 30, 10, 0)');
       } else if (mode > 0.3) {
-        g.addColorStop(0, 'rgba(218, 124, 34, 0.36)');
-        g.addColorStop(0.65, 'rgba(184, 78, 22, 0.16)');
-        g.addColorStop(1, 'rgba(184, 78, 22, 0)');
+        g.addColorStop(0, 'rgba(208, 114, 28, 0.36)');
+        g.addColorStop(0.65, 'rgba(174, 72, 18, 0.16)');
+        g.addColorStop(1, 'rgba(174, 72, 18, 0)');
       } else {
-        g.addColorStop(0, 'rgba(240, 178, 92, 0.28)');
-        g.addColorStop(0.7, 'rgba(205, 118, 44, 0.12)');
-        g.addColorStop(1, 'rgba(205, 118, 44, 0)');
+        g.addColorStop(0, 'rgba(232, 162, 74, 0.26)');
+        g.addColorStop(0.7, 'rgba(195, 108, 36, 0.12)');
+        g.addColorStop(1, 'rgba(195, 108, 36, 0)');
       }
       dCtx.fillStyle = g;
       dCtx.scale(1, ry / rx);
@@ -2491,7 +2675,7 @@ export function createChickenDrumstickMaps(maxAnisotropy: number = 4): {
       dCtx.fill();
       dCtx.restore();
 
-      rCtx.fillStyle = mode > 0.65 ? 'rgba(165,165,165,0.34)' : 'rgba(54,54,54,0.32)';
+      rCtx.fillStyle = mode > 0.65 ? 'rgba(175,175,175,0.34)' : 'rgba(68,68,68,0.28)';
       rCtx.beginPath();
       rCtx.ellipse(dx, dy, rx * 0.65, ry * 0.65, rot, 0, Math.PI * 2);
       rCtx.fill();
@@ -2505,12 +2689,12 @@ export function createChickenDrumstickMaps(maxAnisotropy: number = 4): {
     const r = 1.6 + rand() * 4.2;
     drawSeamless(size, x, y, (dx, dy) => {
       const shade = rand() > 0.45 ? 175 : 78;
-      bCtx.fillStyle = `rgba(${shade},${shade},${shade},0.46)`;
+      bCtx.fillStyle = `rgba(${shade},${shade},${shade},0.48)`;
       bCtx.beginPath();
       bCtx.arc(dx, dy, r, 0, Math.PI * 2);
       bCtx.fill();
 
-      dCtx.fillStyle = rand() > 0.45 ? 'rgba(245,180,96,0.16)' : 'rgba(58,12,5,0.22)';
+      dCtx.fillStyle = rand() > 0.45 ? 'rgba(240,170,84,0.16)' : 'rgba(52,10,4,0.24)';
       dCtx.beginPath();
       dCtx.arc(dx, dy, r * 0.9, 0, Math.PI * 2);
       dCtx.fill();
@@ -2542,6 +2726,356 @@ export function createChickenDrumstickMaps(maxAnisotropy: number = 4): {
       bCtx.fillStyle = 'rgba(210,210,210,0.48)';
       bCtx.beginPath();
       bCtx.ellipse(dx, dy, rx, ry, rot, 0, Math.PI * 2);
+      bCtx.fill();
+    });
+  }
+
+  const map = new THREE.CanvasTexture(diffCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = maxAnisotropy;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = maxAnisotropy;
+
+  return { map, bumpMap, roughnessMap };
+}
+
+function createOffscreenCanvas(width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+/**
+ * Generates planar Kolkata / Bengali Biryani steamed basmati maps:
+ * airy ivory-white & sunny saffron-yellow marbling with subtle ghee luster and zero dark masala muddiness.
+ */
+export function createBengaliRiceTexture(maxAnisotropy: number): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 1024;
+  const diffCanvas = createOffscreenCanvas(size, size);
+  const bumpCanvas = createOffscreenCanvas(size, size);
+  const roughCanvas = createOffscreenCanvas(size, size);
+
+  const dCtx = diffCanvas.getContext('2d')!;
+  const bCtx = bumpCanvas.getContext('2d')!;
+  const rCtx = roughCanvas.getContext('2d')!;
+
+  let seed = 7711;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  dCtx.fillStyle = '#a4894d';
+  dCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#383838';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#a4a4a4';
+  rCtx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 42; i++) {
+    const px = rand() * size;
+    const py = rand() * size;
+    const rad = 110 + rand() * 190;
+    const patch = dCtx.createRadialGradient(px, py, 10, px, py, rad);
+    if (rand() > 0.42) {
+      patch.addColorStop(0, 'rgba(202, 138, 4, 0.42)');
+      patch.addColorStop(1, 'rgba(202, 138, 4, 0)');
+    } else {
+      patch.addColorStop(0, 'rgba(232, 214, 168, 0.36)');
+      patch.addColorStop(1, 'rgba(232, 214, 168, 0)');
+    }
+    dCtx.fillStyle = patch;
+    dCtx.fillRect(0, 0, size, size);
+  }
+
+  for (let pass = 0; pass < 3; pass++) {
+    const count = pass === 0 ? 11500 : pass === 1 ? 11000 : 9000;
+    for (let i = 0; i < count; i++) {
+      const gx = rand() * size;
+      const gy = rand() * size;
+      const nx = (gx / size - 0.5) * 2;
+      const ny = (gy / size - 0.5) * 2;
+      const angle = Math.sin(nx * 5.2 + ny * 3.8) * 1.1 + (rand() - 0.5) * 2.5;
+      const len = 13 + rand() * 9;
+      const wid = 3.0 + rand() * 1.6;
+
+      const swirl =
+        Math.sin(nx * 4.5 + Math.cos(ny * 4.2) * 1.3) * 0.55 +
+        Math.cos(ny * 5.8 - Math.sin(nx * 3.9) * 1.2) * 0.45 +
+        (rand() - 0.5) * 0.55;
+
+      let baseCol: string;
+      let coreCol: string;
+      if (swirl > 0.1) {
+        baseCol = pass === 0 ? '#b47808' : '#d49a0c';
+        coreCol = pass === 2 ? '#f3c623' : '#e4ae14';
+      } else if (swirl > -0.18) {
+        baseCol = pass === 0 ? '#ceb060' : '#e6ca72';
+        coreCol = '#f7e59d';
+      } else {
+        baseCol = pass === 0 ? '#d8ccb0' : '#ece2c8';
+        coreCol = '#f8f2e2';
+      }
+
+      dCtx.save();
+      dCtx.translate(gx, gy);
+      dCtx.rotate(angle);
+      dCtx.fillStyle = 'rgba(72, 46, 12, 0.36)';
+      dCtx.beginPath();
+      dCtx.ellipse(0.9, 1.1, len * 0.52, wid * 0.56, 0, 0, Math.PI * 2);
+      dCtx.fill();
+
+      dCtx.fillStyle = baseCol;
+      dCtx.beginPath();
+      dCtx.ellipse(0, 0, len * 0.5, wid * 0.5, 0, 0, Math.PI * 2);
+      dCtx.fill();
+      dCtx.fillStyle = coreCol;
+      dCtx.beginPath();
+      dCtx.ellipse(0, -wid * 0.08, len * 0.36, wid * 0.25, 0, 0, Math.PI * 2);
+      dCtx.fill();
+      dCtx.restore();
+
+      bCtx.save();
+      bCtx.translate(gx, gy);
+      bCtx.rotate(angle);
+      bCtx.fillStyle = pass === 2 ? '#e2e2e2' : '#bcbcbc';
+      bCtx.beginPath();
+      bCtx.ellipse(0, 0, len * 0.48, wid * 0.48, 0, 0, Math.PI * 2);
+      bCtx.fill();
+      bCtx.restore();
+
+      rCtx.save();
+      rCtx.translate(gx, gy);
+      rCtx.rotate(angle);
+      rCtx.fillStyle = rand() > 0.45 ? '#6e6e6e' : '#868686';
+      rCtx.beginPath();
+      rCtx.ellipse(0, 0, len * 0.48, wid * 0.48, 0, 0, Math.PI * 2);
+      rCtx.fill();
+      rCtx.restore();
+    }
+  }
+
+  const map = new THREE.CanvasTexture(diffCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = maxAnisotropy;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = maxAnisotropy;
+
+  return { map, bumpMap, roughnessMap };
+}
+
+/**
+ * Generates golden turmeric-saffron simmered Bengali Chandramukhi Potato (Aloo) PBR maps.
+ */
+export function createGoldenAlooMaps(maxAnisotropy: number): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const diffCanvas = createOffscreenCanvas(size, size);
+  const bumpCanvas = createOffscreenCanvas(size, size);
+  const roughCanvas = createOffscreenCanvas(size, size);
+
+  const dCtx = diffCanvas.getContext('2d')!;
+  const bCtx = bumpCanvas.getContext('2d')!;
+  const rCtx = roughCanvas.getContext('2d')!;
+
+  let seed = 8821;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  dCtx.fillStyle = '#c87e0c';
+  dCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#888888';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#686868';
+  rCtx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 160; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rx = 16 + rand() * 38;
+    const ry = 14 + rand() * 32;
+    const rot = rand() * Math.PI;
+    const tint = rand();
+    const col =
+      tint < 0.4
+        ? 'rgba(146, 74, 8, 0.36)'
+        : tint < 0.76
+        ? 'rgba(210, 134, 10, 0.32)'
+        : 'rgba(235, 166, 20, 0.28)';
+    drawSeamless(size, x, y, (dx, dy) => {
+      dCtx.save();
+      dCtx.translate(dx, dy);
+      dCtx.rotate(rot);
+      dCtx.fillStyle = col;
+      dCtx.beginPath();
+      dCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      dCtx.fill();
+      dCtx.restore();
+
+      rCtx.save();
+      rCtx.translate(dx, dy);
+      rCtx.rotate(rot);
+      rCtx.fillStyle = tint < 0.4 ? 'rgba(76,76,76,0.26)' : 'rgba(118,118,118,0.22)';
+      rCtx.beginPath();
+      rCtx.ellipse(0, 0, rx * 0.8, ry * 0.8, 0, 0, Math.PI * 2);
+      rCtx.fill();
+      rCtx.restore();
+    });
+  }
+
+  for (let i = 0; i < 420; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 1.2 + rand() * 3.4;
+    drawSeamless(size, x, y, (dx, dy) => {
+      bCtx.fillStyle = rand() > 0.5 ? 'rgba(155,155,155,0.4)' : 'rgba(90,90,90,0.4)';
+      bCtx.beginPath();
+      bCtx.arc(dx, dy, r, 0, Math.PI * 2);
+      bCtx.fill();
+    });
+  }
+
+  const map = new THREE.CanvasTexture(diffCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = maxAnisotropy;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = maxAnisotropy;
+
+  return { map, bumpMap, roughnessMap };
+}
+
+/**
+ * Generates golden-tan Kolkata kewra & yogurt braised chicken drumstick PBR maps.
+ */
+export function createBengaliChickenMaps(maxAnisotropy: number): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const diffCanvas = createOffscreenCanvas(size, size);
+  const bumpCanvas = createOffscreenCanvas(size, size);
+  const roughCanvas = createOffscreenCanvas(size, size);
+
+  const dCtx = diffCanvas.getContext('2d')!;
+  const bCtx = bumpCanvas.getContext('2d')!;
+  const rCtx = roughCanvas.getContext('2d')!;
+
+  let seed = 9341;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  dCtx.fillStyle = '#ad7c49';
+  dCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#8e8e8e';
+  rCtx.fillRect(0, 0, size, size);
+
+  // Longitudinal fibrous cooked chicken muscle grain
+  for (let i = 0; i < 480; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 30 + rand() * 75;
+    const dark = rand() > 0.45;
+    drawSeamless(size, x, y, (dx, dy) => {
+      dCtx.strokeStyle = dark ? 'rgba(84, 46, 18, 0.28)' : 'rgba(220, 178, 124, 0.24)';
+      dCtx.lineWidth = 1.2 + rand() * 2.0;
+      dCtx.beginPath();
+      dCtx.moveTo(dx, dy);
+      dCtx.quadraticCurveTo(dx + (rand() - 0.5) * 6, dy + len * 0.5, dx + (rand() - 0.5) * 5, dy + len);
+      dCtx.stroke();
+
+      bCtx.strokeStyle = dark ? 'rgba(58,58,58,0.34)' : 'rgba(176,176,176,0.34)';
+      bCtx.lineWidth = 1.4 + rand() * 1.6;
+      bCtx.beginPath();
+      bCtx.moveTo(dx, dy);
+      bCtx.lineTo(dx + (rand() - 0.5) * 5, dy + len);
+      bCtx.stroke();
+    });
+  }
+
+  for (let i = 0; i < 200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rx = 14 + rand() * 34;
+    const ry = 10 + rand() * 24;
+    const rot = rand() * Math.PI;
+    const roll = rand();
+    const col =
+      roll < 0.38
+        ? 'rgba(104, 58, 22, 0.36)'
+        : roll < 0.72
+        ? 'rgba(202, 152, 92, 0.32)'
+        : 'rgba(148, 96, 48, 0.3)';
+    drawSeamless(size, x, y, (dx, dy) => {
+      dCtx.save();
+      dCtx.translate(dx, dy);
+      dCtx.rotate(rot);
+      dCtx.fillStyle = col;
+      dCtx.beginPath();
+      dCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      dCtx.fill();
+      dCtx.restore();
+
+      rCtx.fillStyle = roll < 0.38 ? 'rgba(108,108,108,0.26)' : 'rgba(148,148,148,0.22)';
+      rCtx.beginPath();
+      rCtx.ellipse(dx, dy, rx * 0.7, ry * 0.7, rot, 0, Math.PI * 2);
+      rCtx.fill();
+    });
+  }
+
+  for (let i = 0; i < 650; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 1.4 + rand() * 3.5;
+    drawSeamless(size, x, y, (dx, dy) => {
+      const s = rand() > 0.45 ? 168 : 82;
+      bCtx.fillStyle = `rgba(${s},${s},${s},0.42)`;
+      bCtx.beginPath();
+      bCtx.arc(dx, dy, r, 0, Math.PI * 2);
       bCtx.fill();
     });
   }

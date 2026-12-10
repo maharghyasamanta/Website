@@ -205,14 +205,35 @@ export interface TablePlacementResult {
  * sit cleanly on the coaster.
  */
 export function computeTablePlacement(
-  item: boolean | 'classic' | 'blue' | 'campa' | 'biriyani',
+  item: boolean | 'classic' | 'blue' | 'campa' | 'biriyani' | 'bengali',
   tableTopY: number = -1.16,
   coasterThickness: number = 0.036
 ): TablePlacementResult {
   const kind = typeof item === 'boolean' ? (item ? 'biriyani' : 'classic') : item;
-  const scale = kind === 'biriyani' ? 1.38 : kind === 'campa' ? 0.78 : 0.94;
-  const baseOffsetLocal = kind === 'biriyani' ? 0.86 : kind === 'campa' ? 1.52 : 1.28;
-  const coasterScale = kind === 'biriyani' ? 1.62 : kind === 'campa' ? 0.9 : 1.0;
+  const scale =
+    kind === 'bengali'
+      ? 1.18
+      : kind === 'biriyani'
+      ? 1.38
+      : kind === 'campa'
+      ? 0.78
+      : 0.94;
+  const baseOffsetLocal =
+    kind === 'bengali'
+      ? 0.068
+      : kind === 'biriyani'
+      ? 0.86
+      : kind === 'campa'
+      ? 1.52
+      : 1.28;
+  const coasterScale =
+    kind === 'bengali'
+      ? 1.82
+      : kind === 'biriyani'
+      ? 1.62
+      : kind === 'campa'
+      ? 0.9
+      : 1.0;
   const coasterTopY = tableTopY + coasterThickness;
   return {
     scale,

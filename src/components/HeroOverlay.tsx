@@ -22,6 +22,7 @@ export default function HeroOverlay({
       blue: createCardCanThumbnailDataUrl('blue'),
       campa: createCardCanThumbnailDataUrl('campa'),
       biriyani: createCardCanThumbnailDataUrl('biriyani'),
+      bengali: createCardCanThumbnailDataUrl('bengali'),
     }),
     []
   );
@@ -66,10 +67,10 @@ export default function HeroOverlay({
         </div>
       </div>
 
-      {/* Right Column: 4-Item Carousel Cards + Arrows + Side Headline */}
-      <div className="flex flex-col items-end justify-between py-6 w-[456px] max-md:w-full max-md:items-center max-md:py-0 max-md:mt-auto">
+      {/* Right Column: 5-Item Carousel Cards + Arrows + Side Headline */}
+      <div className="flex flex-col items-end justify-between py-6 w-[536px] max-md:w-full max-md:items-center max-md:py-0 max-md:mt-auto">
         <div className="pointer-events-auto flex flex-col items-end gap-4 max-md:items-center mt-10 max-md:mt-14">
-          <div className="flex items-end gap-2.5 max-md:gap-1.5">
+          <div className="flex items-end gap-2 max-md:gap-1.5">
             {FLAVOR_ORDER.map((id) => {
               const item = FLAVORS[id];
               const active = flavor === id;
@@ -81,16 +82,16 @@ export default function HeroOverlay({
                   disabled={isSwitching}
                   aria-pressed={active}
                   data-flavor={id}
-                  className={`flavor-card ${active ? 'active' : ''} relative flex w-[108px] max-md:w-[80px] flex-col items-center gap-2.5 max-md:gap-1 rounded-[24px] max-md:rounded-[18px] px-2 max-md:px-1.5 pt-12 max-md:pt-9 pb-3 max-md:pb-2.5 text-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbcfe8]`}
+                  className={`flavor-card ${active ? 'active' : ''} relative flex w-[100px] max-md:w-[68px] flex-col items-center gap-2 max-md:gap-1 rounded-[22px] max-md:rounded-[16px] px-1.5 max-md:px-1 pt-11 max-md:pt-8 pb-3 max-md:pb-2 text-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbcfe8]`}
                 >
                   <img
                     src={thumbnails[id]}
                     alt={`${item.name} preview`}
-                    className={`flavor-card-img -mt-20 max-md:-mt-14 w-[92px] max-md:w-[64px] h-auto drop-shadow-[0_18px_30px_rgba(0,0,0,0.5)] ${
+                    className={`flavor-card-img -mt-20 max-md:-mt-14 w-[86px] max-md:w-[58px] h-auto drop-shadow-[0_18px_30px_rgba(0,0,0,0.5)] ${
                       id === 'blue' ? 'brightness-90' : ''
                     }`}
                   />
-                  <div className="flex flex-col gap-0.5 text-[11px] max-md:text-[10px] w-full">
+                  <div className="flex flex-col gap-0.5 text-[10.5px] max-md:text-[9.5px] w-full">
                     <span className="font-semibold tracking-tight text-white whitespace-nowrap">
                       {item.name}
                     </span>

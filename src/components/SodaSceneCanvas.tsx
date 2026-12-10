@@ -24,11 +24,15 @@ import {
   createContactShadowTexture,
   createIceCrystalMaps,
   createChickenDrumstickMaps,
+  createBengaliRiceTexture,
+  createGoldenAlooMaps,
+  createBengaliChickenMaps,
 } from '../three/proceduralTextures';
 import {
   createSodaCanRig,
   createCampaBottleRig,
   createBiriyaniHandiRig,
+  createBengaliBiryaniRig,
   createSharedBerryResources,
   createCompositeBerryGroup,
   createCompositeLeafGroup,
@@ -341,12 +345,17 @@ export default function SodaSceneCanvas({
     const contactShadowTex = createContactShadowTexture();
     const iceMaps = createIceCrystalMaps();
     const chickenMaps = createChickenDrumstickMaps(maxAniso);
+    const bengaliRiceMaps = createBengaliRiceTexture(maxAniso);
+    const goldenAlooMaps = createGoldenAlooMaps(maxAniso);
+    const bengaliChickenMaps = createBengaliChickenMaps(maxAniso);
 
     const canPivot = new THREE.Group();
     const initialFlavor = stateRef.current.flavor;
     const initTablePlacement = computeTablePlacement(initialFlavor);
     canPivot.rotation.z = initialIsTable
       ? 0
+      : initialFlavor === 'bengali'
+      ? -0.06
       : initialFlavor === 'biriyani'
       ? -0.14
       : initialFlavor === 'campa'
@@ -355,6 +364,8 @@ export default function SodaSceneCanvas({
     canPivot.scale.setScalar(
       initialIsTable
         ? initTablePlacement.scale
+        : initialFlavor === 'bengali'
+        ? 1.32
         : initialFlavor === 'biriyani'
         ? 1.48
         : initialFlavor === 'campa'
@@ -381,11 +392,20 @@ export default function SodaSceneCanvas({
       mintMaps,
       chickenMaps
     );
+    const bengaliRig = createBengaliBiryaniRig(
+      bengaliRiceMaps,
+      bengaliChickenMaps,
+      goldenAlooMaps,
+      steamPuffTex,
+      isSoftwareGl
+    );
     canRig.root.visible = initialFlavor === 'classic' || initialFlavor === 'blue';
     campaRig.root.visible = initialFlavor === 'campa';
     biriyaniRig.root.visible = initialFlavor === 'biriyani';
+    bengaliRig.root.visible = initialFlavor === 'bengali';
     biriyaniRig.setTableModeAmount(initialIsTable ? 1 : 0);
-    canPivot.add(canRig.root, campaRig.root, biriyaniRig.root);
+    bengaliRig.setTableModeAmount(initialIsTable ? 1 : 0);
+    canPivot.add(canRig.root, campaRig.root, biriyaniRig.root, bengaliRig.root);
 
     const sharedBerryRes = createSharedBerryResources(cherrySkinTex, blueberryBloomTex, {
       aniseMaps,
@@ -426,7 +446,7 @@ export default function SodaSceneCanvas({
     ) => {
       b.cherrySub.visible = f === 'classic';
       b.blueberrySub.visible = f === 'blue';
-      b.starAniseSub.visible = f === 'biriyani';
+      b.starAniseSub.visible = f === 'biriyani' || f === 'bengali';
       b.iceSub.visible = f === 'campa';
     };
 
@@ -554,10 +574,11 @@ export default function SodaSceneCanvas({
 
       const cfg = FLAVORS[nextFlavor];
       const body = document.body;
-      body.classList.remove('blue-theme', 'biriyani-theme', 'campa-theme');
+      body.classList.remove('blue-theme', 'biriyani-theme', 'campa-theme', 'bengali-theme');
       if (nextFlavor === 'blue') body.classList.add('blue-theme');
       else if (nextFlavor === 'biriyani') body.classList.add('biriyani-theme');
       else if (nextFlavor === 'campa') body.classList.add('campa-theme');
+      else if (nextFlavor === 'bengali') body.classList.add('bengali-theme');
 
       gsap.to(body, {
         '--bg-inner': cfg.bgInner,
@@ -605,11 +626,13 @@ export default function SodaSceneCanvas({
         },
         onComplete: () => {
           const isBiriyani = nextFlavor === 'biriyani';
+          const isBengali = nextFlavor === 'bengali';
           const isCampa = nextFlavor === 'campa';
-          const isCan = !isBiriyani && !isCampa;
+          const isCan = !isBiriyani && !isBengali && !isCampa;
           canRig.root.visible = isCan;
           campaRig.root.visible = isCampa;
           biriyaniRig.root.visible = isBiriyani;
+          bengaliRig.root.visible = isBengali;
           if (isCan) {
             canRig.bodyMaterial.map = nextFlavor === 'blue' ? blueTex : classicTex;
             canRig.bodyMaterial.needsUpdate = true;
@@ -823,16 +846,33 @@ export default function SodaSceneCanvas({
       biriyaniRig.root.rotation.y = tilt.yawRad;
       biriyaniRig.root.rotation.x = tilt.pitchRad;
       biriyaniRig.setTableModeAmount(st.tableBlend);
+      bengaliRig.root.rotation.y = tilt.yawRad;
+      bengaliRig.root.rotation.x = tilt.pitchRad;
+      bengaliRig.setTableModeAmount(st.tableBlend);
 
-      const showingFlavor: FlavorId = biriyaniRig.root.visible
+      const showingFlavor: FlavorId = bengaliRig.root.visible
+        ? 'bengali'
+        : biriyaniRig.root.visible
         ? 'biriyani'
         : campaRig.root.visible
         ? 'campa'
         : 'classic';
       const studioRotZ =
-        showingFlavor === 'biriyani' ? -0.14 : showingFlavor === 'campa' ? -0.32 : -0.42;
+        showingFlavor === 'bengali'
+          ? -0.06
+          : showingFlavor === 'biriyani'
+          ? -0.14
+          : showingFlavor === 'campa'
+          ? -0.32
+          : -0.42;
       const studioScale =
-        showingFlavor === 'biriyani' ? 1.48 : showingFlavor === 'campa' ? 1.18 : 1.42;
+        showingFlavor === 'bengali'
+          ? 1.32
+          : showingFlavor === 'biriyani'
+          ? 1.48
+          : showingFlavor === 'campa'
+          ? 1.18
+          : 1.42;
       const studioPosY = Math.sin(elapsed * 1.05) * 0.14;
       const tablePlacement = computeTablePlacement(showingFlavor);
 
@@ -860,6 +900,7 @@ export default function SodaSceneCanvas({
       canRig.setExplodedAmount(st.explodedValue);
       campaRig.setExplodedAmount(st.explodedValue);
       biriyaniRig.setExplodedAmount(st.explodedValue);
+      bengaliRig.setExplodedAmount(st.explodedValue);
       if (campaRig.root.visible) {
         const impulseX = THREE.MathUtils.clamp(pointerVel.x * 0.68 + orbitVel.x * 0.52, -1.25, 1.25);
         const impulseZ = THREE.MathUtils.clamp(pointerVel.y * 0.58 + orbitVel.z * 0.52, -1.25, 1.25);
@@ -868,6 +909,9 @@ export default function SodaSceneCanvas({
       if (biriyaniRig.root.visible) {
         biriyaniRig.updateSteam(elapsed);
       }
+      if (bengaliRig.root.visible) {
+        bengaliRig.updateSteam(elapsed);
+      }
 
       // Smooth horizon fog & particle atmosphere transition
       const fogColors = getBackdropColors(st.flavor, st.tableView);
@@ -875,12 +919,22 @@ export default function SodaSceneCanvas({
         scene.fog.color.lerp(fogColors.fog, 1 - Math.exp(-3 * dt));
       }
       _targetFogColor.setHex(
-        st.flavor === 'biriyani' ? 0xfcd34d : st.flavor === 'campa' ? 0xfde6c8 : 0xffffff
+        st.flavor === 'bengali'
+          ? 0xfef08a
+          : st.flavor === 'biriyani'
+          ? 0xfcd34d
+          : st.flavor === 'campa'
+          ? 0xfde6c8
+          : 0xffffff
       );
       bubbleMat.color.lerp(_targetFogColor, 1 - Math.exp(-3 * dt));
       bubbleMat.opacity = expDamp(
         bubbleMat.opacity,
-        (st.flavor === 'biriyani' ? 0.22 : st.flavor === 'campa' ? 0.48 : 0.44) * studioWeight,
+        (st.flavor === 'biriyani' || st.flavor === 'bengali'
+          ? 0.22
+          : st.flavor === 'campa'
+          ? 0.48
+          : 0.44) * studioWeight,
         3,
         dt
       );
@@ -919,7 +973,10 @@ export default function SodaSceneCanvas({
         // Update composite berries (repulsion + float + implode/explode)
         for (let i = 0; i < berryStates.length; i++) {
           const b = berryStates[i];
-          const targetX = b.basePos.x + b.targetOffset.x;
+          let targetX = b.basePos.x + b.targetOffset.x;
+          if (st.flavor === 'bengali' && b.isForeground && Math.abs(targetX) < 2.25) {
+            targetX = (targetX >= 0 ? 1 : -1) * (2.25 + (Math.abs(targetX) % 0.65));
+          }
           const targetY = b.basePos.y + b.targetOffset.y;
           const targetZ = b.basePos.z;
 
@@ -1008,6 +1065,7 @@ export default function SodaSceneCanvas({
       canRig.dispose();
       campaRig.dispose();
       biriyaniRig.dispose();
+      bengaliRig.dispose();
       tableRig.dispose();
       sharedBerryRes.dispose();
       classicTex.dispose();
@@ -1015,6 +1073,15 @@ export default function SodaSceneCanvas({
       campaLabelTex.dispose();
       colaFoamTex.dispose();
       colaFoamBandTex.dispose();
+      bengaliRiceMaps.map.dispose();
+      bengaliRiceMaps.bumpMap.dispose();
+      bengaliRiceMaps.roughnessMap.dispose();
+      goldenAlooMaps.map.dispose();
+      goldenAlooMaps.bumpMap.dispose();
+      goldenAlooMaps.roughnessMap.dispose();
+      bengaliChickenMaps.map.dispose();
+      bengaliChickenMaps.bumpMap.dispose();
+      bengaliChickenMaps.roughnessMap.dispose();
       riceMaps.map.dispose();
       riceMaps.bumpMap.dispose();
       riceMaps.roughnessMap.dispose();

@@ -1,4 +1,4 @@
-export type FlavorId = 'classic' | 'blue' | 'campa' | 'biriyani';
+export type FlavorId = 'classic' | 'blue' | 'campa' | 'biriyani' | 'bengali';
 
 export type NavSectionId = 'home' | 'ingredients' | 'taste' | 'eco' | 'reviews';
 
@@ -25,7 +25,13 @@ export interface FlavorConfig {
   tasteProfile: Array<{ label: string; score: number }>;
 }
 
-export const FLAVOR_ORDER: readonly FlavorId[] = ['classic', 'blue', 'campa', 'biriyani'] as const;
+export const FLAVOR_ORDER: readonly FlavorId[] = [
+  'classic',
+  'blue',
+  'campa',
+  'biriyani',
+  'bengali',
+] as const;
 
 export const FLAVORS: Record<FlavorId, FlavorConfig> = {
   classic: {
@@ -238,6 +244,59 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
       { label: 'Caramel Body', score: 93 },
       { label: 'Spice Kick', score: 89 },
       { label: 'Chilled Refresh', score: 95 },
+    ],
+  },
+  bengali: {
+    id: 'bengali',
+    name: 'Bengali Biryani',
+    tagline: 'Kolkata Dum · Golden Aloo, Egg & Braised Chicken',
+    price: 180,
+    volumeLabel: '520g Plate',
+    berryLabel: 'Golden Aloo, Boiled Egg & Chicken',
+    heroLines: ['Bengali', 'Biryani'],
+    heroDescription:
+      'Fragrant Kolkata-style long-grain basmati infused with kewra and meetha atar, served on scalloped porcelain with braised chicken leg, golden aloo, and boiled egg.',
+    sideLines: ['Kolkata', 'Classic'],
+    packSizes: [1, 2, 4, 6],
+    bgInner: '#d49428',
+    bgMid: '#6e4512',
+    bgOuter: '#1c1004',
+    fogHex: 0x452b09,
+    canPrimaryHex: '#ca8a04',
+    canSecondaryHex: '#713f12',
+    canAccentHex: '#fef08a',
+    notes: [
+      '520g Porcelain Platter · Authentic Kolkata Dum Style',
+      'Includes signature saffron-braised potato & whole boiled egg',
+      'Ghee-tenderized chicken leg piece & meetha atar basmati aroma',
+    ],
+    ingredients: [
+      {
+        name: 'Kolkata Braised Chicken Chaap',
+        detail: 'Yogurt & kewra-braised chicken drumstick cooked until tender over dum steam',
+        amount: '175g',
+      },
+      {
+        name: 'Signature Saffron Golden Aloo',
+        detail: 'Whole chandramukhi potato slow-steamed in turmeric, ghee, and saffron stock',
+        amount: '125g',
+      },
+      {
+        name: 'Farm-Fresh Boiled Egg',
+        detail: 'Whole tender-yolk boiled egg nestled beside aromatic basmati pearls',
+        amount: '55g',
+      },
+      {
+        name: 'Meetha Atar & Kewra Basmati',
+        detail: 'Fluffy two-tone ivory & saffron-gold basmati delicately perfumed',
+        amount: '165g',
+      },
+    ],
+    tasteProfile: [
+      { label: 'Kewra Aroma', score: 99 },
+      { label: 'Ghee Richness', score: 95 },
+      { label: 'Tender Chicken', score: 96 },
+      { label: 'Golden Aloo', score: 98 },
     ],
   },
 };
