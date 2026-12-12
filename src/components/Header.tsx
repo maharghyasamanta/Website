@@ -38,13 +38,20 @@ export default function Header({
       {/* Zone 1: Editorial Newsreader wordmark */}
       <a
         href="#home"
+        aria-label="レストラン Resutoran Home"
+        data-testid="brand-wordmark"
         onClick={(e) => {
           e.preventDefault();
           onSelectSection('home');
         }}
-        className="pointer-events-auto font-editorial text-[26px] md:text-[30px] font-semibold tracking-[-0.02em] leading-none text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c] rounded-sm"
+        className="pointer-events-auto flex flex-col items-start whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c] rounded-sm"
       >
-        Diet Soda
+        <span className="text-[10px] md:text-[11px] font-medium tracking-[0.22em] text-[#e8be84] leading-none mb-1">
+          レストラン
+        </span>
+        <span className="font-editorial text-[24px] md:text-[28px] font-semibold tracking-[-0.02em] leading-none text-white">
+          Resutoran
+        </span>
       </a>
 
       {/* Zone 2: Clean unboxed navigation links */}

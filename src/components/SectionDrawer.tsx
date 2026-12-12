@@ -314,7 +314,7 @@ export function ShopModal({
             </div>
             <h3 className="font-archivo text-xl font-extrabold uppercase">Order Confirmed</h3>
             <p className="text-sm text-white/75 max-w-sm mx-auto">
-              Your fresh Diet Soda & Biryani selection is being chilled and prepared for dispatch.
+              Your fresh レストラン Resutoran selection is being chilled and prepared for dispatch.
             </p>
             <button
               type="button"
@@ -511,7 +511,7 @@ export function ContactModal({ open, onClose }: ContactModalProps) {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Contact Diet Soda"
+      aria-label="Contact レストラン Resutoran"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
     >
       <div className="soda-modal-surface w-full max-w-md rounded-3xl p-6 text-white">
