@@ -3146,6 +3146,13 @@ export function createCompositeLeafGroup(res: SharedBerryResources): THREE.Group
   return leafGroup;
 }
 
+export interface CarouselSeatPose {
+  id: FlavorId;
+  localAngle: number;
+  scale: number;
+  visible: boolean;
+}
+
 export interface TableEnvironmentRig {
   root: THREE.Group;
   turntablePivot: THREE.Group;
@@ -3158,6 +3165,7 @@ export interface TableEnvironmentRig {
     outScale?: number,
     inScale?: number
   ) => void;
+  configureCarouselSeats: (seats: CarouselSeatPose[]) => void;
   setFlavor: (flavor: FlavorId) => void;
   setVisible: (visible: boolean) => void;
   dispose: () => void;
@@ -3365,9 +3373,9 @@ export function createTableEnvironmentRig(
     coasterGroup.add(coasterMesh, bezelMesh);
     seatGroup.add(coasterGroup);
 
-    // Folded oatmeal linen napkin + real-size 16.3cm dining spoon riding beside each seat
+    // Folded oatmeal linen napkin + real-size 16.3cm dining spoon riding cleanly beside each seat
     const placeSettingRight = new THREE.Group();
-    placeSettingRight.position.set(1.92, tableTopY, -0.78);
+    placeSettingRight.position.set(1.56, tableTopY, -0.52);
     placeSettingRight.rotation.y = -0.22;
 
     const napkinLower = new THREE.Mesh(napkinLowerGeo, linenMat);
@@ -3667,6 +3675,20 @@ export function createTableEnvironmentRig(
     });
   };
 
+  const configureCarouselSeats = (seats: CarouselSeatPose[]) => {
+    const map = new Map(seats.map((s) => [s.id, s]));
+    (Object.keys(seatMounts) as FlavorId[]).forEach((id) => {
+      const seat = seatMounts[id];
+      const spec = map.get(id);
+      if (spec && spec.visible && spec.scale > 0.015) {
+        seat.visible = true;
+        positionSeat(seat, spec.localAngle, spec.scale);
+      } else {
+        seat.visible = false;
+      }
+    });
+  };
+
   const setFlavor = (flavor: FlavorId) => {
     configureSeats(flavor, -currentTurntableAngle, null, 0, 0, 1);
   };
@@ -3678,6 +3700,7 @@ export function createTableEnvironmentRig(
     turntablePivot,
     setTurntableAngle,
     configureSeats,
+    configureCarouselSeats,
     setFlavor,
     setVisible: (visible: boolean) => {
       root.visible = visible;

@@ -310,13 +310,103 @@ export const TABLE_TURN_CONSTANTS = {
   SEAT_RADIUS: 4.0,
   TABLE_RADIUS: 6.45,
   STEP_ANGLE_RAD: (Math.PI * 2) / 5, // 72 deg per item on a 5-seat round dining table
-  DURATION_SEC: 1.05,
+  DURATION_SEC: 0.92,
+  MULTI_STEP_DURATION_SEC: 1.18,
+  FLANK_SCALE: 0.68,
+  VISIBLE_HALF_ARC_RAD: (116 * Math.PI) / 180,
 } as const;
 
 export interface SeatWorldTransform {
   x: number;
   z: number;
   facingYaw: number;
+}
+
+/**
+ * Wraps any angle in radians into the canonical [-PI, PI] signed range.
+ */
+export function normalizeSignedAngleRad(angleRad: number): number {
+  const twoPi = Math.PI * 2;
+  let wrapped = ((angleRad + Math.PI) % twoPi + twoPi) % twoPi - Math.PI;
+  if (wrapped <= -Math.PI) wrapped += twoPi;
+  return wrapped;
+}
+
+/**
+ * Computes the signed step count on a circular N-seat carousel.
+ * Single-step neighbor transitions preserve explicit direction; multi-seat jumps pick the shortest arc.
+ */
+export function computeCarouselStepDelta(
+  fromIndex: number,
+  toIndex: number,
+  total: number,
+  preferredDir: 1 | -1 = 1
+): number {
+  if (total <= 1 || fromIndex === toIndex) return 0;
+  const forwardSteps = ((toIndex - fromIndex) % total + total) % total;
+  const backwardSteps = forwardSteps - total; // negative
+  if (forwardSteps === 1 && preferredDir === 1) return 1;
+  if (backwardSteps === -1 && preferredDir === -1) return -1;
+  if (Math.abs(forwardSteps) < Math.abs(backwardSteps)) return forwardSteps;
+  if (Math.abs(backwardSteps) < Math.abs(forwardSteps)) return backwardSteps;
+  return preferredDir >= 0 ? forwardSteps : backwardSteps;
+}
+
+export interface CarouselSeatVisual {
+  visible: boolean;
+  scale: number;
+  facingYaw: number;
+  signedAngleRad: number;
+}
+
+/**
+ * Evaluates scale, visibility, and hero-facing yaw for any seat around the curved carousel ring.
+ * Front seat (0 deg) sits at 1.0x hero scale; +/-72 deg flanking seats sit at ~0.68x scale;
+ * rear seats (>= 116 deg) taper cleanly to zero so entering/exiting items glide along the far arc.
+ */
+export function computeCarouselSeatVisuals(
+  worldAngleRad: number,
+  explodeHideFactor: number = 0
+): CarouselSeatVisual {
+  const signedAngleRad = normalizeSignedAngleRad(worldAngleRad);
+  const absA = Math.abs(signedAngleRad);
+  const step = TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD;
+  const maxArc = TABLE_TURN_CONSTANTS.VISIBLE_HALF_ARC_RAD;
+
+  if (absA >= maxArc) {
+    return {
+      visible: false,
+      scale: 0,
+      facingYaw: signedAngleRad * 0.42,
+      signedAngleRad,
+    };
+  }
+
+  let scale: number;
+  if (absA <= step) {
+    // Smooth cosine interpolation from 1.0 at center (0 deg) down to FLANK_SCALE at +/-72 deg
+    const u = absA / step;
+    const blend = 0.5 - 0.5 * Math.cos(u * Math.PI);
+    scale = 1 - (1 - TABLE_TURN_CONSTANTS.FLANK_SCALE) * blend;
+  } else {
+    // Smooth fade along far outer rim from flanking seat (72 deg) to off-arc horizon (116 deg)
+    const u = (absA - step) / (maxArc - step);
+    const fade = 0.5 + 0.5 * Math.cos(Math.min(1, u) * Math.PI);
+    scale = TABLE_TURN_CONSTANTS.FLANK_SCALE * fade;
+  }
+
+  // In Exploded Anatomy Mode, gently tuck flanking items away so callout leader lines stay unobstructed
+  if (explodeHideFactor > 0 && absA > 0.14) {
+    const flankMask = Math.min(1, (absA - 0.14) / (step * 0.55));
+    scale *= Math.max(0, 1 - explodeHideFactor * flankMask);
+  }
+
+  return {
+    visible: scale > 0.015,
+    scale,
+    facingYaw: signedAngleRad * 0.42,
+    signedAngleRad,
+  };
 }
 
 /**
@@ -348,10 +438,18 @@ export interface TableTurnFrame {
   done: boolean;
 }
 
+function carouselEaseOutBack(t: number): number {
+  // Fast crisp launch into silky exponential settle with subtle 1.6% Lazy-Susan inertia kiss
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const inv = 1 - t;
+  const core = 1 - Math.pow(inv, 3.6);
+  const settleOsc = Math.sin(t * Math.PI * 1.45) * Math.pow(inv, 2.2) * 0.042;
+  return core + settleOsc;
+}
+
 /**
- * Evaluates a smooth, weighted turntable rotation from `fromAngle` to `toAngle`
- * using a cubic-in-quartic-out dining turntable curve so the table accelerates with mass
- * and settles gently into dead-center alignment.
+ * Evaluates a snappy-yet-silky orbital Lazy-Susan turntable rotation from `fromAngle` to `toAngle`.
  */
 export function evaluateTableTurnFrame(
   tSec: number,
@@ -362,29 +460,19 @@ export function evaluateTableTurnFrame(
   const safeDur = Math.max(0.001, durationSec);
   const raw = Math.max(0, Math.min(1, tSec / safeDur));
 
-  // Weighted lazy-Susan easing: smooth launch + silky long deceleration
-  const eased =
-    raw < 0.35
-      ? 2.857142857 * raw * raw * (0.65 + 0.35 * (raw / 0.35))
-      : 1 - Math.pow(1 - raw, 3.2) * (1 - 0.35) / Math.pow(0.65, 3.2);
+  const eased = carouselEaseOutBack(raw);
   const progress = Math.max(0, Math.min(1, raw >= 1 ? 1 : eased));
 
   const delta = toAngle - fromAngle;
-  const angle = fromAngle + delta * progress;
+  const angle = fromAngle + delta * eased;
 
-  // Finite-difference derivative for subtle liquid slosh impulse
+  // Finite-difference derivative for subtle liquid slosh & platter inertia
   const eps = 0.005;
   const r2 = Math.min(1, raw + eps);
-  const e2 =
-    r2 < 0.35
-      ? 2.857142857 * r2 * r2 * (0.65 + 0.35 * (r2 / 0.35))
-      : 1 - Math.pow(1 - r2, 3.2) * (1 - 0.35) / Math.pow(0.65, 3.2);
-  const p2 = Math.max(0, Math.min(1, r2 >= 1 ? 1 : e2));
-  const angularVel = raw >= 1 ? 0 : ((p2 - progress) / (eps * safeDur)) * delta;
+  const e2 = r2 >= 1 ? 1 : carouselEaseOutBack(r2);
+  const angularVel = raw >= 1 ? 0 : ((e2 - eased) / (eps * safeDur)) * delta;
 
-  // Outgoing item rides gracefully out along the curved table and recedes smoothly near the far arc
   const outScale = raw >= 0.96 ? 0 : raw > 0.72 ? Math.max(0, 1 - (raw - 0.72) / 0.24) : 1;
-  // Incoming item rises smoothly onto the far edge of the rotating table as it sweeps into view
   const inScale = raw < 0.18 ? Math.max(0.001, raw / 0.18) : 1;
 
   return {
@@ -397,4 +485,5 @@ export function evaluateTableTurnFrame(
     done: raw >= 1,
   };
 }
+
 

@@ -14,6 +14,9 @@ import {
   computeTablePlacement,
   stepLiquidSlosh,
   TABLE_TURN_CONSTANTS,
+  normalizeSignedAngleRad,
+  computeCarouselStepDelta,
+  computeCarouselSeatVisuals,
   computeSeatWorldTransform,
   evaluateTableTurnFrame,
   PARALLAX_MULTIPLIERS,
@@ -230,4 +233,40 @@ test('evaluateTableTurnFrame eases monotonically from start angle to target angl
   assert.equal(end.outVisible, false);
   assert.equal(end.angularVel, 0);
 });
+
+test('normalizeSignedAngleRad wraps angles cleanly into [-PI, PI]', () => {
+  assert.ok(Math.abs(normalizeSignedAngleRad(0)) < 1e-6);
+  assert.ok(Math.abs(normalizeSignedAngleRad(Math.PI * 2)) < 1e-6);
+  const wrapped = normalizeSignedAngleRad(Math.PI * 1.5);
+  assert.ok(Math.abs(wrapped - -Math.PI * 0.5) < 1e-6);
+});
+
+test('computeCarouselStepDelta honors neighbor direction and picks shortest arc for jumps', () => {
+  assert.equal(computeCarouselStepDelta(0, 1, 5, 1), 1);
+  assert.equal(computeCarouselStepDelta(0, 4, 5, -1), -1);
+  assert.equal(computeCarouselStepDelta(0, 3, 5, 1), -2);
+  assert.equal(computeCarouselStepDelta(0, 2, 5, 1), 2);
+});
+
+test('computeCarouselSeatVisuals shows center hero at 1.0x and left/right flanking seats at ~0.68x', () => {
+  const step = TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD;
+  const center = computeCarouselSeatVisuals(0);
+  assert.equal(center.visible, true);
+  assert.ok(Math.abs(center.scale - 1.0) < 1e-6);
+
+  const right = computeCarouselSeatVisuals(step);
+  const left = computeCarouselSeatVisuals(-step);
+  assert.equal(right.visible, true);
+  assert.equal(left.visible, true);
+  assert.ok(Math.abs(right.scale - TABLE_TURN_CONSTANTS.FLANK_SCALE) < 1e-3);
+  assert.ok(Math.abs(left.scale - TABLE_TURN_CONSTANTS.FLANK_SCALE) < 1e-3);
+
+  const back = computeCarouselSeatVisuals(Math.PI);
+  assert.equal(back.visible, false);
+  assert.equal(back.scale, 0);
+
+  const explodedFlank = computeCarouselSeatVisuals(step, 1);
+  assert.equal(explodedFlank.visible, false);
+});
+
 
