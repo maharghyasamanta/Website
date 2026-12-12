@@ -304,3 +304,97 @@ export function stepLiquidSlosh(
   state.velZ = vz;
   return state;
 }
+
+export const TABLE_TURN_CONSTANTS = {
+  PIVOT_Z: -4.0,
+  SEAT_RADIUS: 4.0,
+  TABLE_RADIUS: 6.45,
+  STEP_ANGLE_RAD: (Math.PI * 2) / 5, // 72 deg per item on a 5-seat round dining table
+  DURATION_SEC: 1.05,
+} as const;
+
+export interface SeatWorldTransform {
+  x: number;
+  z: number;
+  facingYaw: number;
+}
+
+/**
+ * Computes world-space horizontal position and yaw for an item seated on the
+ * rotating circular walnut dining table.
+ * When `tableAngle + seatLocalAngle === 0`, the seat lands at exact world (0, 0) facing 0.
+ */
+export function computeSeatWorldTransform(
+  seatLocalAngle: number,
+  tableAngle: number,
+  pivotZ: number = TABLE_TURN_CONSTANTS.PIVOT_Z,
+  seatRadius: number = TABLE_TURN_CONSTANTS.SEAT_RADIUS
+): SeatWorldTransform {
+  const worldAngle = tableAngle + seatLocalAngle;
+  return {
+    x: Math.sin(worldAngle) * seatRadius,
+    z: pivotZ + Math.cos(worldAngle) * seatRadius,
+    facingYaw: worldAngle,
+  };
+}
+
+export interface TableTurnFrame {
+  angle: number;
+  progress: number;
+  angularVel: number;
+  outVisible: boolean;
+  outScale: number;
+  inScale: number;
+  done: boolean;
+}
+
+/**
+ * Evaluates a smooth, weighted turntable rotation from `fromAngle` to `toAngle`
+ * using a cubic-in-quartic-out dining turntable curve so the table accelerates with mass
+ * and settles gently into dead-center alignment.
+ */
+export function evaluateTableTurnFrame(
+  tSec: number,
+  fromAngle: number,
+  toAngle: number,
+  durationSec: number = TABLE_TURN_CONSTANTS.DURATION_SEC
+): TableTurnFrame {
+  const safeDur = Math.max(0.001, durationSec);
+  const raw = Math.max(0, Math.min(1, tSec / safeDur));
+
+  // Weighted lazy-Susan easing: smooth launch + silky long deceleration
+  const eased =
+    raw < 0.35
+      ? 2.857142857 * raw * raw * (0.65 + 0.35 * (raw / 0.35))
+      : 1 - Math.pow(1 - raw, 3.2) * (1 - 0.35) / Math.pow(0.65, 3.2);
+  const progress = Math.max(0, Math.min(1, raw >= 1 ? 1 : eased));
+
+  const delta = toAngle - fromAngle;
+  const angle = fromAngle + delta * progress;
+
+  // Finite-difference derivative for subtle liquid slosh impulse
+  const eps = 0.005;
+  const r2 = Math.min(1, raw + eps);
+  const e2 =
+    r2 < 0.35
+      ? 2.857142857 * r2 * r2 * (0.65 + 0.35 * (r2 / 0.35))
+      : 1 - Math.pow(1 - r2, 3.2) * (1 - 0.35) / Math.pow(0.65, 3.2);
+  const p2 = Math.max(0, Math.min(1, r2 >= 1 ? 1 : e2));
+  const angularVel = raw >= 1 ? 0 : ((p2 - progress) / (eps * safeDur)) * delta;
+
+  // Outgoing item rides gracefully out along the curved table and recedes smoothly near the far arc
+  const outScale = raw >= 0.96 ? 0 : raw > 0.72 ? Math.max(0, 1 - (raw - 0.72) / 0.24) : 1;
+  // Incoming item rises smoothly onto the far edge of the rotating table as it sweeps into view
+  const inScale = raw < 0.18 ? Math.max(0.001, raw / 0.18) : 1;
+
+  return {
+    angle,
+    progress,
+    angularVel,
+    outVisible: raw < 0.96,
+    outScale,
+    inScale,
+    done: raw >= 1,
+  };
+}
+

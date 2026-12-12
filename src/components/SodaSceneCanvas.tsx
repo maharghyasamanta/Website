@@ -45,6 +45,9 @@ import {
   computeBerryFloat,
   computeParallaxOffset,
   computeTablePlacement,
+  TABLE_TURN_CONSTANTS,
+  computeSeatWorldTransform,
+  evaluateTableTurnFrame,
   PARALLAX_MULTIPLIERS,
 } from '../three/sodaPhysics';
 
@@ -358,34 +361,10 @@ export default function SodaSceneCanvas({
     const goldenAlooMaps = createGoldenAlooMaps(maxAniso);
     const bengaliChickenMaps = createBengaliChickenMaps(maxAniso);
 
-    const canPivot = new THREE.Group();
     const initialFlavor = stateRef.current.flavor;
-    const initTablePlacement = computeTablePlacement(initialFlavor);
-    canPivot.rotation.z = initialIsTable
-      ? 0
-      : initialFlavor === 'bengali'
-      ? -0.06
-      : initialFlavor === 'biriyani'
-      ? -0.14
-      : initialFlavor === 'campa'
-      ? -0.32
-      : -0.42;
-    canPivot.scale.setScalar(
-      initialIsTable
-        ? initTablePlacement.scale
-        : initialFlavor === 'bengali'
-        ? 1.32
-        : initialFlavor === 'biriyani'
-        ? 1.48
-        : initialFlavor === 'campa'
-        ? 1.18
-        : 1.42
-    );
-    canPivot.position.y = initialIsTable ? initTablePlacement.pivotY : -0.08;
-    scene.add(canPivot);
 
-    const initialTex = initialFlavor === 'blue' ? blueTex : classicTex;
-    const canRig = createSodaCanRig(initialTex, condensationMaps, isSoftwareGl);
+    const classicCanRig = createSodaCanRig(classicTex, condensationMaps, isSoftwareGl);
+    const blueCanRig = createSodaCanRig(blueTex, condensationMaps, isSoftwareGl);
     const campaRig = createCampaBottleRig(
       campaLabelTex,
       colaFoamTex,
@@ -408,13 +387,56 @@ export default function SodaSceneCanvas({
       steamPuffTex,
       isSoftwareGl
     );
-    canRig.root.visible = initialFlavor === 'classic' || initialFlavor === 'blue';
-    campaRig.root.visible = initialFlavor === 'campa';
-    biriyaniRig.root.visible = initialFlavor === 'biriyani';
-    bengaliRig.root.visible = initialFlavor === 'bengali';
+
     biriyaniRig.setTableModeAmount(initialIsTable ? 1 : 0);
     bengaliRig.setTableModeAmount(initialIsTable ? 1 : 0);
-    canPivot.add(canRig.root, campaRig.root, biriyaniRig.root, bengaliRig.root);
+
+    const getStudioSpecs = (id: FlavorId) => ({
+      rotZ:
+        id === 'bengali'
+          ? -0.06
+          : id === 'biriyani'
+          ? -0.14
+          : id === 'campa'
+          ? -0.32
+          : -0.42,
+      scale:
+        id === 'bengali'
+          ? 1.32
+          : id === 'biriyani'
+          ? 1.48
+          : id === 'campa'
+          ? 1.18
+          : 1.42,
+    });
+
+    const itemRoots: Record<FlavorId, THREE.Group> = {
+      classic: classicCanRig.root,
+      blue: blueCanRig.root,
+      campa: campaRig.root,
+      biriyani: biriyaniRig.root,
+      bengali: bengaliRig.root,
+    };
+
+    const itemPivots: Record<FlavorId, THREE.Group> = {
+      classic: new THREE.Group(),
+      blue: new THREE.Group(),
+      campa: new THREE.Group(),
+      biriyani: new THREE.Group(),
+      bengali: new THREE.Group(),
+    };
+
+    (Object.keys(itemPivots) as FlavorId[]).forEach((id) => {
+      const pivot = itemPivots[id];
+      const placement = computeTablePlacement(id);
+      const studio = getStudioSpecs(id);
+      pivot.add(itemRoots[id]);
+      pivot.visible = id === initialFlavor;
+      pivot.rotation.z = initialIsTable ? 0 : studio.rotZ;
+      pivot.scale.setScalar(initialIsTable ? placement.scale : studio.scale);
+      pivot.position.set(0, initialIsTable ? placement.pivotY : -0.08, 0);
+      scene.add(pivot);
+    });
 
     const sharedBerryRes = createSharedBerryResources(cherrySkinTex, blueberryBloomTex, {
       aniseMaps,
@@ -574,22 +596,64 @@ export default function SodaSceneCanvas({
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
 
-    // 7. Choreographed Directional Slide Switch (Nocturne lateral swoosh + 3D spin + texture/model swap)
-    let activeSlideTl: gsap.core.Timeline | null = null;
+    // 7. Choreographed Rotating Dining Table Transition (round walnut table turns 72 deg carrying outgoing & incoming items)
     let activeBerryTls: gsap.core.Timeline[] = [];
 
+    const turnState = {
+      active: false,
+      fromFlavor: null as FlavorId | null,
+      toFlavor: initialFlavor as FlavorId,
+      fromAngle: 0,
+      toAngle: 0,
+      currentAngle: 0,
+      fromSeatAngle: 0,
+      toSeatAngle: 0,
+      startedAtMs: 0,
+      angularVel: 0,
+      bgFromInner: bgUniforms.uInner.value.clone(),
+      bgFromMid: bgUniforms.uMid.value.clone(),
+      bgFromOuter: bgUniforms.uOuter.value.clone(),
+      bgToInner: bgUniforms.uInner.value.clone(),
+      bgToMid: bgUniforms.uMid.value.clone(),
+      bgToOuter: bgUniforms.uOuter.value.clone(),
+    };
+    document.body.dataset.tableAngleDeg = '0';
+
+    const positionPivotOnTable = (
+      id: FlavorId,
+      seatLocalAngle: number,
+      tableAngle: number,
+      transitionScale: number,
+      tableBlend: number,
+      studioFloatY: number
+    ) => {
+      const pivot = itemPivots[id];
+      const placement = computeTablePlacement(id);
+      const studio = getStudioSpecs(id);
+      const seat = computeSeatWorldTransform(
+        seatLocalAngle,
+        tableAngle,
+        TABLE_TURN_CONSTANTS.PIVOT_Z,
+        TABLE_TURN_CONSTANTS.SEAT_RADIUS
+      );
+      const targetScale = THREE.MathUtils.lerp(studio.scale, placement.scale, tableBlend);
+      const targetPosY = THREE.MathUtils.lerp(studioFloatY, placement.pivotY, tableBlend);
+      const targetRotZ = THREE.MathUtils.lerp(studio.rotZ, 0, tableBlend);
+
+      pivot.position.set(seat.x, targetPosY, seat.z);
+      pivot.rotation.y = seat.facingYaw;
+      pivot.rotation.z = targetRotZ;
+      pivot.scale.setScalar(Math.max(0.001, targetScale * transitionScale));
+    };
+
     const triggerFlavorSwitch = (nextFlavor: FlavorId, dir: 1 | -1 = 1) => {
-      if (stateRef.current.flavor === nextFlavor) return;
+      const prevFlavor = stateRef.current.flavor;
+      if (prevFlavor === nextFlavor) return;
 
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       stateRef.current.flavor = nextFlavor;
       document.body.dataset.flavor = nextFlavor;
 
-      // Cancel any in-flight transition so rapid/autoplay switches never race or show stale models
-      if (activeSlideTl) {
-        activeSlideTl.kill();
-        activeSlideTl = null;
-      }
       if (activeBerryTls.length > 0) {
         activeBerryTls.forEach((tl) => tl.kill());
         activeBerryTls = [];
@@ -603,45 +667,43 @@ export default function SodaSceneCanvas({
       else if (nextFlavor === 'campa') body.classList.add('campa-theme');
       else if (nextFlavor === 'bengali') body.classList.add('bengali-theme');
 
-      const applyVisibleModel = (targetFlavor: FlavorId) => {
-        const isBiriyani = targetFlavor === 'biriyani';
-        const isBengali = targetFlavor === 'bengali';
-        const isCampa = targetFlavor === 'campa';
-        const isCan = !isBiriyani && !isBengali && !isCampa;
-        canRig.root.visible = isCan;
-        campaRig.root.visible = isCampa;
-        biriyaniRig.root.visible = isBiriyani;
-        bengaliRig.root.visible = isBengali;
-        if (isCan) {
-          canRig.bodyMaterial.map = targetFlavor === 'blue' ? blueTex : classicTex;
-          canRig.bodyMaterial.needsUpdate = true;
-        }
-        tableRig.setFlavor(targetFlavor);
-
-        // Snap grounded table placement & scale immediately while off-screen so items never float
-        if (stateRef.current.tableView) {
-          const placement = computeTablePlacement(targetFlavor);
-          canPivot.scale.setScalar(placement.scale);
-          canPivot.position.y = placement.pivotY;
-          canPivot.rotation.z = 0;
-        }
-      };
-
       const targetBg = getBackdropColors(nextFlavor, stateRef.current.tableView);
 
-      if (reducedMotion || isSoftwareGl) {
+      if (reducedMotion) {
+        turnState.active = false;
+        turnState.fromFlavor = null;
+        turnState.toFlavor = nextFlavor;
+        turnState.fromAngle = turnState.currentAngle;
+        turnState.toAngle = turnState.currentAngle;
+        turnState.toSeatAngle = -turnState.currentAngle;
+        turnState.angularVel = 0;
+
         body.style.setProperty('--bg-inner', cfg.bgInner);
         body.style.setProperty('--bg-mid', cfg.bgMid);
         body.style.setProperty('--bg-outer', cfg.bgOuter);
         bgUniforms.uInner.value.copy(targetBg.inner);
         bgUniforms.uMid.value.copy(targetBg.mid);
         bgUniforms.uOuter.value.copy(targetBg.outer);
-        applyVisibleModel(nextFlavor);
+
+        tableRig.setTurntableAngle(turnState.currentAngle);
+        tableRig.configureSeats(nextFlavor, turnState.toSeatAngle, null, 0, 0, 1);
+
+        (Object.keys(itemPivots) as FlavorId[]).forEach((id) => {
+          itemPivots[id].visible = id === nextFlavor;
+          if (id === nextFlavor) {
+            positionPivotOnTable(
+              id,
+              turnState.toSeatAngle,
+              turnState.currentAngle,
+              1,
+              stateRef.current.tableBlend,
+              0
+            );
+          }
+        });
+
         berryStates.forEach((b) => applyOrbiterFlavor(b, nextFlavor));
-        stateRef.current.slideOffsetX = 0;
-        stateRef.current.switchSpinDeg = 0;
         stateRef.current.isSwitching = false;
-        canPivot.position.x = 0;
         document.body.dataset.switching = 'false';
         onSwitchingRef.current?.(false);
         controls.update();
@@ -650,90 +712,39 @@ export default function SodaSceneCanvas({
         return;
       }
 
-      gsap.killTweensOf(stateRef.current);
-      gsap.killTweensOf(bgUniforms.uInner.value);
-      gsap.killTweensOf(bgUniforms.uMid.value);
-      gsap.killTweensOf(bgUniforms.uOuter.value);
-
-      stateRef.current.isSwitching = true;
-      document.body.dataset.switching = 'true';
-      onSwitchingRef.current?.(true);
-      wakeRender(1600);
-
+      gsap.killTweensOf(body);
       gsap.to(body, {
         '--bg-inner': cfg.bgInner,
         '--bg-mid': cfg.bgMid,
         '--bg-outer': cfg.bgOuter,
-        duration: 0.95,
+        duration: TABLE_TURN_CONSTANTS.DURATION_SEC,
         ease: 'power2.inOut',
       });
 
-      gsap.to(bgUniforms.uInner.value, {
-        r: targetBg.inner.r,
-        g: targetBg.inner.g,
-        b: targetBg.inner.b,
-        duration: 0.95,
-        ease: 'power2.inOut',
-      });
-      gsap.to(bgUniforms.uMid.value, {
-        r: targetBg.mid.r,
-        g: targetBg.mid.g,
-        b: targetBg.mid.b,
-        duration: 0.95,
-        ease: 'power2.inOut',
-      });
-      gsap.to(bgUniforms.uOuter.value, {
-        r: targetBg.outer.r,
-        g: targetBg.outer.g,
-        b: targetBg.outer.b,
-        duration: 0.95,
-        ease: 'power2.inOut',
-      });
+      const fromAngle = turnState.currentAngle;
+      const toAngle = fromAngle - dir * TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD;
 
-      // Directional Nocturne lateral swoosh + 3D spin (GPU transform only, zero CSS blur filter)
-      const slideProxy = { spin: stateRef.current.switchSpinDeg, x: stateRef.current.slideOffsetX };
-      const tl = gsap.timeline({
-        onComplete: () => {
-          stateRef.current.switchSpinDeg = 0;
-          stateRef.current.slideOffsetX = 0;
-          stateRef.current.isSwitching = false;
-          document.body.dataset.switching = 'false';
-          onSwitchingRef.current?.(false);
-          activeSlideTl = null;
-          wakeRender(300);
-        },
-      });
-      activeSlideTl = tl;
+      turnState.active = true;
+      turnState.fromFlavor = prevFlavor;
+      turnState.toFlavor = nextFlavor;
+      turnState.fromAngle = fromAngle;
+      turnState.toAngle = toAngle;
+      turnState.fromSeatAngle = -fromAngle;
+      turnState.toSeatAngle = -toAngle;
+      turnState.startedAtMs = performance.now();
+      turnState.bgFromInner.copy(bgUniforms.uInner.value);
+      turnState.bgFromMid.copy(bgUniforms.uMid.value);
+      turnState.bgFromOuter.copy(bgUniforms.uOuter.value);
+      turnState.bgToInner.copy(targetBg.inner);
+      turnState.bgToMid.copy(targetBg.mid);
+      turnState.bgToOuter.copy(targetBg.outer);
 
-      tl.to(slideProxy, {
-        spin: 220 * dir,
-        x: -dir * 4.4,
-        duration: 0.34,
-        ease: 'power3.in',
-        onUpdate: () => {
-          stateRef.current.switchSpinDeg = slideProxy.spin;
-          stateRef.current.slideOffsetX = slideProxy.x;
-        },
-      })
-        .call(() => {
-          applyVisibleModel(nextFlavor);
-          slideProxy.x = dir * 4.2;
-          slideProxy.spin = -120 * dir;
-          stateRef.current.slideOffsetX = slideProxy.x;
-          stateRef.current.switchSpinDeg = slideProxy.spin;
-        })
-        .to(slideProxy, {
-          spin: 0,
-          x: 0,
-          duration: 0.88,
-          ease: 'expo.out',
-          onUpdate: () => {
-            stateRef.current.switchSpinDeg = slideProxy.spin;
-            stateRef.current.slideOffsetX = slideProxy.x;
-          },
-        });
+      stateRef.current.isSwitching = true;
+      document.body.dataset.switching = 'true';
+      onSwitchingRef.current?.(true);
+      wakeRender(Math.round(TABLE_TURN_CONSTANTS.DURATION_SEC * 1000) + 550);
 
-      // Floating items Implode -> Swap -> Explode (only visible in Studio View)
+      // Floating studio garnishes Implode -> Swap -> Explode (only visible in Studio View)
       berryStates.forEach((b) => {
         const nextOffX = (Math.random() - 0.5) * 1.1;
         const nextOffY = (Math.random() - 0.5) * 1.1;
@@ -743,17 +754,17 @@ export default function SodaSceneCanvas({
           .to(b, {
             implodeProgress: 1,
             implodeScale: 0.08,
-            duration: 0.45,
+            duration: 0.4,
             ease: 'power2.in',
             onComplete: () => {
               applyOrbiterFlavor(b, nextFlavor);
             },
           })
-          .to(b, { duration: 0.25 })
+          .to(b, { duration: 0.2 })
           .to(b, {
             implodeProgress: 0,
             implodeScale: 1,
-            duration: 0.85,
+            duration: 0.75,
             ease: 'back.out(1.5)',
             onStart: () => {
               b.targetOffset.set(nextOffX, nextOffY);
@@ -933,17 +944,20 @@ export default function SodaSceneCanvas({
       orbitVel.z = expDamp(orbitVel.z, rawOrbitVz, 14, dt);
 
       // Auto-spin + cursor tilt on hero item (upright and grounded on coaster in Table Mode)
-      if (st.autoSpin && !st.isSwitching) {
+      if (st.autoSpin && !turnState.active) {
         st.autoSpinAngle = (st.autoSpinAngle + dt * 36) % 360;
       }
       const studioWeight = 1 - st.tableBlend;
       const tilt = computeCursorTilt(
         currentMouse.x * studioWeight,
         currentMouse.y * studioWeight,
-        st.switchSpinDeg + st.autoSpinAngle
+        st.autoSpinAngle
       );
-      canRig.root.rotation.y = tilt.yawRad;
-      canRig.root.rotation.x = tilt.pitchRad;
+
+      classicCanRig.root.rotation.y = tilt.yawRad;
+      classicCanRig.root.rotation.x = tilt.pitchRad;
+      blueCanRig.root.rotation.y = tilt.yawRad;
+      blueCanRig.root.rotation.x = tilt.pitchRad;
       campaRig.root.rotation.y = tilt.yawRad;
       campaRig.root.rotation.x = tilt.pitchRad;
       biriyaniRig.root.rotation.y = tilt.yawRad;
@@ -953,67 +967,124 @@ export default function SodaSceneCanvas({
       bengaliRig.root.rotation.x = tilt.pitchRad;
       bengaliRig.setTableModeAmount(st.tableBlend);
 
-      const showingFlavor: FlavorId = bengaliRig.root.visible
-        ? 'bengali'
-        : biriyaniRig.root.visible
-        ? 'biriyani'
-        : campaRig.root.visible
-        ? 'campa'
-        : 'classic';
-      const studioRotZ =
-        showingFlavor === 'bengali'
-          ? -0.06
-          : showingFlavor === 'biriyani'
-          ? -0.14
-          : showingFlavor === 'campa'
-          ? -0.32
-          : -0.42;
-      const studioScale =
-        showingFlavor === 'bengali'
-          ? 1.32
-          : showingFlavor === 'biriyani'
-          ? 1.48
-          : showingFlavor === 'campa'
-          ? 1.18
-          : 1.42;
       const studioPosY = Math.sin(elapsed * 1.05) * 0.14;
-      const tablePlacement = computeTablePlacement(showingFlavor);
 
-      const targetRotZ = THREE.MathUtils.lerp(studioRotZ, 0, st.tableBlend);
-      const targetScale = THREE.MathUtils.lerp(studioScale, tablePlacement.scale, st.tableBlend);
-      const targetPosY = THREE.MathUtils.lerp(studioPosY, tablePlacement.pivotY, st.tableBlend);
+      if (turnState.active) {
+        const tSec = (now - turnState.startedAtMs) / 1000;
+        const frame = evaluateTableTurnFrame(
+          tSec,
+          turnState.fromAngle,
+          turnState.toAngle,
+          TABLE_TURN_CONSTANTS.DURATION_SEC
+        );
+        turnState.currentAngle = frame.angle;
+        turnState.angularVel = frame.angularVel;
 
-      canPivot.rotation.z =
-        st.isSwitching || (st.tableBlend > 0.01 && st.tableBlend < 0.99)
-          ? targetRotZ
-          : expDamp(canPivot.rotation.z, targetRotZ, 12, dt);
-      canPivot.position.x = st.slideOffsetX;
-      const nextScale =
-        st.tableBlend > 0.01 && st.tableBlend < 0.99
-          ? targetScale
-          : expDamp(canPivot.scale.x, targetScale, 12, dt);
-      canPivot.scale.setScalar(nextScale);
-      canPivot.position.y =
-        st.tableBlend > 0.01 && st.tableBlend < 0.99
-          ? targetPosY
-          : expDamp(canPivot.position.y, targetPosY, 12, dt);
+        // Cross-dissolve studio backdrop spotlight smoothly in wall-clock lockstep with table rotation
+        bgUniforms.uInner.value.lerpColors(
+          turnState.bgFromInner,
+          turnState.bgToInner,
+          frame.progress
+        );
+        bgUniforms.uMid.value.lerpColors(turnState.bgFromMid, turnState.bgToMid, frame.progress);
+        bgUniforms.uOuter.value.lerpColors(
+          turnState.bgFromOuter,
+          turnState.bgToOuter,
+          frame.progress
+        );
 
-      // Smooth exploded-view separation + rising dum steam
+        tableRig.setTurntableAngle(frame.angle);
+        tableRig.configureSeats(
+          turnState.toFlavor,
+          turnState.toSeatAngle,
+          frame.outVisible ? turnState.fromFlavor : null,
+          turnState.fromSeatAngle,
+          frame.outScale,
+          frame.inScale
+        );
+
+        (Object.keys(itemPivots) as FlavorId[]).forEach((id) => {
+          if (id === turnState.toFlavor) {
+            itemPivots[id].visible = true;
+            positionPivotOnTable(
+              id,
+              turnState.toSeatAngle,
+              frame.angle,
+              frame.inScale,
+              st.tableBlend,
+              studioPosY
+            );
+          } else if (id === turnState.fromFlavor && frame.outVisible && frame.outScale > 0.002) {
+            itemPivots[id].visible = true;
+            positionPivotOnTable(
+              id,
+              turnState.fromSeatAngle,
+              frame.angle,
+              frame.outScale,
+              st.tableBlend,
+              studioPosY
+            );
+          } else {
+            itemPivots[id].visible = false;
+          }
+        });
+
+        document.body.dataset.tableAngleDeg = String(
+          Math.round((turnState.currentAngle * 180) / Math.PI)
+        );
+
+        if (frame.done) {
+          turnState.active = false;
+          turnState.fromFlavor = null;
+          turnState.currentAngle = turnState.toAngle;
+          turnState.angularVel = 0;
+          st.isSwitching = false;
+          document.body.dataset.switching = 'false';
+          onSwitchingRef.current?.(false);
+        }
+      } else {
+        turnState.angularVel = 0;
+        tableRig.setTurntableAngle(turnState.currentAngle);
+        tableRig.configureSeats(turnState.toFlavor, turnState.toSeatAngle, null, 0, 0, 1);
+
+        (Object.keys(itemPivots) as FlavorId[]).forEach((id) => {
+          const isCurrent = id === turnState.toFlavor;
+          itemPivots[id].visible = isCurrent;
+          if (isCurrent) {
+            positionPivotOnTable(
+              id,
+              turnState.toSeatAngle,
+              turnState.currentAngle,
+              1,
+              st.tableBlend,
+              studioPosY
+            );
+          }
+        });
+      }
+
+      // Smooth exploded-view separation + rising dum steam + inertial cola slosh from table rotation
       const targetExplode = st.exploded ? 1 : 0;
       st.explodedValue = expDamp(st.explodedValue, targetExplode, 7, dt);
-      canRig.setExplodedAmount(st.explodedValue);
+      classicCanRig.setExplodedAmount(st.explodedValue);
+      blueCanRig.setExplodedAmount(st.explodedValue);
       campaRig.setExplodedAmount(st.explodedValue);
       biriyaniRig.setExplodedAmount(st.explodedValue);
       bengaliRig.setExplodedAmount(st.explodedValue);
-      if (campaRig.root.visible) {
-        const impulseX = THREE.MathUtils.clamp(pointerVel.x * 0.68 + orbitVel.x * 0.52, -1.25, 1.25);
+      if (itemPivots.campa.visible) {
+        const tableTurnImpulse = THREE.MathUtils.clamp(turnState.angularVel * 0.42, -0.9, 0.9);
+        const impulseX = THREE.MathUtils.clamp(
+          pointerVel.x * 0.68 + orbitVel.x * 0.52 + tableTurnImpulse,
+          -1.25,
+          1.25
+        );
         const impulseZ = THREE.MathUtils.clamp(pointerVel.y * 0.58 + orbitVel.z * 0.52, -1.25, 1.25);
         campaRig.updateLiquid(dt, elapsed, impulseX, impulseZ);
       }
-      if (biriyaniRig.root.visible) {
+      if (itemPivots.biriyani.visible) {
         biriyaniRig.updateSteam(elapsed);
       }
-      if (bengaliRig.root.visible) {
+      if (itemPivots.bengali.visible) {
         bengaliRig.updateSteam(elapsed);
       }
 
@@ -1151,10 +1222,9 @@ export default function SodaSceneCanvas({
 
       if (isSoftwareGl) {
         const keepGoing =
+          turnState.active ||
           st.isSwitching ||
           st.autoSpin ||
-          Math.abs(st.slideOffsetX) > 0.005 ||
-          Math.abs(canPivot.position.y - targetPosY) > 0.008 ||
           Math.abs(st.explodedValue - (st.exploded ? 1 : 0)) > 0.005 ||
           performance.now() < softwareActiveUntil;
         if (keepGoing) {
@@ -1182,7 +1252,8 @@ export default function SodaSceneCanvas({
       window.removeEventListener('resize', handleResize);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       controls.dispose();
-      canRig.dispose();
+      classicCanRig.dispose();
+      blueCanRig.dispose();
       campaRig.dispose();
       biriyaniRig.dispose();
       bengaliRig.dispose();
