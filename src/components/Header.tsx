@@ -1,13 +1,18 @@
+import type { RefObject } from 'react';
+import { ShoppingBag } from 'lucide-react';
 import type { NavSectionId } from '../data/flavors';
 
 interface HeaderProps {
   activeSection: NavSectionId;
+  cartCount: number;
+  cartButtonRef: RefObject<HTMLButtonElement | null>;
+  badgeRef: RefObject<HTMLSpanElement | null>;
   onSelectSection: (section: NavSectionId) => void;
   onOpenContact: () => void;
+  onOpenCart: () => void;
 }
 
-const NAV_ITEMS: Array<{ id: NavSectionId; label: string }> = [
-  { id: 'home', label: 'Home' },
+const NAV_LINKS: Array<{ id: Exclude<NavSectionId, 'home'>; label: string }> = [
   { id: 'ingredients', label: 'Ingredients' },
   { id: 'taste', label: 'Taste' },
   { id: 'eco', label: 'Eco' },
@@ -16,44 +21,38 @@ const NAV_ITEMS: Array<{ id: NavSectionId; label: string }> = [
 
 export default function Header({
   activeSection,
+  cartCount,
+  cartButtonRef,
+  badgeRef,
   onSelectSection,
   onOpenContact,
+  onOpenCart,
 }: HeaderProps) {
+  const cartAriaLabel =
+    cartCount > 0
+      ? `Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`
+      : 'Cart';
+
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-4 px-[4%] py-6 pointer-events-none">
-      {/* Zone 1: Single clean wordmark + icon */}
+    <header className="nocturne-top-veil fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-4 px-5 md:px-10 py-5 md:py-6 pointer-events-none">
+      {/* Zone 1: Editorial Newsreader wordmark */}
       <a
         href="#home"
         onClick={(e) => {
           e.preventDefault();
           onSelectSection('home');
         }}
-        className="pointer-events-auto flex items-center gap-2.5 text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#fbcfe8] rounded-full"
+        className="pointer-events-auto font-editorial text-[26px] md:text-[30px] font-semibold tracking-[-0.02em] leading-none text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c] rounded-sm"
       >
-        <svg
-          width="30"
-          height="30"
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" />
-          <path
-            d="M12 8V16M8 12H16"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </svg>
-        <span className="font-heading text-2xl leading-none pt-1">Soda</span>
+        Diet Soda
       </a>
 
-      {/* Zone 2: Glass navigation bar */}
+      {/* Zone 2: Clean unboxed navigation links */}
       <nav
         aria-label="Primary"
-        className="pointer-events-auto soda-glass-surface hidden md:flex items-center gap-1.5 rounded-full p-1.5"
+        className="pointer-events-auto hidden md:flex items-center gap-8"
       >
-        {NAV_ITEMS.map((item) => {
+        {NAV_LINKS.map((item) => {
           const isActive = activeSection === item.id;
           return (
             <button
@@ -61,25 +60,50 @@ export default function Header({
               type="button"
               onClick={() => onSelectSection(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`font-nav whitespace-nowrap shrink-0 rounded-full px-5 py-2 text-[13px] font-semibold transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbcfe8] ${
-                isActive
-                  ? 'bg-[#fbcfe8] text-[#011d17]'
-                  : 'text-white/75 hover:bg-white/10 hover:text-white'
+              className={`relative py-1 text-[13.5px] font-medium tracking-[0.01em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c] ${
+                isActive ? 'text-[#d9a86c]' : 'text-white/85 hover:text-white'
               }`}
             >
               {item.label}
+              <span
+                aria-hidden="true"
+                className={`absolute left-0 right-0 -bottom-0.5 h-[1.5px] rounded-full bg-[#d9a86c] transition-opacity duration-200 ${
+                  isActive ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
             </button>
           );
         })}
+
+        <button
+          type="button"
+          onClick={onOpenContact}
+          className="relative py-1 text-[13.5px] font-medium tracking-[0.01em] text-white/85 hover:text-white whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c]"
+        >
+          Contact
+        </button>
       </nav>
 
-      {/* Zone 3: Primary Contact CTA */}
+      {/* Zone 3: Primary Caramel Cart CTA with live badge */}
       <button
+        ref={cartButtonRef}
         type="button"
-        onClick={onOpenContact}
-        className="pointer-events-auto whitespace-nowrap shrink-0 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 px-7 py-3 text-[13px] font-semibold text-white transition-transform duration-200 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbcfe8]"
+        onClick={onOpenCart}
+        aria-label={cartAriaLabel}
+        data-testid="cart-button"
+        className="pointer-events-auto relative overflow-visible flex items-center gap-2 whitespace-nowrap shrink-0 rounded-full bg-[#cd9f6e] hover:bg-[#d8ad7d] text-[#16100a] px-5 py-2.5 text-[13px] font-bold tracking-[0.01em] shadow-[0_8px_22px_rgba(0,0,0,0.3)] transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#ffffff]"
       >
-        Contact Us
+        <ShoppingBag className="w-3.5 h-3.5 stroke-[2.3]" aria-hidden="true" />
+        <span>Cart</span>
+        {cartCount > 0 && (
+          <span
+            ref={badgeRef}
+            data-testid="cart-badge"
+            className="absolute -top-1.5 -right-1.5 flex min-w-[20px] h-[20px] items-center justify-center rounded-full bg-[#fbf7f1] text-[#16100a] px-1 text-[11px] font-extrabold leading-none tabular-nums shadow-[0_4px_12px_rgba(0,0,0,0.35)]"
+          >
+            {cartCount}
+          </span>
+        )}
       </button>
     </header>
   );

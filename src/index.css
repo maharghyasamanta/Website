@@ -1,20 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  --bg-color: #0a0a0a;
+  --bg-color: #070b12;
   --text-color: #ffffff;
-  --accent-color: #ffffff;
-  --muted-color: rgba(255, 255, 255, 0.72);
-  --glass-bg: rgba(255, 255, 255, 0.06);
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --font-main: 'Inter', sans-serif;
-  --font-heading: 'Galada', cursive;
-  --font-nav: 'Manrope', sans-serif;
+  --accent-caramel: #d0a473;
+  --accent-caramel-line: #cf9e61;
+  --accent-caramel-soft: #d9a86c;
+  --muted-color: rgba(255, 255, 255, 0.8);
+  --font-main: 'Manrope', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-display: 'Archivo', 'Manrope', sans-serif;
+  --font-editorial: 'Newsreader', Georgia, serif;
 
-  /* Dynamic Background Variables - Classic Teal */
-  --bg-inner: #10a892;
-  --bg-mid: #05634b;
-  --bg-outer: #011c17;
+  /* Dynamic Nocturne Studio Stage - Diet Classic */
+  --bg-inner: #0d7a64;
+  --bg-mid: #053b2e;
+  --bg-outer: #03120f;
 }
 
 * {
@@ -31,151 +31,224 @@ body,
 }
 
 body {
-  background: radial-gradient(circle at center, var(--bg-inner) 0%, var(--bg-mid) 50%, var(--bg-outer) 100%);
+  background: radial-gradient(circle at 50% 38%, var(--bg-inner) 0%, var(--bg-mid) 52%, var(--bg-outer) 100%);
   color: var(--text-color);
   font-family: var(--font-main);
   overflow: hidden;
   height: 100vh;
   transition: background 1.2s cubic-bezier(0.4, 0, 0.2, 1);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body.blue-theme {
-  --bg-inner: #146bc2;
-  --bg-mid: #07396b;
-  --bg-outer: #02121f;
+  --bg-inner: #134c91;
+  --bg-mid: #08234a;
+  --bg-outer: #04070e;
 }
 
 body.biriyani-theme {
-  --bg-inner: #c76118;
-  --bg-mid: #6b2809;
-  --bg-outer: #1c0a03;
+  --bg-inner: #9e4410;
+  --bg-mid: #421705;
+  --bg-outer: #0a0500;
 }
 
 body.campa-theme {
-  --bg-inner: #823cf0;
-  --bg-mid: #4c1182;
-  --bg-outer: #17042b;
+  --bg-inner: #6628ba;
+  --bg-mid: #2e0b54;
+  --bg-outer: #0b0316;
 }
 
 body.bengali-theme {
-  --bg-inner: #d49428;
-  --bg-mid: #6e4512;
-  --bg-outer: #1c1004;
+  --bg-inner: #a66f18;
+  --bg-mid: #4a2d08;
+  --bg-outer: #100902;
 }
 
-.font-heading {
-  font-family: var(--font-heading);
+.font-editorial {
+  font-family: var(--font-editorial);
 }
 
-.font-nav {
-  font-family: var(--font-nav);
+.font-archivo {
+  font-family: var(--font-display);
 }
 
-.main-title,
-.side-title {
-  font-family: var(--font-heading);
-  font-size: clamp(4.25rem, 8.8vw, 10.5rem);
-  line-height: 0.82;
-  font-weight: 400;
-  text-transform: none;
-  white-space: nowrap;
+.nocturne-kicker {
+  font-family: var(--font-display);
+  font-weight: 760;
+  font-stretch: 115%;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: #e8be84;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.72);
+}
+
+.nocturne-headline {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-stretch: 112%;
+  text-transform: uppercase;
+  font-size: clamp(2.65rem, 5.25vw, 4.95rem);
+  line-height: 0.86;
+  letter-spacing: -0.008em;
   color: #ffffff;
-  letter-spacing: normal;
-  text-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+  text-shadow: 0 12px 34px rgba(0, 0, 0, 0.56);
 }
 
-/* Surface styling without backdrop-filter over WebGL */
+/* Measured bottom studio vignette for razor-sharp WCAG AA+ copy over 3D table */
+.nocturne-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(6, 9, 14, 0) 0%,
+    rgba(6, 9, 14, 0.48) 26%,
+    rgba(6, 9, 14, 0.86) 58%,
+    rgba(6, 9, 14, 0.96) 100%
+  );
+}
+
+/* Top bar gentle gradient veil so nav stays effortlessly legible */
+.nocturne-top-veil {
+  background: linear-gradient(
+    180deg,
+    rgba(6, 9, 14, 0.52) 0%,
+    rgba(6, 9, 14, 0.16) 65%,
+    rgba(6, 9, 14, 0) 100%
+  );
+}
+
+.nocturne-btn-fill {
+  background: var(--accent-caramel);
+  color: #15100a;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.nocturne-btn-fill:hover {
+  background: #dbb283;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+}
+
+.nocturne-btn-line {
+  background: rgba(10, 12, 18, 0.42);
+  border: 1.5px solid var(--accent-caramel-line);
+  color: #ffffff;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.nocturne-btn-line:hover {
+  background: rgba(207, 158, 97, 0.16);
+  border-color: #e2b987;
+  transform: translateY(-1px);
+}
+
+.nocturne-arrow {
+  width: 46px;
+  height: 46px;
+  border-radius: 9999px;
+  background: #fafafa;
+  color: #0b0f18;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease;
+}
+
+.nocturne-arrow:hover {
+  background: #ffffff;
+  transform: scale(1.06);
+}
+
+.nocturne-arrow:active {
+  transform: scale(0.96);
+}
+
+.nocturne-dash {
+  position: relative;
+  width: 46px;
+  height: 24px;
+  padding: 10px 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.nocturne-dash::after {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: 9999px;
+  background: #ffffff;
+  opacity: 0.32;
+  transition: opacity 0.25s ease, background-color 0.25s ease, transform 0.25s ease;
+}
+
+.nocturne-dash:hover::after {
+  opacity: 0.65;
+}
+
+.nocturne-dash[aria-selected='true']::after {
+  opacity: 1;
+  background: #ffffff;
+  transform: scaleY(1.05);
+}
+
+/* Solid dark studio surfaces without backdrop-filter over WebGL */
 .soda-glass-surface {
-  background: rgba(8, 22, 20, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  background: rgba(8, 16, 15, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
 }
 
 body.blue-theme .soda-glass-surface {
-  background: rgba(6, 18, 34, 0.76);
+  background: rgba(6, 14, 28, 0.88);
 }
 
 body.biriyani-theme .soda-glass-surface {
-  background: rgba(34, 15, 6, 0.78);
+  background: rgba(24, 11, 5, 0.88);
 }
 
 body.campa-theme .soda-glass-surface {
-  background: rgba(24, 7, 42, 0.78);
+  background: rgba(18, 6, 32, 0.88);
 }
 
 body.bengali-theme .soda-glass-surface {
-  background: rgba(38, 24, 7, 0.78);
+  background: rgba(26, 16, 5, 0.88);
 }
 
 .soda-modal-surface {
-  background: rgba(5, 19, 16, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  background: rgba(9, 15, 16, 0.96);
+  border: 1px solid rgba(207, 158, 97, 0.28);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.68), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
 body.blue-theme .soda-modal-surface {
-  background: rgba(5, 15, 30, 0.95);
+  background: rgba(6, 14, 28, 0.96);
 }
 
 body.biriyani-theme .soda-modal-surface {
-  background: rgba(28, 12, 5, 0.96);
+  background: rgba(24, 10, 4, 0.97);
 }
 
 body.campa-theme .soda-modal-surface {
-  background: rgba(20, 6, 36, 0.96);
+  background: rgba(18, 6, 32, 0.97);
 }
 
 body.bengali-theme .soda-modal-surface {
-  background: rgba(30, 19, 5, 0.96);
+  background: rgba(26, 16, 5, 0.97);
 }
 
-.showcase-card {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 0.18s ease,
-    border-color 0.18s ease,
-    box-shadow 0.18s ease;
-}
-
-.showcase-card:hover {
-  background: rgba(255, 255, 255, 0.11);
-  border-color: rgba(255, 255, 255, 0.32);
-  transform: translateY(-2px);
-}
-
-.showcase-card.active {
-  background: rgba(255, 255, 255, 0.13);
-  border-color: #fbcfe8;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-}
-
-.showcase-thumb {
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform;
-  pointer-events: none;
-}
-
-.showcase-card:hover .showcase-thumb {
-  transform: translateY(-3px) scale(1.06);
-}
-
-.showcase-card.active .showcase-thumb {
-  transform: scale(1.04);
-}
-
-@media (max-width: 1200px) {
-  .main-title,
-  .side-title {
-    font-size: clamp(3.25rem, 8vw, 5.25rem);
+@media (max-width: 820px) {
+  .nocturne-headline {
+    font-size: clamp(2.2rem, 10.5vw, 3.35rem);
+    line-height: 0.88;
   }
-}
 
-@media (max-width: 768px) {
-  body {
-    overflow-y: auto;
-    overflow-x: hidden;
+  .nocturne-arrow {
+    width: 38px;
+    height: 38px;
+  }
+
+  .nocturne-dash {
+    width: 34px;
   }
 }
 
