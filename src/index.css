@@ -69,6 +69,12 @@ body.bengali-theme {
   font-family: var(--font-editorial);
 }
 
+.font-editorial-italic {
+  font-family: var(--font-editorial);
+  font-style: italic;
+  font-weight: 500;
+}
+
 .font-archivo {
   font-family: var(--font-display);
 }

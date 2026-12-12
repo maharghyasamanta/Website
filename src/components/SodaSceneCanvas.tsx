@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { type MutableRefObject, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import gsap from 'gsap';
 import { FLAVORS, type FlavorId } from '../data/flavors';
+import type { CalloutFrameUpdater } from './IngredientCalloutOverlay';
 import {
   createCanLabelTexture,
   createCampaLabelTexture,
@@ -58,6 +59,7 @@ export interface SodaSceneProps {
   autoSpin: boolean;
   exploded: boolean;
   resetSignal: number;
+  calloutUpdaterRef?: MutableRefObject<CalloutFrameUpdater | null>;
   onSwitchingChange?: (switching: boolean) => void;
 }
 
@@ -97,6 +99,7 @@ interface BubbleState {
 
 // Module-scope scratch math objects to prevent GC inside render loop
 const _projVec = new THREE.Vector3();
+const _calloutVec = new THREE.Vector3();
 const _targetFogColor = new THREE.Color();
 const _dummy = new THREE.Object3D();
 
@@ -140,6 +143,7 @@ export default function SodaSceneCanvas({
   autoSpin,
   exploded,
   resetSignal,
+  calloutUpdaterRef,
   onSwitchingChange,
 }: SodaSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -165,6 +169,7 @@ export default function SodaSceneCanvas({
   const sceneHooksRef = useRef<{
     triggerFlavorSwitch: (nextFlavor: FlavorId, dir: 1 | -1) => void;
     setTableView: (nextTable: boolean) => void;
+    setExplodedFraming: (nextExploded: boolean) => void;
     resetCamera: () => void;
     wakeRender: (durationMs?: number) => void;
   } | null>(null);
@@ -777,10 +782,19 @@ export default function SodaSceneCanvas({
       });
     };
 
-    const transitionCameraMode = (isTable: boolean, duration: number = 0.85) => {
+    const transitionCameraMode = (
+      isTable: boolean,
+      duration: number = 0.85,
+      isExploded: boolean = stateRef.current.exploded
+    ) => {
       const asp = viewW / Math.max(1, viewH);
       const nextPos = getCamPos(asp, isTable);
       const nextTarget = getCamTarget(isTable);
+      if (isExploded) {
+        nextPos.z += isTable ? 1.15 : 0.9;
+        nextPos.y += 0.14;
+        nextTarget.y += 0.24;
+      }
       controls.minPolarAngle = isTable ? Math.PI * 0.22 : Math.PI * 0.28;
       controls.maxPolarAngle = isTable ? Math.PI * 0.46 : Math.PI * 0.72;
 
@@ -893,11 +907,15 @@ export default function SodaSceneCanvas({
     sceneHooksRef.current = {
       triggerFlavorSwitch: (nextFlavor: FlavorId, dir: 1 | -1) => {
         triggerFlavorSwitch(nextFlavor, dir);
-        wakeRender(1800);
+        wakeRender(2200);
       },
       setTableView: (nextTable: boolean) => {
         setTableView(nextTable);
         wakeRender(1200);
+      },
+      setExplodedFraming: (nextExploded: boolean) => {
+        transitionCameraMode(stateRef.current.tableView, 0.72, nextExploded);
+        wakeRender(1600);
       },
       resetCamera: () => {
         resetCamera();
@@ -1065,7 +1083,12 @@ export default function SodaSceneCanvas({
 
       // Smooth exploded-view separation + rising dum steam + inertial cola slosh from table rotation
       const targetExplode = st.exploded ? 1 : 0;
-      st.explodedValue = expDamp(st.explodedValue, targetExplode, 7, dt);
+      const isReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      st.explodedValue = isReducedMotion
+        ? targetExplode
+        : expDamp(st.explodedValue, targetExplode, 7, dt);
       classicCanRig.setExplodedAmount(st.explodedValue);
       blueCanRig.setExplodedAmount(st.explodedValue);
       campaRig.setExplodedAmount(st.explodedValue);
@@ -1220,6 +1243,36 @@ export default function SodaSceneCanvas({
       controls.update();
       renderer.render(scene, camera);
 
+      // Project live 3D anatomy callout anchors directly to SVG overlay refs (zero 60Hz setState)
+      if (calloutUpdaterRef?.current) {
+        const switchFade = turnState.active
+          ? Math.max(0, 1 - Math.abs(turnState.angularVel) * 1.45)
+          : 1;
+        const effectiveExplode = st.explodedValue * switchFade;
+        if (effectiveExplode > 0.04) {
+          const activeId = turnState.toFlavor;
+          const activeRoot = itemRoots[activeId];
+          activeRoot.updateWorldMatrix(true, false);
+          const callouts = FLAVORS[activeId].anatomyCallouts;
+          const projected = callouts.map((c) => {
+            _calloutVec.set(
+              c.localAnchor[0],
+              c.localAnchor[1] + c.explodeLiftY * st.explodedValue,
+              c.localAnchor[2]
+            );
+            _calloutVec.applyMatrix4(activeRoot.matrixWorld).project(camera);
+            return {
+              id: c.id,
+              x: ((_calloutVec.x + 1) * 0.5) * viewW,
+              y: ((-_calloutVec.y + 1) * 0.5) * viewH,
+            };
+          });
+          calloutUpdaterRef.current(projected, effectiveExplode);
+        } else {
+          calloutUpdaterRef.current([], 0);
+        }
+      }
+
       if (isSoftwareGl) {
         const keepGoing =
           turnState.active ||
@@ -1339,7 +1392,11 @@ export default function SodaSceneCanvas({
   }, [resetSignal]);
 
   useEffect(() => {
-    sceneHooksRef.current?.wakeRender(1200);
+    sceneHooksRef.current?.setExplodedFraming(exploded);
+  }, [exploded]);
+
+  useEffect(() => {
+    sceneHooksRef.current?.wakeRender(1600);
   }, [autoSpin, exploded]);
 
   return (
@@ -1347,7 +1404,7 @@ export default function SodaSceneCanvas({
       ref={mountRef}
       data-testid="soda-3d-canvas"
       className="fixed inset-0 z-10 pointer-events-auto"
-      aria-label="Interactive 3D Diet Soda Can Showcase"
+      aria-label="Interactive 3D レストラン Resutoran Showcase"
     />
   );
 }

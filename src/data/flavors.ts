@@ -1,3 +1,5 @@
+import type { AnatomyCalloutSpec } from '../utils/calloutLayout';
+
 export type FlavorId = 'classic' | 'blue' | 'campa' | 'biriyani' | 'bengali';
 
 export type FlavorCategory = 'all' | 'drinks' | 'biryani';
@@ -25,6 +27,7 @@ export interface FlavorConfig {
   canSecondaryHex: string;
   canAccentHex: string;
   notes: string[];
+  anatomyCallouts: AnatomyCalloutSpec[];
   ingredients: Array<{ name: string; detail: string; amount: string }>;
   tasteProfile: Array<{ label: string; score: number }>;
 }
@@ -92,6 +95,40 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
       { label: 'Carbonation Bite', score: 92 },
       { label: 'Clean Finish', score: 98 },
     ],
+    anatomyCallouts: [
+      {
+        id: 'pull-tab',
+        label: 'Easy-Open Pull Tab',
+        detail: 'Pressure-sealed aluminum ring',
+        side: 'right',
+        localAnchor: [0.18, 1.24, 0.14],
+        explodeLiftY: 0.72,
+      },
+      {
+        id: 'cherry-essence',
+        label: 'Tart Cherry & Guaraná',
+        detail: '120mg botanical extract',
+        side: 'left',
+        localAnchor: [-0.56, 0.56, 0.34],
+        explodeLiftY: 0.18,
+      },
+      {
+        id: 'chime-shell',
+        label: '13g Aluminum Shell',
+        detail: 'Chilled micro-condensation',
+        side: 'right',
+        localAnchor: [0.64, -0.08, 0.2],
+        explodeLiftY: 0.0,
+      },
+      {
+        id: 'base-chime',
+        label: 'Sparkling Core',
+        detail: '98.4% triple-filtered water',
+        side: 'left',
+        localAnchor: [-0.46, -0.94, 0.26],
+        explodeLiftY: -0.34,
+      },
+    ],
   },
   blue: {
     id: 'blue',
@@ -146,6 +183,40 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
       { label: 'Berry Depth', score: 88 },
       { label: 'Carbonation Bite', score: 94 },
       { label: 'Clean Finish', score: 97 },
+    ],
+    anatomyCallouts: [
+      {
+        id: 'crown-seal',
+        label: 'Brushed Crown Seal',
+        detail: 'Champagne-grade fizz lock',
+        side: 'right',
+        localAnchor: [0.22, 1.26, 0.12],
+        explodeLiftY: 0.7,
+      },
+      {
+        id: 'lime-oil',
+        label: 'Key Lime Peel Oil',
+        detail: '0.9% cold-pressed zest',
+        side: 'left',
+        localAnchor: [-0.58, 0.52, 0.32],
+        explodeLiftY: 0.18,
+      },
+      {
+        id: 'blueberry-infusion',
+        label: 'Nordic Blueberry',
+        detail: 'Zero-sugar wild berry',
+        side: 'right',
+        localAnchor: [0.62, -0.05, 0.24],
+        explodeLiftY: 0.0,
+      },
+      {
+        id: 'mineral-base',
+        label: 'Ice-Mineral Base',
+        detail: '45mg sea electrolytes',
+        side: 'left',
+        localAnchor: [-0.46, -0.92, 0.26],
+        explodeLiftY: -0.34,
+      },
     ],
   },
   biriyani: {
@@ -202,6 +273,40 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
       { label: 'Saffron Depth', score: 93 },
       { label: 'Grain Fluff', score: 96 },
     ],
+    anatomyCallouts: [
+      {
+        id: 'copper-lid',
+        label: 'Hammered Copper Lid',
+        detail: 'Aroma-sealed slow dum',
+        side: 'right',
+        localAnchor: [0.35, 1.24, 0.08],
+        explodeLiftY: 0.62,
+      },
+      {
+        id: 'tandoori-leg',
+        label: 'Tandoori Chicken Leg',
+        detail: '165g ghee-roasted tangdi',
+        side: 'left',
+        localAnchor: [-0.26, 0.72, 0.28],
+        explodeLiftY: 0.56,
+      },
+      {
+        id: 'saffron-rice',
+        label: 'Himalayan Basmati',
+        detail: 'Kashmiri saffron threads',
+        side: 'right',
+        localAnchor: [0.64, 0.38, 0.3],
+        explodeLiftY: 0.32,
+      },
+      {
+        id: 'brass-handi',
+        label: 'Cast Brass Handi',
+        detail: 'Star anise & cardamom base',
+        side: 'left',
+        localAnchor: [-0.62, -0.25, 0.35],
+        explodeLiftY: -0.26,
+      },
+    ],
   },
   campa: {
     id: 'campa',
@@ -257,6 +362,40 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
       { label: 'Spice Kick', score: 89 },
       { label: 'Chilled Refresh', score: 95 },
     ],
+    anatomyCallouts: [
+      {
+        id: 'tamper-cap',
+        label: 'Heritage Twist Cap',
+        detail: 'Locks crisp micro-fizz',
+        side: 'right',
+        localAnchor: [0.16, 1.48, 0.1],
+        explodeLiftY: 0.78,
+      },
+      {
+        id: 'cola-label',
+        label: '50-Year Emblem',
+        detail: 'Classic Indian cola wrap',
+        side: 'left',
+        localAnchor: [-0.46, 0.42, 0.32],
+        explodeLiftY: 0.22,
+      },
+      {
+        id: 'caramel-core',
+        label: 'Roasted Caramel Fizz',
+        detail: 'Live-slosh cola extract',
+        side: 'right',
+        localAnchor: [0.46, -0.18, 0.32],
+        explodeLiftY: -0.18,
+      },
+      {
+        id: 'contour-base',
+        label: 'Contour 200ml Grip',
+        detail: 'Ice-chilled PET silhouette',
+        side: 'left',
+        localAnchor: [-0.44, -1.05, 0.28],
+        explodeLiftY: -0.14,
+      },
+    ],
   },
   bengali: {
     id: 'bengali',
@@ -311,6 +450,40 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
       { label: 'Ghee Richness', score: 95 },
       { label: 'Tender Chicken', score: 96 },
       { label: 'Golden Aloo', score: 98 },
+    ],
+    anatomyCallouts: [
+      {
+        id: 'boiled-egg',
+        label: 'Farm-Fresh Boiled Egg',
+        detail: '55g tender-yolk garnish',
+        side: 'right',
+        localAnchor: [0.34, 0.34, 0.24],
+        explodeLiftY: 0.72,
+      },
+      {
+        id: 'chicken-chaap',
+        label: 'Braised Chicken Chaap',
+        detail: '175g kewra & yogurt leg',
+        side: 'left',
+        localAnchor: [-0.36, 0.32, 0.24],
+        explodeLiftY: 0.64,
+      },
+      {
+        id: 'golden-aloo',
+        label: 'Saffron Golden Aloo',
+        detail: '125g chandramukhi potato',
+        side: 'right',
+        localAnchor: [0.22, 0.28, -0.12],
+        explodeLiftY: 0.58,
+      },
+      {
+        id: 'kewra-rice',
+        label: 'Meetha Atar Basmati',
+        detail: 'Two-tone Kolkata dum',
+        side: 'left',
+        localAnchor: [-0.62, 0.12, 0.36],
+        explodeLiftY: 0.28,
+      },
     ],
   },
 };

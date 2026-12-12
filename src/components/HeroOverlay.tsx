@@ -15,10 +15,12 @@ interface HeroOverlayProps {
   flavor: FlavorId;
   slideDirection: 1 | -1;
   paused: boolean;
+  exploded: boolean;
   cartButtonRef: RefObject<HTMLButtonElement | null>;
   badgeRef: RefObject<HTMLSpanElement | null>;
   onSelectFlavor: (flavor: FlavorId, direction: 1 | -1) => void;
   onAddToCart: (flavor: FlavorId) => void;
+  onToggleExploded: () => void;
   onLearnMore: () => void;
 }
 
@@ -133,10 +135,12 @@ export default function HeroOverlay({
   flavor,
   slideDirection,
   paused,
+  exploded,
   cartButtonRef,
   badgeRef,
   onSelectFlavor,
   onAddToCart,
+  onToggleExploded,
   onLearnMore,
 }: HeroOverlayProps) {
   const thumbnails = useMemo<Record<FlavorId, string>>(
@@ -540,6 +544,45 @@ export default function HeroOverlay({
         aria-hidden="true"
         className="nocturne-scrim fixed inset-x-0 bottom-0 h-[58vh] max-md:h-[63vh] z-20 pointer-events-none"
       />
+
+      {/* Top-center editorial hairline trigger for Exploded Anatomy Mode ("The Ingredient Ballet") */}
+      <div className="fixed top-[66px] sm:top-[68px] left-1/2 -translate-x-1/2 z-40 pointer-events-auto max-w-[calc(100vw-2rem)]">
+        <button
+          type="button"
+          onClick={onToggleExploded}
+          data-testid="ingredient-ballet-btn"
+          aria-pressed={exploded}
+          className="group inline-flex items-center gap-2 sm:gap-2.5 border-b border-[#cf9e61]/55 pb-1 text-[9.5px] sm:text-[10.5px] font-archivo font-bold tracking-[0.15em] sm:tracking-[0.22em] uppercase text-white/85 hover:text-white hover:border-[#e8be84] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c]"
+        >
+          <span className="text-[#e8be84]">
+            {String(currentIndex + 1).padStart(2, '0')}
+          </span>
+          <span aria-hidden="true" className="text-white/35">
+            ·
+          </span>
+          <span>The Ingredient Ballet</span>
+          <span aria-hidden="true" className="w-3 sm:w-4 h-px bg-[#cf9e61]/60" />
+          <span className="text-[#e8be84] group-hover:text-white transition-colors">
+            {exploded ? 'Assemble' : 'Explode Layers'}
+          </span>
+        </button>
+      </div>
+
+      {/* Left-edge editorial index rail matching luxury menu craftsmanship */}
+      <aside
+        aria-hidden="true"
+        data-testid="editorial-index-rail"
+        className="fixed left-8 top-[104px] hidden lg:flex flex-col items-center gap-2.5 z-30 pointer-events-none select-none"
+      >
+        <span className="font-archivo text-[11px] font-bold tracking-[0.22em] text-[#e8be84]">
+          {String(currentIndex + 1).padStart(2, '0')}
+        </span>
+        <span className="w-px h-8 bg-white/25" />
+        <span className="[writing-mode:vertical-rl] rotate-180 font-archivo text-[9.5px] font-semibold tracking-[0.26em] uppercase text-white/55 whitespace-nowrap">
+          SECTION {String(currentIndex + 1).padStart(2, '0')} ·{' '}
+          {FLAVORS[flavor].category === 'drinks' ? 'CRAFT BEVERAGE' : 'SIGNATURE DUM'}
+        </span>
+      </aside>
 
       {/* Main centered Nocturne hero copy stage */}
       <main className="relative z-30 h-screen w-full overflow-hidden pointer-events-none">

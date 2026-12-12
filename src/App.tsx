@@ -5,6 +5,9 @@ import SodaSceneCanvas from './components/SodaSceneCanvas';
 import Header from './components/Header';
 import HeroOverlay from './components/HeroOverlay';
 import ControlsDock from './components/ControlsDock';
+import IngredientCalloutOverlay, {
+  type CalloutFrameUpdater,
+} from './components/IngredientCalloutOverlay';
 import { SectionDrawer, ShopModal, ContactModal } from './components/SectionDrawer';
 
 export default function App() {
@@ -22,6 +25,11 @@ export default function App() {
 
   const cartButtonRef = useRef<HTMLButtonElement | null>(null);
   const badgeRef = useRef<HTMLSpanElement | null>(null);
+  const calloutUpdaterRef = useRef<CalloutFrameUpdater | null>(null);
+
+  const registerCalloutUpdater = useCallback((fn: CalloutFrameUpdater | null) => {
+    calloutUpdaterRef.current = fn;
+  }, []);
 
   const cartSummary = useMemo(() => computeCartSummary(cart, FLAVORS), [cart]);
 
@@ -86,6 +94,7 @@ export default function App() {
         autoSpin={autoSpin}
         exploded={exploded}
         resetSignal={resetSignal}
+        calloutUpdaterRef={calloutUpdaterRef}
         onSwitchingChange={setIsSwitching}
       />
 
@@ -99,14 +108,22 @@ export default function App() {
         onOpenCart={() => setShopOpen(true)}
       />
 
+      <IngredientCalloutOverlay
+        flavor={flavor}
+        exploded={exploded && !overlayPaused}
+        registerUpdater={registerCalloutUpdater}
+      />
+
       <HeroOverlay
         flavor={flavor}
         slideDirection={slideDirection}
-        paused={overlayPaused}
+        paused={overlayPaused || exploded}
+        exploded={exploded}
         cartButtonRef={cartButtonRef}
         badgeRef={badgeRef}
         onSelectFlavor={handleSelectFlavor}
         onAddToCart={handleAddToCart}
+        onToggleExploded={() => setExploded((v) => !v)}
         onLearnMore={() => setActiveSection('ingredients')}
       />
 
