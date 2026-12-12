@@ -230,22 +230,51 @@ export function ShopModal({ open, flavor, onClose, onSelectFlavor }: ShopModalPr
         <div className="mt-5 space-y-5">
           <div>
             <span className="text-xs font-medium text-white/70">Select Item</span>
-            <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {FLAVOR_ORDER.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => onSelectFlavor(id)}
-                  className={`rounded-2xl border px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                    flavor === id
-                      ? 'border-[#fbcfe8] bg-white/15'
-                      : 'border-white/15 bg-white/5 hover:bg-white/10'
-                  }`}
-                >
-                  <div className="text-sm font-semibold">{FLAVORS[id].name}</div>
-                  <div className="text-[11px] text-white/65 truncate">{FLAVORS[id].berryLabel}</div>
-                </button>
-              ))}
+            <div className="mt-2 space-y-2">
+              <div className="grid grid-cols-3 gap-2">
+                {FLAVOR_ORDER.filter((id) => FLAVORS[id].category === 'drinks').map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onSelectFlavor(id)}
+                    className={`rounded-2xl border px-3 py-2 text-left transition-colors cursor-pointer ${
+                      flavor === id
+                        ? 'border-[#fbcfe8] bg-white/15'
+                        : 'border-white/15 bg-white/5 hover:bg-white/10'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold truncate">{FLAVORS[id].name}</div>
+                    <div className="mt-0.5 flex items-baseline justify-between gap-1 text-[11px] text-white/65">
+                      <span className="truncate">{FLAVORS[id].volumeLabel}</span>
+                      <span className="font-semibold text-[#fbcfe8] tabular-nums shrink-0">
+                        {formatInr(FLAVORS[id].price)}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {FLAVOR_ORDER.filter((id) => FLAVORS[id].category === 'biryani').map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onSelectFlavor(id)}
+                    className={`rounded-2xl border px-3 py-2 text-left transition-colors cursor-pointer ${
+                      flavor === id
+                        ? 'border-[#fbcfe8] bg-white/15'
+                        : 'border-white/15 bg-white/5 hover:bg-white/10'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold truncate">{FLAVORS[id].name}</div>
+                    <div className="mt-0.5 flex items-baseline justify-between gap-1 text-[11px] text-white/65">
+                      <span className="truncate">{FLAVORS[id].volumeLabel}</span>
+                      <span className="font-semibold text-[#fbcfe8] tabular-nums shrink-0">
+                        {formatInr(FLAVORS[id].price)}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 

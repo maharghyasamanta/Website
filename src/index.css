@@ -130,32 +130,39 @@ body.bengali-theme .soda-modal-surface {
   background: rgba(30, 19, 5, 0.96);
 }
 
-.flavor-card {
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  transition: transform 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275),
-    background-color 0.3s ease,
-    border-color 0.3s ease;
+.showcase-card {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
-.flavor-card:hover {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.42);
+.showcase-card:hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.32);
+  transform: translateY(-2px);
 }
 
-.flavor-card.active {
+.showcase-card.active {
+  background: rgba(255, 255, 255, 0.13);
   border-color: #fbcfe8;
-  background: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
-.flavor-card-img {
-  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+.showcase-thumb {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform;
   pointer-events: none;
 }
 
-.flavor-card:hover .flavor-card-img {
-  transform: translateY(-22px) rotate(-12deg) scale(1.14);
+.showcase-card:hover .showcase-thumb {
+  transform: translateY(-3px) scale(1.06);
+}
+
+.showcase-card.active .showcase-thumb {
+  transform: scale(1.04);
 }
 
 @media (max-width: 1200px) {

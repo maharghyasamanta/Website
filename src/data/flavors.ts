@@ -1,10 +1,14 @@
 export type FlavorId = 'classic' | 'blue' | 'campa' | 'biriyani' | 'bengali';
 
+export type FlavorCategory = 'all' | 'drinks' | 'biryani';
+
 export type NavSectionId = 'home' | 'ingredients' | 'taste' | 'eco' | 'reviews';
 
 export interface FlavorConfig {
   id: FlavorId;
+  category: 'drinks' | 'biryani';
   name: string;
+  shortNote: string;
   tagline: string;
   price: number;
   volumeLabel: string;
@@ -36,7 +40,9 @@ export const FLAVOR_ORDER: readonly FlavorId[] = [
 export const FLAVORS: Record<FlavorId, FlavorConfig> = {
   classic: {
     id: 'classic',
+    category: 'drinks',
     name: 'Diet Classic',
+    shortNote: 'Zero Sugar',
     tagline: 'Crisp Botanical Guaraná & Tart Cherry',
     price: 60,
     volumeLabel: '350ml',
@@ -89,7 +95,9 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
   },
   blue: {
     id: 'blue',
+    category: 'drinks',
     name: 'Zero Lime',
+    shortNote: 'Key Lime & Berry',
     tagline: 'Chilled Key Lime & Wild Blueberry',
     price: 60,
     volumeLabel: '350ml',
@@ -142,7 +150,9 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
   },
   biriyani: {
     id: 'biriyani',
+    category: 'biryani',
     name: 'Chicken Biriyani',
+    shortNote: 'Tandoori Dum',
     tagline: 'Tandoori Leg Piece Dum & Toasted Whole Spices',
     price: 150,
     volumeLabel: '480g Handi',
@@ -195,7 +205,9 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
   },
   campa: {
     id: 'campa',
+    category: 'drinks',
     name: 'Campa Cola',
+    shortNote: 'Caramel Fizz',
     tagline: 'Celebrating 50 Years · Classic Indian Caramel Cola',
     price: 20,
     volumeLabel: '200ml Bottle',
@@ -248,7 +260,9 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
   },
   bengali: {
     id: 'bengali',
+    category: 'biryani',
     name: 'Bengali Biryani',
+    shortNote: 'Aloo, Egg & Chicken',
     tagline: 'Kolkata Dum · Golden Aloo, Egg & Braised Chicken',
     price: 180,
     volumeLabel: '520g Plate',

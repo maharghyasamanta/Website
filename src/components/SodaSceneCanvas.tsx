@@ -158,6 +158,7 @@ export default function SodaSceneCanvas({
     triggerFlavorSwitch: (nextFlavor: FlavorId) => void;
     setTableView: (nextTable: boolean) => void;
     resetCamera: () => void;
+    wakeRender: (durationMs?: number) => void;
   } | null>(null);
 
   const onSwitchingRef = useRef(onSwitchingChange);
@@ -769,12 +770,12 @@ export default function SodaSceneCanvas({
       transitionCameraMode(stateRef.current.tableView, 0.7);
     };
 
-    sceneHooksRef.current = { triggerFlavorSwitch, setTableView, resetCamera };
-
-    // 8. Animation Loop (GPU rAF vs Software WebGL afterDraw pacing)
+    // 8. Animation Loop (GPU rAF vs Software WebGL on-demand + afterDraw pacing)
     let frameId = 0;
     let disposed = false;
     let lastTime = performance.now();
+    let softwareRunning = false;
+    let softwareActiveUntil = performance.now() + 600;
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -783,19 +784,52 @@ export default function SodaSceneCanvas({
       const poll = () => {
         if (disposed) {
           if (sync) gl.deleteSync(sync);
+          softwareRunning = false;
           return;
         }
         const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
         if (state === gl.UNSIGNALED) {
-          frameId = window.setTimeout(poll, 5);
+          frameId = window.setTimeout(poll, 8);
         } else {
           if (sync) gl.deleteSync(sync);
           frameId = window.setTimeout(() => {
             if (!disposed) frameId = requestAnimationFrame(cb);
-          }, 80);
+          }, 140);
         }
       };
-      frameId = window.setTimeout(poll, 5);
+      frameId = window.setTimeout(poll, 8);
+    }
+
+    const wakeRender = (durationMs: number = 1400) => {
+      if (!isSoftwareGl || disposed) return;
+      softwareActiveUntil = Math.max(softwareActiveUntil, performance.now() + durationMs);
+      if (!softwareRunning) {
+        softwareRunning = true;
+        lastTime = performance.now();
+        frameId = requestAnimationFrame(tick);
+      }
+    };
+
+    sceneHooksRef.current = {
+      triggerFlavorSwitch: (nextFlavor: FlavorId) => {
+        triggerFlavorSwitch(nextFlavor);
+        wakeRender(2000);
+      },
+      setTableView: (nextTable: boolean) => {
+        setTableView(nextTable);
+        wakeRender(1200);
+      },
+      resetCamera: () => {
+        resetCamera();
+        wakeRender(1100);
+      },
+      wakeRender,
+    };
+
+    const handleControlsChange = () => wakeRender(400);
+    if (isSoftwareGl) {
+      controls.addEventListener('change', handleControlsChange);
+      window.addEventListener('resize', handleControlsChange);
     }
 
     function tick() {
@@ -1046,18 +1080,32 @@ export default function SodaSceneCanvas({
       renderer.render(scene, camera);
 
       if (isSoftwareGl) {
-        afterDraw(tick);
+        const keepGoing =
+          st.isSwitching ||
+          st.autoSpin ||
+          Math.abs(st.explodedValue - (st.exploded ? 1 : 0)) > 0.005 ||
+          performance.now() < softwareActiveUntil;
+        if (keepGoing) {
+          afterDraw(tick);
+        } else {
+          softwareRunning = false;
+        }
       } else {
         frameId = requestAnimationFrame(tick);
       }
     }
 
+    softwareRunning = isSoftwareGl;
     tick();
 
     return () => {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      if (isSoftwareGl) {
+        controls.removeEventListener('change', handleControlsChange);
+        window.removeEventListener('resize', handleControlsChange);
+      }
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('resize', handleResize);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
@@ -1146,6 +1194,10 @@ export default function SodaSceneCanvas({
       sceneHooksRef.current?.resetCamera();
     }
   }, [resetSignal]);
+
+  useEffect(() => {
+    sceneHooksRef.current?.wakeRender(1200);
+  }, [autoSpin, exploded]);
 
   return (
     <div

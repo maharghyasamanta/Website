@@ -10,6 +10,7 @@ import {
   calculatePackTotal,
   formatInr,
   getNextFlavorId,
+  filterFlavorIdsByCategory,
   computeTablePlacement,
   stepLiquidSlosh,
   PARALLAX_MULTIPLIERS,
@@ -107,6 +108,33 @@ test('getNextFlavorId cycles forward and backward across 5 items', () => {
   assert.equal(getNextFlavorId(order, 'biriyani', 1), 'bengali');
   assert.equal(getNextFlavorId(order, 'bengali', 1), 'classic');
   assert.equal(getNextFlavorId(order, 'classic', -1), 'bengali');
+});
+
+test('filterFlavorIdsByCategory separates drinks and biryani while preserving order', () => {
+  const order = ['classic', 'blue', 'campa', 'biriyani', 'bengali'] as const;
+  const lookup = {
+    classic: { category: 'drinks' as const },
+    blue: { category: 'drinks' as const },
+    campa: { category: 'drinks' as const },
+    biriyani: { category: 'biryani' as const },
+    bengali: { category: 'biryani' as const },
+  };
+  assert.deepEqual(filterFlavorIdsByCategory(order, lookup, 'all'), [
+    'classic',
+    'blue',
+    'campa',
+    'biriyani',
+    'bengali',
+  ]);
+  assert.deepEqual(filterFlavorIdsByCategory(order, lookup, 'drinks'), [
+    'classic',
+    'blue',
+    'campa',
+  ]);
+  assert.deepEqual(filterFlavorIdsByCategory(order, lookup, 'biryani'), [
+    'biriyani',
+    'bengali',
+  ]);
 });
 
 test('computeTablePlacement places soda can, campa 200ml bottle, biriyani handi, and bengali platter flush on coaster surface', () => {

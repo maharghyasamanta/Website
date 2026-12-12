@@ -158,6 +158,18 @@ export function getNextFlavorId<T extends string>(
 }
 
 /**
+ * Filters ordered flavor IDs by showcase category while preserving canonical order.
+ */
+export function filterFlavorIdsByCategory<T extends string, C extends string>(
+  order: readonly T[],
+  lookup: Record<T, { category: C }>,
+  category: 'all' | C
+): T[] {
+  if (category === 'all') return [...order];
+  return order.filter((id) => lookup[id].category === category);
+}
+
+/**
  * Calculates pack pricing with multi-pack savings.
  */
 export function calculatePackTotal(
