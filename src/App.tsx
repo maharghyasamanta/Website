@@ -35,7 +35,7 @@ function readInitialRoute(): ParsedRoute {
     return {
       viewMode: 'landing',
       category: 'all',
-      dining: { role: 'picker', tableId: null },
+      dining: { role: 'customer', tableId: null },
     };
   }
   const hash = window.location.hash.toLowerCase();
@@ -43,24 +43,24 @@ function readInitialRoute(): ParsedRoute {
     return {
       viewMode: 'showcase',
       category: 'drinks',
-      dining: { role: 'picker', tableId: null },
+      dining: { role: 'customer', tableId: null },
     };
   }
   if (hash === '#food' || hash === '#biryani') {
     return {
       viewMode: 'showcase',
       category: 'biryani',
-      dining: { role: 'picker', tableId: null },
+      dining: { role: 'customer', tableId: null },
     };
   }
   if (hash === '#story') {
     return {
       viewMode: 'story',
       category: 'all',
-      dining: { role: 'picker', tableId: null },
+      dining: { role: 'customer', tableId: null },
     };
   }
-  if (hash === '#dine' || hash.startsWith('#dine/')) {
+  if (hash.startsWith('#dine/')) {
     const parts = hash.replace(/^#dine\/?/, '').split('/').filter(Boolean);
     if (parts[0] === 'customer') {
       const candidateTable = parts[1] ?? null;
@@ -81,16 +81,11 @@ function readInitialRoute(): ParsedRoute {
         dining: { role: 'restaurant', tableId: null },
       };
     }
-    return {
-      viewMode: 'dining',
-      category: 'all',
-      dining: { role: 'picker', tableId: null },
-    };
   }
   return {
     viewMode: 'landing',
     category: 'all',
-    dining: { role: 'picker', tableId: null },
+    dining: { role: 'customer', tableId: null },
   };
 }
 
@@ -98,10 +93,7 @@ function diningRouteToHash(route: DiningSubRoute): string {
   if (route.role === 'customer') {
     return route.tableId ? `#dine/customer/${route.tableId}` : '#dine/customer';
   }
-  if (route.role === 'restaurant') {
-    return '#dine/restaurant';
-  }
-  return '#dine';
+  return '#dine/restaurant';
 }
 
 function updateUrlHash(nextHash: string) {
@@ -297,7 +289,7 @@ export default function App() {
   }, []);
 
   const handleOpenDining = useCallback(
-    (role: 'picker' | 'customer' | 'restaurant' = 'picker') => {
+    (role: 'customer' | 'restaurant' = 'customer') => {
       const nextRoute: DiningSubRoute = { role, tableId: null };
       setDiningRoute(nextRoute);
       setFlavor('biriyani');
@@ -406,7 +398,7 @@ export default function App() {
         badgeRef={badgeRef}
         viewMode={viewMode}
         diningUnreadCount={dining.unreadCount}
-        onOpenDining={() => handleOpenDining('picker')}
+        onOpenDining={() => handleOpenDining('customer')}
         onOpenStory={handleOpenStory}
         onBackToLanding={handleReturnToLanding}
         onSelectSection={setActiveSection}
@@ -417,6 +409,8 @@ export default function App() {
       {viewMode === 'landing' && (
         <LandingView
           cart={cart}
+          diningUnreadCount={dining.unreadCount}
+          diningActiveOrders={dining.kpis.activeOrders}
           onSelectItem={handleEnterShowcaseFromLanding}
           onOpenCategory={handleOpenCategoryShowcase}
           onOpenStory={handleOpenStory}
@@ -444,6 +438,10 @@ export default function App() {
           siteCart={cart}
           onNavigateDining={handleNavigateDining}
           onExitDining={handleReturnToLanding}
+          onSelectItem={handleEnterShowcaseFromLanding}
+          onOpenCategory={handleOpenCategoryShowcase}
+          onOpenStory={handleOpenStory}
+          onAddToCart={handleAddToCart}
         />
       )}
 

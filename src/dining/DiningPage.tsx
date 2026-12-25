@@ -1,14 +1,12 @@
 import { useCallback, useRef, useState } from 'react';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import type { FlavorId } from '../data/flavors';
 import type { useDining } from './useDining';
-import RolePicker from './RolePicker';
 import CustomerView from './CustomerView';
 import RestaurantView from './RestaurantView';
 import OrderToast from './OrderToast';
 
 export type DiningSubRoute =
-  | { role: 'picker'; tableId: null }
   | { role: 'customer'; tableId: string | null }
   | { role: 'restaurant'; tableId: null };
 
@@ -18,6 +16,10 @@ interface DiningPageProps {
   siteCart: Partial<Record<FlavorId, number>>;
   onNavigateDining: (next: DiningSubRoute) => void;
   onExitDining: () => void;
+  onSelectItem: (id: FlavorId) => void;
+  onOpenCategory: (category: 'drinks' | 'biryani') => void;
+  onOpenStory: () => void;
+  onAddToCart: (id: FlavorId) => void;
 }
 
 export default function DiningPage({
@@ -26,6 +28,10 @@ export default function DiningPage({
   siteCart,
   onNavigateDining,
   onExitDining,
+  onSelectItem,
+  onOpenCategory,
+  onOpenStory,
+  onAddToCart,
 }: DiningPageProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [selectedRoomTableId, setSelectedRoomTableId] = useState<string | null>(null);
@@ -50,51 +56,26 @@ export default function DiningPage({
       ref={scrollRef}
       data-testid="dining-page"
       data-role={subRoute.role}
-      className="fixed inset-0 z-30 overflow-y-auto bg-[#0c0604]/86 text-white"
+      className="fixed inset-0 z-30 overflow-y-auto bg-[radial-gradient(ellipse_at_50%_0%,#161c28_0%,#0b0e14_54%,#080a0f_100%)] text-white"
     >
       {/* Solid top backing so scrolled dining content never bleeds behind the fixed Header */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 inset-x-0 z-40 h-[72px] md:h-[86px] bg-[#0c0604] border-b border-white/6"
+        className="pointer-events-none fixed top-0 inset-x-0 z-40 h-[74px] md:h-[84px] bg-[#0b0e14]/92 backdrop-blur-md border-b border-white/[0.06]"
       />
-      <div className="pt-20 sm:pt-22">
+      <div className="pt-20 sm:pt-24">
         {/* Compact dining sub-bar */}
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 pb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onExitDining}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-white/8 hover:bg-white/15 border border-white/12 px-3 py-1 text-xs font-semibold text-white/85 hover:text-white cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-[#e8be84]" aria-hidden="true" />
-              <span>Menu</span>
-            </button>
-            {subRoute.role !== 'picker' && (
-              <button
-                type="button"
-                data-testid="switch-role-btn"
-                onClick={() => onNavigateDining({ role: 'picker', tableId: null })}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-white/8 hover:bg-white/15 border border-white/12 px-3 py-1 text-xs font-semibold text-white/85 hover:text-white cursor-pointer"
-              >
-                <RefreshCw className="w-3 h-3 text-[#e8be84]" aria-hidden="true" />
-                <span>Switch role</span>
-              </button>
-            )}
-          </div>
+        <div className="mx-auto max-w-[1160px] px-4 sm:px-6 pb-2 flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            data-testid="dining-back-home-btn"
+            onClick={onExitDining}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/12 px-3.5 py-1 text-xs font-semibold text-white/85 hover:text-white transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-[#e8be84]" aria-hidden="true" />
+            <span>All views &amp; menu</span>
+          </button>
         </div>
-
-        {subRoute.role === 'picker' && (
-          <RolePicker
-            unreadCount={dining.unreadCount}
-            activeOrders={dining.kpis.activeOrders}
-            onSelectCustomer={() =>
-              onNavigateDining({ role: 'customer', tableId: null })
-            }
-            onSelectRestaurant={() =>
-              onNavigateDining({ role: 'restaurant', tableId: null })
-            }
-          />
-        )}
 
         {subRoute.role === 'customer' && (
           <CustomerView
@@ -111,6 +92,10 @@ export default function DiningPage({
             onUpdateDraft={dining.updateDraft}
             onSubmitOrder={dining.submitOrder}
             onChangeOrderStatus={dining.changeOrderStatus}
+            onSelectItem={onSelectItem}
+            onOpenCategory={onOpenCategory}
+            onOpenStory={onOpenStory}
+            onAddToCart={onAddToCart}
           />
         )}
 

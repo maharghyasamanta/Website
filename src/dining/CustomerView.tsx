@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, MapPin, Users } from 'lucide-react';
+import { ArrowLeft, MapPin, Users, UtensilsCrossed } from 'lucide-react';
 import { FLAVORS, type FlavorId } from '../data/flavors';
 import { TABLES } from './config';
 import {
@@ -11,6 +11,7 @@ import {
   type FieldErrors,
   type OrderStatus,
 } from './orders';
+import AvailableMenuSection from '../components/AvailableMenuSection';
 import TablePicker from './TablePicker';
 import MenuBrowser from './MenuBrowser';
 import OrderCart from './OrderCart';
@@ -40,6 +41,10 @@ interface CustomerViewProps {
     nextStatus: OrderStatus,
     actor: 'customer'
   ) => { ok: true } | { ok: false; error: string };
+  onSelectItem?: (id: FlavorId) => void;
+  onOpenCategory?: (category: 'drinks' | 'biryani') => void;
+  onOpenStory?: () => void;
+  onAddToCart?: (id: FlavorId) => void;
 }
 
 export default function CustomerView({
@@ -54,6 +59,10 @@ export default function CustomerView({
   onUpdateDraft,
   onSubmitOrder,
   onChangeOrderStatus,
+  onSelectItem,
+  onOpenCategory,
+  onOpenStory,
+  onAddToCart,
 }: CustomerViewProps) {
   const [selectedTableId, setSelectedTableId] = useState<string | null>(() => {
     if (preselectedTableId && TABLES.some((t) => t.id === preselectedTableId)) {
@@ -61,6 +70,7 @@ export default function CustomerView({
     }
     return null;
   });
+  const [activeOption, setActiveOption] = useState<'menu' | 'table'>('menu');
   const [tableCode, setTableCode] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -187,14 +197,122 @@ export default function CustomerView({
     setStatusFeedback(`Order ${orderId} was cancelled.`);
   };
 
+  const activeTablesCount = useMemo(
+    () => tableStates.filter((ts) => ts.openOrderCount > 0).length,
+    [tableStates]
+  );
+
   if (!activeTable) {
     return (
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 pt-4 pb-16">
-        <TablePicker
-          tableStates={tableStates}
-          selectedTableId={selectedTableId}
-          onSelectTable={handleSelectTable}
-        />
+      <div
+        data-testid="customer-hub"
+        className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-4 pb-16 space-y-8"
+      >
+        <div
+          role="tablist"
+          aria-label="Customer options"
+          className="grid grid-cols-1 md:grid-cols-2 gap-4"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="customer-tab-menu"
+            aria-selected={activeOption === 'menu'}
+            aria-controls="customer-panel-menu"
+            data-testid="customer-option-menu"
+            onClick={() => setActiveOption('menu')}
+            className={`group flex items-start gap-4 rounded-2xl border p-5 sm:p-6 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d0a473] ${
+              activeOption === 'menu'
+                ? 'bg-[#171c28] border-[#d0a473]/70 shadow-[0_14px_34px_rgba(0,0,0,0.38)]'
+                : 'bg-[#121620] border-white/[0.08] hover:border-white/20'
+            }`}
+          >
+            <div
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                activeOption === 'menu'
+                  ? 'bg-[#d0a473] text-[#14100a]'
+                  : 'bg-[#202634] text-[#e8be84] group-hover:bg-[#293142]'
+              }`}
+            >
+              <UtensilsCrossed className="h-5 w-5 stroke-[2.2]" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-manrope text-[19px] font-bold tracking-[-0.015em] text-white">
+                  Available Menu
+                </h2>
+                {siteCartCount > 0 && (
+                  <span className="rounded-full bg-[#d0a473]/20 border border-[#d0a473]/40 px-2.5 py-0.5 text-[11px] font-semibold text-[#e8be84] tabular-nums">
+                    {siteCartCount} in bag
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 text-[13.5px] leading-[1.5] text-white/65">
+                Browse chilled drinks &amp; dum biryanis, inspect in 3D, or add to bag.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            id="customer-tab-table"
+            aria-selected={activeOption === 'table'}
+            aria-controls="customer-panel-table"
+            data-testid="customer-option-table"
+            onClick={() => setActiveOption('table')}
+            className={`group flex items-start gap-4 rounded-2xl border p-5 sm:p-6 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d0a473] ${
+              activeOption === 'table'
+                ? 'bg-[#171c28] border-[#d0a473]/70 shadow-[0_14px_34px_rgba(0,0,0,0.38)]'
+                : 'bg-[#121620] border-white/[0.08] hover:border-white/20'
+            }`}
+          >
+            <div
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                activeOption === 'table'
+                  ? 'bg-[#d0a473] text-[#14100a]'
+                  : 'bg-[#202634] text-[#e8be84] group-hover:bg-[#293142]'
+              }`}
+            >
+              <MapPin className="h-5 w-5 stroke-[2.2]" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-manrope text-[19px] font-bold tracking-[-0.015em] text-white">
+                  Which table are you at?
+                </h2>
+                <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-white/50 tabular-nums">
+                  {activeTablesCount > 0 ? `${activeTablesCount} active` : `${TABLES.length} tables`}
+                </span>
+              </div>
+              <p className="mt-1.5 text-[13.5px] leading-[1.5] text-white/65">
+                Choose your table &amp; seat on the floor map to order straight to the kitchen.
+              </p>
+            </div>
+          </button>
+        </div>
+
+        {activeOption === 'menu' ? (
+          <div role="tabpanel" id="customer-panel-menu" aria-labelledby="customer-tab-menu">
+            <AvailableMenuSection
+              cart={siteCart}
+              idPrefix="customer-menu"
+              onSelectItem={(id) => onSelectItem?.(id)}
+              onOpenCategory={onOpenCategory}
+              onOpenStory={onOpenStory}
+              onAddToCart={(id) => onAddToCart?.(id)}
+              onChooseTable={() => setActiveOption('table')}
+            />
+          </div>
+        ) : (
+          <div role="tabpanel" id="customer-panel-table" aria-labelledby="customer-tab-table">
+            <TablePicker
+              tableStates={tableStates}
+              selectedTableId={selectedTableId}
+              onSelectTable={handleSelectTable}
+            />
+          </div>
+        )}
       </div>
     );
   }
@@ -209,6 +327,7 @@ export default function CustomerView({
             data-testid="change-table-btn"
             onClick={() => {
               setSelectedTableId(null);
+              setActiveOption('table');
               onSelectTableRoute(null);
             }}
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/18 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
