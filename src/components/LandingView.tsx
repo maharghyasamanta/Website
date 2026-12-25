@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Check, Plus, UtensilsCrossed } from 'lucide-react';
+import { ArrowUpRight, Check, Plus } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { filterFlavorIdsByCategory, formatInr } from '../three/sodaPhysics';
@@ -16,6 +16,17 @@ interface LandingViewProps {
   onAddToCart: (id: FlavorId) => void;
 }
 
+function formatLiveTimestamp(date: Date): string {
+  const weekday = date.toLocaleDateString('en-IN', { weekday: 'long' });
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = String(date.getFullYear()).slice(-2);
+  const time = date
+    .toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })
+    .replace(/^0/, '');
+  return `${weekday}, ${day}-${month}-${year} · ${time}`;
+}
+
 export default function LandingView({
   cart,
   onSelectItem,
@@ -25,6 +36,7 @@ export default function LandingView({
 }: LandingViewProps) {
   const [activeCategory, setActiveCategory] = useState<LandingCategory>('all');
   const [justAdded, setJustAdded] = useState<Partial<Record<FlavorId, boolean>>>({});
+  const [timestamp, setTimestamp] = useState<string>(() => formatLiveTimestamp(new Date()));
   const timersRef = useRef<Partial<Record<FlavorId, number>>>({});
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -54,6 +66,13 @@ export default function LandingView({
   );
 
   useEffect(() => {
+    const tick = window.setInterval(() => {
+      setTimestamp(formatLiveTimestamp(new Date()));
+    }, 30_000);
+    return () => window.clearInterval(tick);
+  }, []);
+
+  useEffect(() => {
     const timers = timersRef.current;
     return () => {
       (Object.keys(timers) as FlavorId[]).forEach((id) => {
@@ -67,7 +86,6 @@ export default function LandingView({
 
   const handleSelectCategory = (next: LandingCategory) => {
     setActiveCategory((prev) => (prev === next && next !== 'all' ? 'all' : next));
-    scrollContainerRef.current?.scrollTo({ top: 0 });
   };
 
   const handleAdd = (id: FlavorId) => {
@@ -85,413 +103,434 @@ export default function LandingView({
 
   const showBeverages = activeCategory === 'all' || activeCategory === 'drinks';
   const showFood = activeCategory === 'all' || activeCategory === 'biryani';
+  const totalCount = beverageIds.length + foodIds.length;
 
   return (
     <div
       ref={scrollContainerRef}
       data-testid="landing-view"
       data-category={activeCategory}
-      className="fixed inset-0 z-30 overflow-y-auto bg-[radial-gradient(circle_at_50%_18%,#142322_0%,#090e0e_52%,#050708_100%)] text-white"
+      className="fixed inset-0 z-30 overflow-y-auto bg-[radial-gradient(ellipse_at_50%_0%,#161c28_0%,#0b0e14_54%,#080a0f_100%)] text-white"
     >
-      <main className="mx-auto w-full max-w-[1280px] px-5 sm:px-8 lg:px-12 pt-22 sm:pt-24 pb-12">
-        <header className="max-w-[680px] mb-7 sm:mb-8">
-          <div className="flex items-center gap-2.5 sm:gap-3 mb-2.5">
-            <span aria-hidden="true" className="w-5 sm:w-6 h-px bg-[#cf9e61]/70 shrink-0" />
-            <span className="nocturne-kicker text-[10.5px] sm:text-[12px] leading-none whitespace-nowrap">
-              Curated Menu · Drinks &amp; Dum
-            </span>
-          </div>
-          <h1 className="font-archivo text-[clamp(2.2rem,4.6vw,3.6rem)] font-black uppercase tracking-[-0.01em] leading-[0.94] text-white [text-wrap:balance]">
-            {activeCategory === 'drinks'
-              ? 'Beverages'
-              : activeCategory === 'biryani'
-              ? 'Food'
-              : 'Beverages & Food'}
+      {/* Solid blurred backing bar so the fixed header stays crisp while scrolling */}
+      <div
+        aria-hidden="true"
+        className="fixed top-0 inset-x-0 h-[74px] md:h-[84px] z-40 bg-[#0b0e14]/90 backdrop-blur-md border-b border-white/[0.06] pointer-events-none"
+      />
+      <main className="mx-auto w-full max-w-[1160px] px-5 sm:px-8 pt-26 sm:pt-28 pb-16">
+        {/* Centered Minimalist Hero */}
+        <header className="text-center max-w-[760px] mx-auto mb-10 sm:mb-12">
+          <h1 className="font-manrope text-[clamp(2.15rem,4.5vw,3.35rem)] font-extrabold tracking-[-0.025em] leading-[1.08] text-white [text-wrap:balance]">
+            Resutoran Table &amp; Menu
           </h1>
-          <p className="mt-3 text-[14.5px] sm:text-[15.5px] leading-[1.55] text-white/80 max-w-[540px]">
-            {activeCategory === 'drinks'
-              ? 'Showing all chilled craft beverages. Click any drink to inspect it in 3D or add it to your bag.'
-              : activeCategory === 'biryani'
-              ? 'Showing all signature dum biryanis. Click any dish to inspect it in 3D or add it to your bag.'
-              : 'Select Beverages or Food to browse a single category, or click any item to explore it in 3D.'}
+          <p className="mt-3.5 text-[15px] sm:text-[16px] leading-[1.6] text-white/75 max-w-[660px] mx-auto">
+            Chilled craft sodas, Campa 50-Year heritage cans &amp; slow-cooked dum biryanis.
+            <br className="hidden sm:inline" /> Walk-in table ordering · Live kitchen board · Interactive 3D menu.
           </p>
-
-          {activeCategory !== 'all' && (
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                data-testid="landing-back-all"
-                onClick={() => handleSelectCategory('all')}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/18 border border-white/15 hover:border-[#cf9e61]/60 text-[12.5px] font-semibold text-white whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c] motion-reduce:transition-none"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 text-[#e8be84]" aria-hidden="true" />
-                <span>All categories</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="landing-switch-other"
-                onClick={() =>
-                  handleSelectCategory(activeCategory === 'drinks' ? 'biryani' : 'drinks')
-                }
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 rounded-full bg-transparent hover:bg-white/8 border border-white/15 hover:border-[#cf9e61]/55 text-[12.5px] font-semibold text-white/85 hover:text-white whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c] motion-reduce:transition-none"
-              >
-                <span>
-                  {activeCategory === 'drinks' ? `Food (${foodIds.length})` : `Beverages (${beverageIds.length})`}
-                </span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-[#e8be84]" aria-hidden="true" />
-              </button>
-            </div>
-          )}
+          <p className="mt-4 font-mono text-[13px] tracking-[0.03em] text-white/55 tabular-nums">
+            {timestamp}
+          </p>
         </header>
 
-        <div
-          className={`grid gap-6 lg:gap-8 items-stretch ${
-            activeCategory === 'all' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'
-          }`}
-        >
-          {/* BEVERAGES Panel */}
-          {showBeverages && (
-            <section
-              aria-labelledby="landing-beverages-heading"
-              data-testid="landing-beverages"
-              className="flex flex-col rounded-3xl bg-[#071110]/88 border border-[#cf9e61]/22 p-5 sm:p-7 shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
-            >
-              <div className="border-b border-white/10 pb-3.5 mb-5">
-                <button
-                  type="button"
-                  data-testid="landing-filter-drinks"
-                  aria-pressed={activeCategory === 'drinks'}
-                  aria-label={
-                    onOpenCategory
-                      ? `Open Beverages animated 3D showcase (${beverageIds.length} items)`
-                      : activeCategory === 'drinks'
-                      ? 'Showing only Beverages. Click to show all categories'
-                      : `Show only Beverages (${beverageIds.length} items)`
-                  }
-                  onClick={() =>
-                    onOpenCategory ? onOpenCategory('drinks') : handleSelectCategory('drinks')
-                  }
-                  className="group flex items-baseline justify-between gap-4 w-full text-left rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c]"
-                >
-                  <div>
-                    <span className="font-archivo text-[11px] font-bold tracking-[0.2em] uppercase text-[#e8be84]">
-                      01
-                    </span>
-                    <h2
-                      id="landing-beverages-heading"
-                      className="flex items-center gap-2 font-archivo text-2xl sm:text-[26px] font-black uppercase tracking-[0.02em] text-white group-hover:text-[#e8be84] leading-none mt-1 transition-colors duration-200 motion-reduce:transition-none"
-                    >
-                      <span>Beverages</span>
-                      {activeCategory === 'all' && (
-                        <ArrowUpRight
-                          className="w-4 h-4 text-[#e8be84]/75 group-hover:text-[#e8be84] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 motion-reduce:group-hover:translate-y-0"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </h2>
-                  </div>
-                  <span className="text-xs sm:text-[13px] font-medium text-white/65 group-hover:text-white/90 tabular-nums whitespace-nowrap shrink-0 transition-colors duration-200 motion-reduce:transition-none">
-                    {beverageIds.length} items
-                  </span>
-                </button>
-              </div>
-
-              <div
-                className={`grid gap-3.5 flex-1 ${
-                  activeCategory === 'drinks'
-                    ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
-                    : 'grid-cols-1 sm:grid-cols-2'
-                }`}
-              >
-                {beverageIds.map((id) => {
-                  const item = FLAVORS[id];
-                  const qty = cart[id] ?? 0;
-                  const added = Boolean(justAdded[id]);
-
-                  return (
-                    <article
-                      key={id}
-                      className="flex flex-col justify-between rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 transition-colors duration-200 hover:bg-white/[0.07] hover:border-[#cf9e61]/45 motion-reduce:transition-none"
-                    >
-                      <button
-                        type="button"
-                        data-testid={`landing-item-${id}`}
-                        onClick={() => onSelectItem(id)}
-                        aria-label={`Open ${item.name} in 3D view`}
-                        className="group flex flex-col items-start text-left w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c]"
-                      >
-                        <div
-                          className={`w-full flex items-center justify-center rounded-xl bg-black/25 mb-3 overflow-hidden ${
-                            activeCategory === 'drinks' ? 'h-36 sm:h-40' : 'h-24 sm:h-26'
-                          }`}
-                        >
-                          <img
-                            src={thumbnails[id]}
-                            alt={item.name}
-                            referrerPolicy="no-referrer"
-                            className={`object-contain transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100 ${
-                              activeCategory === 'drinks' ? 'h-32 w-28' : 'h-22 w-20'
-                            }`}
-                          />
-                        </div>
-
-                        <div className="flex items-start justify-between gap-2 w-full">
-                          <h3 className="font-editorial text-[20px] font-semibold leading-tight text-white">
-                            {item.name}
-                          </h3>
-                          <ArrowUpRight
-                            className="w-4 h-4 text-[#e8be84] shrink-0 mt-1 opacity-75 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 motion-reduce:group-hover:translate-y-0"
-                            aria-hidden="true"
-                          />
-                        </div>
-
-                        <p className="mt-1.5 text-[13px] leading-[1.45] text-white/72">
-                          {item.tagline}
-                        </p>
-
-                        <div className="mt-2.5 text-[11.5px] font-medium text-white/55">
-                          {item.volumeLabel}
-                          {qty > 0 && (
-                            <>
-                              <span aria-hidden="true"> · </span>
-                              <span className="text-[#e8be84] tabular-nums">{qty} in bag</span>
-                            </>
-                          )}
-                        </div>
-                      </button>
-
-                      <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between gap-3">
-                        <span className="text-[18px] font-bold text-white tabular-nums">
-                          {formatInr(item.price)}
-                        </span>
-                        <button
-                          type="button"
-                          data-testid={`landing-add-${id}`}
-                          onClick={() => handleAdd(id)}
-                          aria-label={`Add ${item.name} to cart`}
-                          className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-full bg-[#cd9f6e] hover:bg-[#d8ad7d] text-[#16100a] text-[12px] font-bold tracking-[0.01em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none"
-                        >
-                          {added ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
-                              <span>Added</span>
-                            </>
-                          ) : (
-                            <>
-                              <Plus className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
-                              <span>Add to cart</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          {/* FOOD Panel */}
-          {showFood && (
-            <section
-              aria-labelledby="landing-food-heading"
-              data-testid="landing-food"
-              className="flex flex-col rounded-3xl bg-[#140c07]/88 border border-[#cf9e61]/22 p-5 sm:p-7 shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
-            >
-              <div className="border-b border-white/10 pb-3.5 mb-5">
-                <button
-                  type="button"
-                  data-testid="landing-filter-biryani"
-                  aria-pressed={activeCategory === 'biryani'}
-                  aria-label={
-                    onOpenCategory
-                      ? `Open Food animated 3D showcase (${foodIds.length} items)`
-                      : activeCategory === 'biryani'
-                      ? 'Showing only Food. Click to show all categories'
-                      : `Show only Food (${foodIds.length} items)`
-                  }
-                  onClick={() =>
-                    onOpenCategory ? onOpenCategory('biryani') : handleSelectCategory('biryani')
-                  }
-                  className="group flex items-baseline justify-between gap-4 w-full text-left rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c]"
-                >
-                  <div>
-                    <span className="font-archivo text-[11px] font-bold tracking-[0.2em] uppercase text-[#e8be84]">
-                      02
-                    </span>
-                    <h2
-                      id="landing-food-heading"
-                      className="flex items-center gap-2 font-archivo text-2xl sm:text-[26px] font-black uppercase tracking-[0.02em] text-white group-hover:text-[#e8be84] leading-none mt-1 transition-colors duration-200 motion-reduce:transition-none"
-                    >
-                      <span>Food</span>
-                      {activeCategory === 'all' && (
-                        <ArrowUpRight
-                          className="w-4 h-4 text-[#e8be84]/75 group-hover:text-[#e8be84] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 motion-reduce:group-hover:translate-y-0"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </h2>
-                  </div>
-                  <span className="text-xs sm:text-[13px] font-medium text-white/65 group-hover:text-white/90 tabular-nums whitespace-nowrap shrink-0 transition-colors duration-200 motion-reduce:transition-none">
-                    {foodIds.length} items
-                  </span>
-                </button>
-              </div>
-
-              <div
-                className={`grid gap-4 flex-1 ${
-                  activeCategory === 'biryani' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
-                }`}
-              >
-                {foodIds.map((id) => {
-                  const item = FLAVORS[id];
-                  const qty = cart[id] ?? 0;
-                  const added = Boolean(justAdded[id]);
-
-                  return (
-                    <article
-                      key={id}
-                      className="flex flex-col flex-1 justify-between rounded-2xl bg-white/[0.04] border border-white/10 p-4 sm:p-5 transition-colors duration-200 hover:bg-white/[0.07] hover:border-[#cf9e61]/45 motion-reduce:transition-none"
-                    >
-                      <button
-                        type="button"
-                        data-testid={`landing-item-${id}`}
-                        onClick={() => onSelectItem(id)}
-                        aria-label={`Open ${item.name} in 3D view`}
-                        className={`group flex gap-5 text-left w-full flex-1 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c] ${
-                          activeCategory === 'biryani'
-                            ? 'flex-col items-start'
-                            : 'flex-col sm:flex-row sm:items-center'
-                        }`}
-                      >
-                        <div
-                          className={`relative flex items-center justify-center rounded-xl bg-[#120e0b] border border-[#cf9e61]/18 overflow-hidden shrink-0 ${
-                            activeCategory === 'biryani'
-                              ? 'w-full h-56 sm:h-64'
-                              : 'w-full sm:w-52 h-44 sm:h-38'
-                          }`}
-                        >
-                          <img
-                            src={thumbnails[id]}
-                            alt={item.name}
-                            referrerPolicy="no-referrer"
-                            className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-                          />
-                          <div
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/8 bg-[radial-gradient(circle_at_50%_45%,transparent_55%,rgba(10,7,5,0.42)_100%)]"
-                          />
-                        </div>
-
-                        <div className="flex flex-col flex-1 min-w-0 w-full">
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-editorial text-[24px] sm:text-[26px] font-semibold leading-tight text-white">
-                              {item.name}
-                            </h3>
-                            <ArrowUpRight
-                              className="w-4 h-4 text-[#e8be84] shrink-0 mt-1.5 opacity-75 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 motion-reduce:group-hover:translate-y-0"
-                              aria-hidden="true"
-                            />
-                          </div>
-
-                          <p className="mt-2 text-[14px] leading-[1.5] text-white/75">
-                            {item.tagline}
-                          </p>
-
-                          <div className="mt-3 text-[12px] font-medium text-white/55">
-                            {item.volumeLabel}
-                            <span aria-hidden="true"> · </span>
-                            <span>Open 3D view</span>
-                            {qty > 0 && (
-                              <>
-                                <span aria-hidden="true"> · </span>
-                                <span className="text-[#e8be84] tabular-nums">{qty} in bag</span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      </button>
-
-                      <div className="mt-5 pt-4 border-t border-white/10 flex items-center justify-between gap-4">
-                        <span className="text-[22px] font-bold text-white tabular-nums">
-                          {formatInr(item.price)}
-                        </span>
-                        <button
-                          type="button"
-                          data-testid={`landing-add-${id}`}
-                          onClick={() => handleAdd(id)}
-                          aria-label={`Add ${item.name} to cart`}
-                          className="inline-flex items-center gap-1.5 min-h-[42px] px-5 py-2.5 rounded-full bg-[#cd9f6e] hover:bg-[#d8ad7d] text-[#16100a] text-[12.5px] font-bold tracking-[0.01em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none"
-                        >
-                          {added ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
-                              <span>Added</span>
-                            </>
-                          ) : (
-                            <>
-                              <Plus className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
-                              <span>Add to cart</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-        </div>
-
-        {/* Dine-in Ordering Call to Action */}
+        {/* Two Symmetrical Role Action Cards */}
         {onOpenDining && (
           <section
             aria-labelledby="landing-dining-heading"
             data-testid="landing-dining-cta"
-            className="mt-8 rounded-3xl bg-[#140c07]/90 border border-[#cf9e61]/30 p-6 sm:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6 shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
+            className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 max-w-[960px] mx-auto mb-14 sm:mb-16"
           >
-            <div className="max-w-xl">
-              <div className="flex items-center gap-2.5 mb-2">
-                <span aria-hidden="true" className="w-5 h-px bg-[#cf9e61]/70 shrink-0" />
-                <span className="nocturne-kicker text-[10.5px] leading-none">
-                  03 · Live Table Service
-                </span>
-              </div>
-              <h2
-                id="landing-dining-heading"
-                className="font-archivo text-2xl sm:text-3xl font-black uppercase tracking-[-0.01em] text-white"
-              >
-                Dine-in Ordering
-              </h2>
-              <p className="mt-2 font-editorial text-[17px] sm:text-[18px] text-[#f3cfa5]/90 leading-snug">
-                Seated inside? Pick your table, order straight to the kitchen, and watch every dish move live.
-              </p>
-            </div>
+            <h2 id="landing-dining-heading" className="sr-only">
+              Choose Dining View
+            </h2>
 
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <button
-                type="button"
-                data-testid="landing-order-table-btn"
-                onClick={() => onOpenDining('customer')}
-                className="nocturne-btn-fill inline-flex min-h-[46px] items-center gap-2 rounded-full px-6 py-2.5 text-sm font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-              >
-                <UtensilsCrossed className="w-4 h-4" aria-hidden="true" />
-                <span>Order at Table</span>
-              </button>
-              <button
-                type="button"
-                data-testid="landing-staff-console-btn"
-                onClick={() => onOpenDining('restaurant')}
-                className="nocturne-btn-line inline-flex min-h-[46px] items-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c]"
-              >
-                <span>Staff Console</span>
-                <ArrowUpRight className="w-4 h-4 text-[#e8be84]" aria-hidden="true" />
-              </button>
-            </div>
+            {/* Customer View Card */}
+            <article className="flex flex-col justify-between rounded-2xl bg-[#121620] border border-white/[0.08] p-7 sm:p-8 shadow-[0_20px_50px_rgba(0,0,0,0.35)]">
+              <div>
+                <h3 className="font-manrope text-[21px] sm:text-[22px] font-bold tracking-[-0.015em] text-white">
+                  Customer View
+                </h3>
+                <p className="mt-3 text-[14.5px] leading-[1.6] text-white/70">
+                  Pick your table, browse chilled drinks and signature dum biryanis, add dish notes,
+                  and send your order straight to the kitchen with live status updates.
+                </p>
+                <ul className="mt-5 space-y-2.5 text-[13.5px] text-white/58">
+                  <li className="flex items-start gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="mt-2 h-1 w-1 rounded-full bg-white/45 shrink-0"
+                    />
+                    <span>Walk-in table &amp; optional seat picker (no login required)</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="mt-2 h-1 w-1 rounded-full bg-white/45 shrink-0"
+                    />
+                    <span>Full menu with Campa 50-Year cans &amp; fresh dum biryanis</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="mt-2 h-1 w-1 rounded-full bg-white/45 shrink-0"
+                    />
+                    <span>Live order tracking right from your table device</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="mt-7">
+                <button
+                  type="button"
+                  data-testid="landing-order-table-btn"
+                  onClick={() => onOpenDining('customer')}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#d0a473] hover:bg-[#dbb283] px-5 py-2.5 text-[13.5px] font-bold text-[#14100a] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none"
+                >
+                  Open Customer View
+                </button>
+              </div>
+            </article>
+
+            {/* Restaurant View Card */}
+            <article className="flex flex-col justify-between rounded-2xl bg-[#121620] border border-white/[0.08] p-7 sm:p-8 shadow-[0_20px_50px_rgba(0,0,0,0.35)]">
+              <div>
+                <h3 className="font-manrope text-[21px] sm:text-[22px] font-bold tracking-[-0.015em] text-white">
+                  Restaurant View
+                </h3>
+                <p className="mt-3 text-[14.5px] leading-[1.6] text-white/70">
+                  Full floor and kitchen desk showing live active tables, instant incoming order
+                  alerts, kitchen status board, and printable per-table QR codes.
+                </p>
+                <ul className="mt-5 space-y-2.5 text-[13.5px] text-white/58">
+                  <li className="flex items-start gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="mt-2 h-1 w-1 rounded-full bg-white/45 shrink-0"
+                    />
+                    <span>Live room overview highlighting active tables &amp; seats</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="mt-2 h-1 w-1 rounded-full bg-white/45 shrink-0"
+                    />
+                    <span>Kanban kitchen board (New, Preparing, Ready, Served)</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="mt-2 h-1 w-1 rounded-full bg-white/45 shrink-0"
+                    />
+                    <span>Printable QR code cards for every walk-in table</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="mt-7">
+                <button
+                  type="button"
+                  data-testid="landing-staff-console-btn"
+                  onClick={() => onOpenDining('restaurant')}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#202634] hover:bg-[#293142] border border-white/12 px-5 py-2.5 text-[13.5px] font-semibold text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d0a473] motion-reduce:transition-none"
+                >
+                  Open Restaurant View
+                </button>
+              </div>
+            </article>
           </section>
         )}
+
+        {/* Menu Header Row (matching reference "Available Doctors" + right caption) */}
+        <section aria-labelledby="available-menu-heading" className="max-w-[1160px] mx-auto">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-white/[0.08] mb-7">
+            <div className="flex flex-wrap items-center gap-4">
+              <h2
+                id="available-menu-heading"
+                className="font-manrope text-[20px] sm:text-[22px] font-bold tracking-[-0.015em] text-white"
+              >
+                Available Menu
+              </h2>
+
+              <div role="tablist" aria-label="Filter menu" className="flex items-center gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: `All (${totalCount})` },
+                    { id: 'drinks', label: `Beverages (${beverageIds.length})` },
+                    { id: 'biryani', label: `Food (${foodIds.length})` },
+                  ] as const
+                ).map((tab) => {
+                  const selected = activeCategory === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => handleSelectCategory(tab.id)}
+                      className={`min-h-[32px] rounded-md px-3 py-1 text-[12px] font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d0a473] ${
+                        selected
+                          ? 'bg-[#d0a473]/18 text-[#e8be84] border border-[#d0a473]/40'
+                          : 'bg-transparent text-white/60 hover:text-white border border-transparent hover:border-white/10'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-[13px] text-white/55">
+              <span>{totalCount} items · Click any item for 3D view</span>
+              {activeCategory !== 'all' && (
+                <button
+                  type="button"
+                  data-testid="landing-back-all"
+                  onClick={() => handleSelectCategory('all')}
+                  className="text-[#e8be84] hover:underline font-medium cursor-pointer"
+                >
+                  Show all
+                </button>
+              )}
+              {activeCategory !== 'all' && (
+                <button
+                  type="button"
+                  data-testid="landing-switch-other"
+                  onClick={() =>
+                    handleSelectCategory(activeCategory === 'drinks' ? 'biryani' : 'drinks')
+                  }
+                  className="text-white/75 hover:text-white font-medium cursor-pointer"
+                >
+                  {activeCategory === 'drinks'
+                    ? `Food (${foodIds.length})`
+                    : `Beverages (${beverageIds.length})`}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-10">
+            {/* FOOD Showcase */}
+            {showFood && (
+              <div data-testid="landing-food" aria-labelledby="landing-food-heading">
+                <div className="flex items-baseline justify-between gap-4 mb-4">
+                  <button
+                    type="button"
+                    data-testid="landing-filter-biryani"
+                    aria-pressed={activeCategory === 'biryani'}
+                    onClick={() =>
+                      onOpenCategory ? onOpenCategory('biryani') : handleSelectCategory('biryani')
+                    }
+                    className="group inline-flex items-center gap-1.5 text-left cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d0a473]"
+                  >
+                    <h3
+                      id="landing-food-heading"
+                      className="font-manrope text-[15px] font-bold uppercase tracking-[0.06em] text-white/90 group-hover:text-[#e8be84] transition-colors"
+                    >
+                      Food · Dum Biryani
+                    </h3>
+                    <ArrowUpRight
+                      className="w-4 h-4 text-[#e8be84]/80 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform"
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <span className="text-[12.5px] text-white/50 tabular-nums">
+                    {foodIds.length} dishes
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {foodIds.map((id) => {
+                    const item = FLAVORS[id];
+                    const qty = cart[id] ?? 0;
+                    const added = Boolean(justAdded[id]);
+
+                    return (
+                      <article
+                        key={id}
+                        className="flex flex-col justify-between rounded-2xl bg-[#121620] border border-white/[0.08] p-5 transition-colors hover:border-[#d0a473]/35 motion-reduce:transition-none"
+                      >
+                        <button
+                          type="button"
+                          data-testid={`landing-item-${id}`}
+                          onClick={() => onSelectItem(id)}
+                          aria-label={`Open ${item.name} in 3D view`}
+                          className="group flex flex-col sm:flex-row sm:items-center gap-4 text-left w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d0a473]"
+                        >
+                          <div className="relative w-full sm:w-44 h-40 sm:h-32 rounded-xl bg-[#0e1118] border border-white/[0.08] overflow-hidden shrink-0">
+                            <img
+                              src={thumbnails[id]}
+                              alt={item.name}
+                              referrerPolicy="no-referrer"
+                              className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <h4 className="font-manrope text-[19px] font-bold leading-tight text-white">
+                                {item.name}
+                              </h4>
+                              <ArrowUpRight
+                                className="w-4 h-4 text-[#e8be84] shrink-0 mt-0.5 opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform"
+                                aria-hidden="true"
+                              />
+                            </div>
+                            <p className="mt-1.5 text-[13.5px] leading-[1.5] text-white/68">
+                              {item.tagline}
+                            </p>
+                            <div className="mt-2.5 text-[12px] text-white/48">
+                              {item.volumeLabel} · 3D view
+                              {qty > 0 && (
+                                <span className="ml-2 text-[#e8be84] font-semibold tabular-nums">
+                                  {qty} in bag
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </button>
+
+                        <div className="mt-4 pt-3.5 border-t border-white/[0.07] flex items-center justify-between gap-3">
+                          <span className="text-[19px] font-bold text-white tabular-nums">
+                            {formatInr(item.price)}
+                          </span>
+                          <button
+                            type="button"
+                            data-testid={`landing-add-${id}`}
+                            onClick={() => handleAdd(id)}
+                            aria-label={`Add ${item.name} to cart`}
+                            className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 rounded-lg bg-[#d0a473] hover:bg-[#dbb283] text-[#14100a] text-[12.5px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none"
+                          >
+                            {added ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+                                <span>Added</span>
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+                                <span>Add to cart</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* BEVERAGES Showcase */}
+            {showBeverages && (
+              <div data-testid="landing-beverages" aria-labelledby="landing-beverages-heading">
+                <div className="flex items-baseline justify-between gap-4 mb-4">
+                  <button
+                    type="button"
+                    data-testid="landing-filter-drinks"
+                    aria-pressed={activeCategory === 'drinks'}
+                    onClick={() =>
+                      onOpenCategory ? onOpenCategory('drinks') : handleSelectCategory('drinks')
+                    }
+                    className="group inline-flex items-center gap-1.5 text-left cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d0a473]"
+                  >
+                    <h3
+                      id="landing-beverages-heading"
+                      className="font-manrope text-[15px] font-bold uppercase tracking-[0.06em] text-white/90 group-hover:text-[#e8be84] transition-colors"
+                    >
+                      Beverages · Chilled Craft &amp; Campa
+                    </h3>
+                    <ArrowUpRight
+                      className="w-4 h-4 text-[#e8be84]/80 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform"
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <span className="text-[12.5px] text-white/50 tabular-nums">
+                    {beverageIds.length} drinks
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {beverageIds.map((id) => {
+                    const item = FLAVORS[id];
+                    const qty = cart[id] ?? 0;
+                    const added = Boolean(justAdded[id]);
+
+                    return (
+                      <article
+                        key={id}
+                        className="flex flex-col justify-between rounded-2xl bg-[#121620] border border-white/[0.08] p-4 transition-colors hover:border-[#d0a473]/35 motion-reduce:transition-none"
+                      >
+                        <button
+                          type="button"
+                          data-testid={`landing-item-${id}`}
+                          onClick={() => onSelectItem(id)}
+                          aria-label={`Open ${item.name} in 3D view`}
+                          className="group flex flex-col items-start text-left w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d0a473]"
+                        >
+                          <div className="w-full h-32 flex items-center justify-center rounded-xl bg-[#0c0f16] border border-white/[0.06] mb-3.5 overflow-hidden">
+                            <img
+                              src={thumbnails[id]}
+                              alt={item.name}
+                              referrerPolicy="no-referrer"
+                              className="h-28 w-24 object-contain transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                            />
+                          </div>
+
+                          <div className="flex items-start justify-between gap-2 w-full">
+                            <h4 className="font-manrope text-[16.5px] font-bold leading-tight text-white">
+                              {item.name}
+                            </h4>
+                            <ArrowUpRight
+                              className="w-4 h-4 text-[#e8be84] shrink-0 mt-0.5 opacity-65 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform"
+                              aria-hidden="true"
+                            />
+                          </div>
+
+                          <p className="mt-1.5 text-[12.5px] leading-[1.45] text-white/62 line-clamp-2">
+                            {item.tagline}
+                          </p>
+
+                          <div className="mt-2 text-[11.5px] text-white/48">
+                            {item.volumeLabel}
+                            {qty > 0 && (
+                              <span className="ml-2 text-[#e8be84] font-semibold tabular-nums">
+                                {qty} in bag
+                              </span>
+                            )}
+                          </div>
+                        </button>
+
+                        <div className="mt-3.5 pt-3 border-t border-white/[0.07] flex items-center justify-between gap-2">
+                          <span className="text-[17px] font-bold text-white tabular-nums">
+                            {formatInr(item.price)}
+                          </span>
+                          <button
+                            type="button"
+                            data-testid={`landing-add-${id}`}
+                            onClick={() => handleAdd(id)}
+                            aria-label={`Add ${item.name} to cart`}
+                            className="inline-flex items-center gap-1 min-h-[34px] px-3 py-1.5 rounded-lg bg-[#d0a473] hover:bg-[#dbb283] text-[#14100a] text-[12px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none"
+                          >
+                            {added ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+                                <span>Added</span>
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+                                <span>Add</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
       </main>
     </div>
   );
