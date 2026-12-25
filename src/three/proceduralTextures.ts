@@ -232,6 +232,511 @@ export function createCanLabelTexture(
 }
 
 /**
+ * Generates the high-resolution Paper Boat Zero — Sparkling Coffee (Dark Roast)
+ * 300ml sleek aluminum can sleeve texture with espresso matte finish, top roasted
+ * coffee bean cluster, golden script "zero" wordmark, right-side icon strip,
+ * and back compliance/nutrition panel.
+ */
+export function createCoffeeCanLabelTexture(
+  maxAnisotropy: number = 4
+): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  let seed = 31047;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  // Deep satin-matte espresso dark-roast base wrap
+  const bg = ctx.createLinearGradient(0, 0, w, 0);
+  bg.addColorStop(0, '#120905');
+  bg.addColorStop(0.22, '#24140c');
+  bg.addColorStop(0.45, '#3b2316');
+  bg.addColorStop(0.55, '#351f14');
+  bg.addColorStop(0.78, '#1f110a');
+  bg.addColorStop(1, '#120905');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle vertical roasted coffee warmth radiating behind the front crest
+  const heroGlow = ctx.createRadialGradient(w * 0.5, h * 0.44, h * 0.04, w * 0.5, h * 0.46, w * 0.25);
+  heroGlow.addColorStop(0, 'rgba(138, 78, 38, 0.36)');
+  heroGlow.addColorStop(0.55, 'rgba(72, 38, 19, 0.16)');
+  heroGlow.addColorStop(1, 'rgba(18, 9, 5, 0)');
+  ctx.fillStyle = heroGlow;
+  ctx.fillRect(0, 0, w, h);
+
+  // Delicate matte-sleeve micro-grain so the can never reads as sterile flat plastic
+  for (let i = 0; i < 4200; i++) {
+    const gx = rand() * w;
+    const gy = rand() * h;
+    const alpha = 0.014 + rand() * 0.02;
+    ctx.fillStyle = rand() > 0.48 ? `rgba(255, 224, 190, ${alpha})` : `rgba(8, 3, 1, ${alpha * 1.4})`;
+    ctx.fillRect(gx, gy, 1.5, 1.5);
+  }
+
+  // Helper to paint an illustrated roasted coffee bean
+  const drawCoffeeBean = (
+    bx: number,
+    by: number,
+    rx: number,
+    ry: number,
+    angle: number,
+    tone: number
+  ) => {
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(angle);
+
+    // Soft drop shadow behind bean
+    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    ctx.beginPath();
+    ctx.ellipse(3, 7, rx * 1.02, ry * 1.02, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rich roasted body gradient
+    const g = ctx.createRadialGradient(-rx * 0.3, -ry * 0.32, rx * 0.1, 0, 0, rx * 1.15);
+    if (tone === 0) {
+      g.addColorStop(0, '#a66838');
+      g.addColorStop(0.45, '#5e3117');
+      g.addColorStop(1, '#241006');
+    } else if (tone === 1) {
+      g.addColorStop(0, '#be7a42');
+      g.addColorStop(0.48, '#6e3a1b');
+      g.addColorStop(1, '#291208');
+    } else {
+      g.addColorStop(0, '#7d4a26');
+      g.addColorStop(0.5, '#3e1e0e');
+      g.addColorStop(1, '#170904');
+    }
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Signature curved center seam cleft
+    ctx.strokeStyle = '#140703';
+    ctx.lineWidth = Math.max(2, ry * 0.14);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-rx * 0.86, 0);
+    ctx.bezierCurveTo(-rx * 0.25, -ry * 0.26, rx * 0.25, ry * 0.26, rx * 0.86, 0);
+    ctx.stroke();
+
+    // Subtle caramel edge highlight on upper ridge
+    ctx.strokeStyle = 'rgba(244, 198, 138, 0.28)';
+    ctx.lineWidth = Math.max(1.2, ry * 0.06);
+    ctx.beginPath();
+    ctx.moveTo(-rx * 0.56, -ry * 0.35);
+    ctx.quadraticCurveTo(0, -ry * 0.65, rx * 0.52, -ry * 0.32);
+    ctx.stroke();
+
+    ctx.restore();
+  };
+
+  // Helper to paint fresh green coffee leaves tucking out of the bean cluster
+  const drawCoffeeLeaf = (lx: number, ly: number, len: number, wid: number, angle: number) => {
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(angle);
+    const lg = ctx.createLinearGradient(-len * 0.2, 0, len, 0);
+    lg.addColorStop(0, '#1e461d');
+    lg.addColorStop(0.5, '#46822b');
+    lg.addColorStop(1, '#78b83d');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(len * 0.32, -wid, len * 0.72, -wid * 0.85, len, 0);
+    ctx.bezierCurveTo(len * 0.72, wid * 0.85, len * 0.32, wid, 0, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(215, 245, 170, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(4, 0);
+    ctx.lineTo(len * 0.88, 0);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  // Top decorative band: rich roasted coffee beans, leaves & sparkling cream splashes
+  const cx = w * 0.5;
+  ctx.save();
+  // Darkened upper collar vignette
+  const topVignette = ctx.createLinearGradient(0, 0, 0, h * 0.29);
+  topVignette.addColorStop(0, 'rgba(10, 4, 2, 0.82)');
+  topVignette.addColorStop(1, 'rgba(10, 4, 2, 0)');
+  ctx.fillStyle = topVignette;
+  ctx.fillRect(0, 0, w, h * 0.29);
+
+  // Delicate ivory splash ribbons fanning under the top bean garland
+  for (let i = 0; i < 60; i++) {
+    const sx = w * 0.22 + rand() * w * 0.56;
+    const sy = h * 0.04 + rand() * h * 0.21;
+    const sr = 2 + rand() * 8.5;
+    ctx.fillStyle = rand() > 0.35
+      ? `rgba(248, 232, 198, ${0.14 + rand() * 0.34})`
+      : `rgba(245, 200, 64, ${0.16 + rand() * 0.28})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Fresh green coffee leaves flanking the top bean garland
+  drawCoffeeLeaf(cx - 210, h * 0.14, 96, 32, -2.55);
+  drawCoffeeLeaf(cx - 110, h * 0.11, 88, 28, -2.15);
+  drawCoffeeLeaf(cx + 120, h * 0.12, 94, 30, -0.58);
+  drawCoffeeLeaf(cx + 220, h * 0.16, 86, 28, -0.25);
+  drawCoffeeLeaf(cx - 320, h * 0.09, 76, 24, 2.7);
+  drawCoffeeLeaf(cx + 315, h * 0.09, 76, 24, 0.42);
+
+  // Top garland of roasted beans (concentrated across front hero & sides)
+  const heroBeans: Array<[number, number, number, number, number, number]> = [
+    [cx - 275, h * 0.1, 44, 30, 0.35, 0],
+    [cx - 200, h * 0.075, 48, 33, -0.55, 1],
+    [cx - 125, h * 0.12, 46, 31, 0.62, 2],
+    [cx - 48, h * 0.068, 52, 36, -0.22, 0],
+    [cx + 38, h * 0.088, 50, 34, 0.44, 1],
+    [cx + 118, h * 0.062, 47, 32, -0.68, 2],
+    [cx + 195, h * 0.115, 49, 34, 0.28, 0],
+    [cx + 278, h * 0.085, 44, 30, -0.45, 1],
+    [cx - 360, h * 0.135, 38, 26, -0.35, 2],
+    [cx + 365, h * 0.135, 38, 26, 0.5, 0],
+    [cx - 86, h * 0.19, 34, 23, -0.75, 1],
+    [cx + 92, h * 0.185, 35, 24, 0.72, 0],
+    // Subtle wrap continuation beans toward rear edges
+    [cx - 485, h * 0.085, 36, 24, 0.4, 0],
+    [cx + 485, h * 0.09, 36, 24, -0.35, 2],
+    [w * 0.09, h * 0.08, 36, 24, -0.25, 1],
+    [w * 0.92, h * 0.085, 36, 24, 0.35, 0],
+  ];
+  for (const [bx, by, rx, ry, ang, tone] of heroBeans) {
+    drawCoffeeBean(bx, by, rx, ry, ang, tone);
+  }
+
+  // Sparkling crisp effervescent white foam bubbles cascading over beans
+  for (let i = 0; i < 95; i++) {
+    const bx = cx - 350 + rand() * 700;
+    const by = h * 0.02 + rand() * h * 0.24;
+    const r = 1.6 + rand() * 6.5;
+    ctx.strokeStyle = `rgba(255, 248, 232, ${0.42 + rand() * 0.45})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(bx, by, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = `rgba(255, 252, 245, ${0.28 + rand() * 0.3})`;
+    ctx.beginPath();
+    ctx.arc(bx - r * 0.28, by - r * 0.28, r * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // ---- FRONT BRAND LOCKUP (x = cx) ----
+  // White regal Paper Boat crown logo
+  ctx.save();
+  ctx.translate(cx, h * 0.335);
+  ctx.fillStyle = '#fff9ee';
+  ctx.shadowColor = 'rgba(0,0,0,0.45)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 3;
+  // Boat-shaped origami crown silhouette
+  ctx.beginPath();
+  ctx.moveTo(-42, 4);
+  ctx.lineTo(-28, -24);
+  ctx.lineTo(-8, -8);
+  ctx.lineTo(0, -34);
+  ctx.lineTo(8, -8);
+  ctx.lineTo(28, -24);
+  ctx.lineTo(42, 4);
+  ctx.lineTo(26, 14);
+  ctx.lineTo(-26, 14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(-30, 18, 60, 5);
+  ctx.restore();
+
+  // "paper boat" rounded crisp lowercase wordmark
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fffaf0';
+  ctx.font = `700 ${Math.round(h * 0.068)}px Outfit, Manrope, sans-serif`;
+  ctx.shadowColor = 'rgba(0,0,0,0.42)';
+  ctx.shadowBlur = 10;
+  ctx.fillText('paper boat', cx, h * 0.428);
+  ctx.restore();
+
+  // Iconic bold golden-yellow brush/script "zero" wordmark
+  ctx.save();
+  ctx.translate(cx, h * 0.562);
+  ctx.rotate(-0.045);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.52)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+
+  const zeroGrad = ctx.createLinearGradient(-150, -70, 150, 70);
+  zeroGrad.addColorStop(0, '#ffe35c');
+  zeroGrad.addColorStop(0.45, '#f5c624');
+  zeroGrad.addColorStop(1, '#dc9c18');
+  ctx.fillStyle = zeroGrad;
+  ctx.font = `900 italic ${Math.round(h * 0.215)}px Georgia, "Times New Roman", serif`;
+  ctx.fillText('zero', 0, 0);
+
+  // Thin crisp underline swash beneath "zero"
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = 'rgba(255, 224, 96, 0.78)';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-142, 66);
+  ctx.quadraticCurveTo(0, 84, 150, 56);
+  ctx.stroke();
+
+  // 4-point golden sparkle stars accentuating the brush script
+  const drawSparkle = (sx: number, sy: number, s: number) => {
+    ctx.fillStyle = '#fff3b0';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - s);
+    ctx.quadraticCurveTo(sx + s * 0.16, sy - s * 0.16, sx + s, sy);
+    ctx.quadraticCurveTo(sx + s * 0.16, sy + s * 0.16, sx, sy + s);
+    ctx.quadraticCurveTo(sx - s * 0.16, sy + s * 0.16, sx - s, sy);
+    ctx.quadraticCurveTo(sx - s * 0.16, sy - s * 0.16, sx, sy - s);
+    ctx.fill();
+  };
+  drawSparkle(182, -52, 20);
+  drawSparkle(154, -80, 10);
+  drawSparkle(-184, 18, 12);
+  ctx.restore();
+
+  // Stacked uppercase flavor titles
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f6dfad';
+  ctx.font = `800 ${Math.round(h * 0.044)}px Manrope, Inter, sans-serif`;
+  ctx.fillText('SPARKLING COFFEE', cx, h * 0.715);
+
+  ctx.fillStyle = '#e5aa3b';
+  ctx.font = `700 ${Math.round(h * 0.036)}px Manrope, Inter, sans-serif`;
+  ctx.fillText('DARK ROAST', cx, h * 0.768);
+
+  // Subtle gold hairline accent + NO SUGAR | NO CALORIES
+  ctx.strokeStyle = 'rgba(229, 170, 59, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 172, h * 0.808);
+  ctx.lineTo(cx + 172, h * 0.808);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(255, 244, 218, 0.92)';
+  ctx.font = `700 ${Math.round(h * 0.025)}px Inter, sans-serif`;
+  ctx.fillText('NO SUGAR   |   NO CALORIES', cx, h * 0.858);
+
+  // Fine lower brass band border
+  ctx.strokeStyle = 'rgba(244, 198, 72, 0.28)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.935);
+  ctx.lineTo(w, h * 0.935);
+  ctx.stroke();
+  ctx.restore();
+
+  // ---- RIGHT SIDE VERTICAL ICON STRIP (matching video) ----
+  const stripX = w * 0.72;
+  const icons: Array<{ y: number; glyph: string; l1: string; l2: string }> = [
+    { y: 0.28, glyph: '75', l1: '75mg Caffeine', l2: 'Per Serve' },
+    { y: 0.41, glyph: 'drop', l1: 'Tasty', l2: 'Hydration.' },
+    { y: 0.54, glyph: 'zero', l1: 'Not. One. Bit.', l2: 'Of Sugar.' },
+    { y: 0.67, glyph: 'leaf', l1: 'No Aspartame.', l2: 'No Guilt.' },
+    { y: 0.8, glyph: 'bolt', l1: 'Mid Day', l2: 'Energy' },
+  ];
+  ctx.save();
+  for (const item of icons) {
+    const iy = h * item.y;
+    ctx.strokeStyle = '#e7b547';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(stripX, iy, 32, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#f5cb5c';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (item.glyph === '75') {
+      ctx.font = '800 22px Inter, sans-serif';
+      ctx.fillText('75', stripX, iy - 5);
+      ctx.font = '700 11px Inter, sans-serif';
+      ctx.fillText('mg', stripX, iy + 13);
+    } else if (item.glyph === 'drop') {
+      ctx.beginPath();
+      ctx.moveTo(stripX, iy - 16);
+      ctx.quadraticCurveTo(stripX + 14, iy + 2, stripX, iy + 16);
+      ctx.quadraticCurveTo(stripX - 14, iy + 2, stripX, iy - 16);
+      ctx.fill();
+    } else if (item.glyph === 'zero') {
+      ctx.font = '800 20px Inter, sans-serif';
+      ctx.fillText('0g', stripX, iy + 1);
+    } else if (item.glyph === 'leaf') {
+      ctx.beginPath();
+      ctx.ellipse(stripX, iy, 13, 7, -0.55, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(stripX - 10, iy + 7);
+      ctx.lineTo(stripX + 10, iy - 7);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(stripX + 3, iy - 16);
+      ctx.lineTo(stripX - 10, iy + 2);
+      ctx.lineTo(stripX + 1, iy + 2);
+      ctx.lineTo(stripX - 3, iy + 16);
+      ctx.lineTo(stripX + 10, iy - 2);
+      ctx.lineTo(stripX - 1, iy - 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f8e6bd';
+    ctx.font = '700 17px Inter, sans-serif';
+    ctx.fillText(item.l1, stripX + 46, iy - 8);
+    ctx.fillStyle = 'rgba(244, 214, 152, 0.8)';
+    ctx.font = '500 15px Inter, sans-serif';
+    ctx.fillText(item.l2, stripX + 46, iy + 12);
+  }
+  ctx.fillStyle = 'rgba(244, 214, 152, 0.72)';
+  ctx.font = '600 12px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('STORE IN COOL & DRY PLACE.', stripX + 34, h * 0.895);
+  ctx.restore();
+
+  // ---- BACK PANEL COMPLIANCE, NUTRITION TABLE, QR & BARCODE ----
+  ctx.save();
+  const px = w * 0.04;
+  const py = h * 0.24;
+  const pw = w * 0.22;
+  const ph = h * 0.64;
+
+  ctx.fillStyle = 'rgba(25, 13, 8, 0.88)';
+  ctx.strokeStyle = 'rgba(231, 181, 71, 0.42)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(px, py, pw, ph, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  // Caffeine / sweetener advisory
+  ctx.fillStyle = '#f8e6bd';
+  ctx.font = '800 15px Inter, sans-serif';
+  ctx.fillText('CONTAINS CAFFEINE.', px + 22, py + 36);
+  ctx.fillStyle = 'rgba(248, 230, 189, 0.82)';
+  ctx.font = '600 12px Inter, sans-serif';
+  ctx.fillText('CONTAINS NON-CALORIC SWEETENER.', px + 22, py + 58);
+  ctx.font = '400 11px Inter, sans-serif';
+  ctx.fillStyle = 'rgba(236, 208, 162, 0.72)';
+  ctx.fillText('Contains a mixture of Erythritol and Sucralose.', px + 22, py + 80);
+
+  // Nutrition Facts box
+  const nx = px + 20;
+  const ny = py + 104;
+  const nw = pw - 40;
+  ctx.fillStyle = 'rgba(255, 246, 224, 0.94)';
+  ctx.beginPath();
+  ctx.roundRect(nx, ny, nw, 248, 8);
+  ctx.fill();
+
+  ctx.fillStyle = '#1b0f08';
+  ctx.font = '800 18px Inter, sans-serif';
+  ctx.fillText('NUTRITION FACTS', nx + 14, ny + 28);
+  ctx.fillRect(nx + 14, ny + 38, nw - 28, 3);
+  ctx.font = '600 14px Inter, sans-serif';
+  const rows: Array<[string, string]> = [
+    ['Serve Size', '300ml (1 Can)'],
+    ['Energy', '0 kcal'],
+    ['Total Carbohydrate', '0g'],
+    ['Total Sugars', '0g'],
+    ['Added Sugars', '0g'],
+    ['Caffeine', '75mg'],
+    ['Sodium', '18mg'],
+  ];
+  rows.forEach(([k, v], i) => {
+    const ry = ny + 64 + i * 26;
+    ctx.textAlign = 'left';
+    ctx.fillText(k, nx + 14, ry);
+    ctx.textAlign = 'right';
+    ctx.fillText(v, nx + nw - 14, ry);
+    ctx.fillStyle = 'rgba(27,15,8,0.16)';
+    ctx.fillRect(nx + 14, ry + 7, nw - 28, 1);
+    ctx.fillStyle = '#1b0f08';
+  });
+
+  // Mini QR code matrix + Barcode
+  ctx.textAlign = 'left';
+  const qx = px + 24;
+  const qy = py + 382;
+  ctx.fillStyle = '#fff9ee';
+  ctx.fillRect(qx, qy, 92, 92);
+  ctx.fillStyle = '#160b06';
+  for (let r = 0; r < 11; r++) {
+    for (let c = 0; c < 11; c++) {
+      const corner = (r < 3 && c < 3) || (r < 3 && c > 7) || (r > 7 && c < 3);
+      if (corner || ((r * 7 + c * 13) % 5 < 2)) {
+        ctx.fillRect(qx + 8 + c * 7, qy + 8 + r * 7, 5.5, 5.5);
+      }
+    }
+  }
+
+  // Barcode stripes
+  const bx = qx + 114;
+  ctx.fillStyle = '#fff9ee';
+  ctx.fillRect(bx, qy + 4, 240, 84);
+  ctx.fillStyle = '#160b06';
+  for (let i = 0; i < 36; i++) {
+    const bw = i % 4 === 0 ? 4 : i % 3 === 0 ? 3 : 1.8;
+    ctx.fillRect(bx + 12 + i * 6, qy + 12, bw, 56);
+  }
+  ctx.font = '600 11px Inter, sans-serif';
+  ctx.fillText('8 906073 785412', bx + 64, qy + 80);
+
+  // Net Quantity + Veg square badge + manufacturer text
+  ctx.fillStyle = '#f8e6bd';
+  ctx.font = '700 17px Inter, sans-serif';
+  ctx.fillText('NET QUANTITY: 300ml', px + 24, py + 528);
+
+  // Green veg dot mark
+  ctx.strokeStyle = '#4ade80';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(px + pw - 58, py + 506, 28, 28);
+  ctx.fillStyle = '#4ade80';
+  ctx.beginPath();
+  ctx.arc(px + pw - 44, py + 520, 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(248, 230, 189, 0.72)';
+  ctx.font = '600 12px Inter, sans-serif';
+  ctx.fillText('CAFFEINATED BEVERAGE', px + 24, py + 560);
+  ctx.font = '400 11px Inter, sans-serif';
+  ctx.fillText('Mkt. by Hector Beverages Pvt. Ltd.', px + 24, py + 586);
+  ctx.restore();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.anisotropy = maxAnisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
  * Generates seamless condensation droplet + micro-drip bump & roughness maps.
  */
 export function createCondensationMaps(): {
@@ -2030,6 +2535,129 @@ export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
     return canvas.toDataURL('image/png');
   }
 
+  if (flavor === 'coffee') {
+    // Sleek slim 300ml Paper Boat Zero Sparkling Coffee (Dark Roast) matte can
+    const bodyW = 74;
+    const bodyX = cx - bodyW / 2;
+    const bodyTop = 26;
+    const bodyBottom = 232;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.44)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 3, 242, 37, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Brushed silver 202 sleek lid & shoulder neck
+    const lidGrad = ctx.createLinearGradient(bodyX, 0, bodyX + bodyW, 0);
+    lidGrad.addColorStop(0, '#94a3b8');
+    lidGrad.addColorStop(0.35, '#f8fafc');
+    lidGrad.addColorStop(0.7, '#cbd5e1');
+    lidGrad.addColorStop(1, '#64748b');
+
+    ctx.fillStyle = lidGrad;
+    ctx.beginPath();
+    ctx.moveTo(bodyX + 6, bodyTop - 11);
+    ctx.lineTo(bodyX + bodyW - 6, bodyTop - 11);
+    ctx.lineTo(bodyX + bodyW, bodyTop + 7);
+    ctx.lineTo(bodyX, bodyTop + 7);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.ellipse(cx, bodyTop - 11, bodyW / 2 - 6, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Matte dark espresso body wrap
+    const coffeeGrad = ctx.createLinearGradient(bodyX, 0, bodyX + bodyW, 0);
+    coffeeGrad.addColorStop(0, '#140a05');
+    coffeeGrad.addColorStop(0.34, '#472a1a');
+    coffeeGrad.addColorStop(0.62, '#2d190f');
+    coffeeGrad.addColorStop(1, '#120804');
+    ctx.fillStyle = coffeeGrad;
+    ctx.beginPath();
+    ctx.roundRect(bodyX, bodyTop, bodyW, bodyBottom - bodyTop, [7, 7, 10, 10]);
+    ctx.fill();
+
+    // Top roasted coffee bean garland silhouettes
+    const beans: Array<[number, number, number, number, number]> = [
+      [cx - 22, bodyTop + 18, 9, 6, 0.4],
+      [cx - 5, bodyTop + 14, 10, 6.5, -0.3],
+      [cx + 12, bodyTop + 18, 9.5, 6, 0.5],
+      [cx + 26, bodyTop + 15, 8, 5.5, -0.4],
+    ];
+    for (const [bx, by, rx, ry, rot] of beans) {
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(rot);
+      ctx.fillStyle = '#6e3a1b';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#1b0b04';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-rx * 0.7, 0);
+      ctx.quadraticCurveTo(0, 2, rx * 0.7, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Small green leaf accent
+    ctx.fillStyle = '#4d8f2d';
+    ctx.beginPath();
+    ctx.ellipse(cx + 22, bodyTop + 26, 7, 3, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // White crown + paper boat
+    ctx.fillStyle = '#fff9ee';
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, 92);
+    ctx.lineTo(cx - 6, 84);
+    ctx.lineTo(cx, 89);
+    ctx.lineTo(cx, 81);
+    ctx.lineTo(cx + 6, 89);
+    ctx.lineTo(cx + 10, 84);
+    ctx.lineTo(cx + 10, 92);
+    ctx.closePath();
+    ctx.fill();
+    ctx.font = '700 10.5px Outfit, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('paper boat', cx, 108);
+
+    // Golden script "zero"
+    ctx.save();
+    ctx.translate(cx, 134);
+    ctx.rotate(-0.05);
+    ctx.fillStyle = '#f5c624';
+    ctx.font = '900 italic 28px Georgia, serif';
+    ctx.fillText('zero', 0, 6);
+    ctx.restore();
+
+    ctx.fillStyle = '#f6dfad';
+    ctx.font = '800 6.8px Manrope, sans-serif';
+    ctx.fillText('SPARKLING COFFEE', cx, 166);
+    ctx.fillStyle = '#e5aa3b';
+    ctx.font = '700 6.4px Manrope, sans-serif';
+    ctx.fillText('DARK ROAST', cx, 177);
+    ctx.fillStyle = 'rgba(255,244,218,0.84)';
+    ctx.font = '600 5.6px Inter, sans-serif';
+    ctx.fillText('NO SUGAR | 300ml', cx, 206);
+
+    // Bottom silver aluminum chime
+    ctx.fillStyle = lidGrad;
+    ctx.beginPath();
+    ctx.roundRect(bodyX + 6, bodyBottom - 3, bodyW - 12, 9, [0, 0, 7, 7]);
+    ctx.fill();
+
+    return canvas.toDataURL('image/png');
+  }
+
   if (flavor === 'biriyani') {
     // Contact shadow
     ctx.save();
@@ -3103,6 +3731,86 @@ export function createBengaliChickenMaps(maxAnisotropy: number): {
   roughnessMap.anisotropy = maxAnisotropy;
 
   return { map, bumpMap, roughnessMap };
+}
+
+/**
+ * Generates roasted dark-espresso coffee bean PBR diffuse & bump maps
+ * for floating Studio beans and tabletop garnish props.
+ */
+export function createCoffeeBeanMaps(maxAnisotropy: number = 4): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const diffCanvas = createOffscreenCanvas(size, size);
+  const bumpCanvas = createOffscreenCanvas(size, size);
+  const dCtx = diffCanvas.getContext('2d')!;
+  const bCtx = bumpCanvas.getContext('2d')!;
+
+  let seed = 55109;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  const bg = dCtx.createLinearGradient(0, 0, size, size);
+  bg.addColorStop(0, '#4f2814');
+  bg.addColorStop(0.5, '#3b1c0c');
+  bg.addColorStop(1, '#261006');
+  dCtx.fillStyle = bg;
+  dCtx.fillRect(0, 0, size, size);
+
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Roasted organic blotches & warm caramel micro-pores
+  for (let i = 0; i < 320; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 4 + rand() * 14;
+    const lighter = rand() > 0.45;
+    drawSeamless(size, x, y, (dx, dy) => {
+      dCtx.fillStyle = lighter ? 'rgba(130, 74, 36, 0.24)' : 'rgba(24, 9, 4, 0.28)';
+      dCtx.beginPath();
+      dCtx.arc(dx, dy, r, 0, Math.PI * 2);
+      dCtx.fill();
+
+      bCtx.fillStyle = lighter ? 'rgba(162,162,162,0.28)' : 'rgba(92,92,92,0.28)';
+      bCtx.beginPath();
+      bCtx.arc(dx, dy, r * 0.65, 0, Math.PI * 2);
+      bCtx.fill();
+    });
+  }
+
+  // Deep central curved coffee bean crease
+  dCtx.strokeStyle = '#120602';
+  dCtx.lineWidth = 14;
+  dCtx.lineCap = 'round';
+  dCtx.beginPath();
+  dCtx.moveTo(0, size * 0.5);
+  dCtx.bezierCurveTo(size * 0.3, size * 0.36, size * 0.7, size * 0.64, size, size * 0.5);
+  dCtx.stroke();
+
+  bCtx.strokeStyle = '#1e1e1e';
+  bCtx.lineWidth = 18;
+  bCtx.lineCap = 'round';
+  bCtx.beginPath();
+  bCtx.moveTo(0, size * 0.5);
+  bCtx.bezierCurveTo(size * 0.3, size * 0.36, size * 0.7, size * 0.64, size, size * 0.5);
+  bCtx.stroke();
+
+  const map = new THREE.CanvasTexture(diffCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = maxAnisotropy;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = maxAnisotropy;
+
+  return { map, bumpMap };
 }
 
 

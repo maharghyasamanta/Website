@@ -1,6 +1,6 @@
 import type { AnatomyCalloutSpec } from '../utils/calloutLayout';
 
-export type FlavorId = 'classic' | 'blue' | 'campa' | 'biriyani' | 'bengali';
+export type FlavorId = 'classic' | 'blue' | 'campa' | 'coffee' | 'biriyani' | 'bengali';
 
 export type FlavorCategory = 'all' | 'drinks' | 'biryani';
 
@@ -36,6 +36,7 @@ export const FLAVOR_ORDER: readonly FlavorId[] = [
   'classic',
   'blue',
   'campa',
+  'coffee',
   'biriyani',
   'bengali',
 ] as const;
@@ -483,6 +484,95 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
         side: 'left',
         localAnchor: [-0.62, 0.12, 0.36],
         explodeLiftY: 0.28,
+      },
+    ],
+  },
+  coffee: {
+    id: 'coffee',
+    category: 'drinks',
+    name: 'Sparkling Coffee',
+    shortNote: 'Dark Roast · 75mg',
+    tagline: 'Paper Boat Zero · Sparkling Dark Roast Coffee',
+    price: 60,
+    volumeLabel: '300ml Can',
+    berryLabel: 'Dark Roast Beans & Fizz',
+    heroLines: ['Sparkling', 'Coffee'],
+    heroDescription:
+      'Paper Boat Zero bold dark-roast sparkling coffee brewed for crisp mid-day lift with 75mg caffeine. No sugar. No calories.',
+    sideLines: ['Boldly', 'Roasted'],
+    packSizes: [1, 6, 12, 24],
+    bgInner: '#5a3420',
+    bgMid: '#27150c',
+    bgOuter: '#0c0604',
+    fogHex: 0x1a0d07,
+    canPrimaryHex: '#2f1e15',
+    canSecondaryHex: '#180f0a',
+    canAccentHex: '#f4c830',
+    notes: [
+      '300ml Sleek Can · Zero Sugar & Zero Calories',
+      '75mg natural caffeine per serve for crisp mid-day energy',
+      'No aspartame · sweetened lightly with erythritol & sucralose',
+    ],
+    ingredients: [
+      {
+        name: 'Carbonated Sparkling Water',
+        detail: 'Fine effervescent sparkle crafted to lift dark roast aromatics',
+        amount: '96.8%',
+      },
+      {
+        name: 'Dark Roast Coffee Extract',
+        detail: 'Deeply roasted coffee bean decoction with smooth cocoa bitterness',
+        amount: '75mg Caf.',
+      },
+      {
+        name: 'Erythritol & Sucralose Blend',
+        detail: 'Non-caloric sweetener system with zero aspartame and zero sugar',
+        amount: '0g Sugar',
+      },
+      {
+        name: 'Natural Coffee Aromatics',
+        detail: 'Toasted nut and caramel crema finish, served chilled',
+        amount: '0 kcal',
+      },
+    ],
+    tasteProfile: [
+      { label: 'Roast Depth', score: 97 },
+      { label: 'Fizz Lift', score: 90 },
+      { label: 'Caffeine Kick', score: 94 },
+      { label: 'Clean Finish', score: 96 },
+    ],
+    anatomyCallouts: [
+      {
+        id: 'coffee-lid',
+        label: 'Sleek Pull-Tab Lid',
+        detail: '202 brushed aluminum top',
+        side: 'right',
+        localAnchor: [0.16, 1.38, 0.12],
+        explodeLiftY: 0.72,
+      },
+      {
+        id: 'coffee-beans',
+        label: 'Dark Roast Beans',
+        detail: '75mg caffeine per serve',
+        side: 'left',
+        localAnchor: [-0.48, 0.86, 0.3],
+        explodeLiftY: 0.24,
+      },
+      {
+        id: 'matte-sleeve',
+        label: 'Matte Espresso Sleeve',
+        detail: 'Paper Boat Zero 300ml',
+        side: 'right',
+        localAnchor: [0.54, 0.02, 0.22],
+        explodeLiftY: 0.0,
+      },
+      {
+        id: 'coffee-base',
+        label: 'Zero-Cal Sparkling Base',
+        detail: 'No sugar · No aspartame',
+        side: 'left',
+        localAnchor: [-0.4, -1.04, 0.24],
+        explodeLiftY: -0.34,
       },
     ],
   },

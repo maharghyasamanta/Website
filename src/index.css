@@ -65,6 +65,12 @@ body.bengali-theme {
   --bg-outer: #100902;
 }
 
+body.coffee-theme {
+  --bg-inner: #5a3420;
+  --bg-mid: #27150c;
+  --bg-outer: #0c0604;
+}
+
 .font-editorial {
   font-family: var(--font-editorial);
 }
@@ -220,6 +226,10 @@ body.bengali-theme .soda-glass-surface {
   background: rgba(26, 16, 5, 0.88);
 }
 
+body.coffee-theme .soda-glass-surface {
+  background: rgba(20, 11, 7, 0.9);
+}
+
 .soda-modal-surface {
   background: rgba(9, 15, 16, 0.96);
   border: 1px solid rgba(207, 158, 97, 0.28);
@@ -240,6 +250,10 @@ body.campa-theme .soda-modal-surface {
 
 body.bengali-theme .soda-modal-surface {
   background: rgba(26, 16, 5, 0.97);
+}
+
+body.coffee-theme .soda-modal-surface {
+  background: rgba(20, 11, 7, 0.97);
 }
 
 @media (max-width: 820px) {

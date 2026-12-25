@@ -28,9 +28,12 @@ import {
   createBengaliRiceTexture,
   createGoldenAlooMaps,
   createBengaliChickenMaps,
+  createCoffeeCanLabelTexture,
+  createCoffeeBeanMaps,
 } from '../three/proceduralTextures';
 import {
   createSodaCanRig,
+  createCoffeeCanRig,
   createCampaBottleRig,
   createBiriyaniHandiRig,
   createBengaliBiryaniRig,
@@ -58,8 +61,9 @@ const SEAT_ANGLES: Record<FlavorId, number> = {
   classic: 0,
   blue: TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD,
   campa: TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD * 2,
-  biriyani: TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD * 3,
-  bengali: TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD * 4,
+  coffee: TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD * 3,
+  biriyani: TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD * 4,
+  bengali: TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD * 5,
 };
 
 export interface SodaSceneProps {
@@ -79,6 +83,7 @@ interface BerryInstanceState {
   blueberrySub: THREE.Group;
   starAniseSub: THREE.Group;
   iceSub: THREE.Group;
+  coffeeBeanSub: THREE.Group;
   basePos: THREE.Vector3;
   targetOffset: THREE.Vector2;
   currentRepulsion: THREE.Vector2;
@@ -375,11 +380,14 @@ export default function SodaSceneCanvas({
     const bengaliRiceMaps = createBengaliRiceTexture(maxAniso);
     const goldenAlooMaps = createGoldenAlooMaps(maxAniso);
     const bengaliChickenMaps = createBengaliChickenMaps(maxAniso);
+    const coffeeLabelTex = createCoffeeCanLabelTexture(maxAniso);
+    const coffeeBeanMaps = createCoffeeBeanMaps(maxAniso);
 
     const initialFlavor = stateRef.current.flavor;
 
     const classicCanRig = createSodaCanRig(classicTex, condensationMaps, isSoftwareGl);
     const blueCanRig = createSodaCanRig(blueTex, condensationMaps, isSoftwareGl);
+    const coffeeCanRig = createCoffeeCanRig(coffeeLabelTex, condensationMaps, isSoftwareGl);
     const campaRig = createCampaBottleRig(
       campaLabelTex,
       colaFoamTex,
@@ -414,6 +422,8 @@ export default function SodaSceneCanvas({
           ? -0.14
           : id === 'campa'
           ? -0.32
+          : id === 'coffee'
+          ? -0.38
           : -0.42,
       scale:
         id === 'bengali'
@@ -422,6 +432,8 @@ export default function SodaSceneCanvas({
           ? 1.48
           : id === 'campa'
           ? 1.18
+          : id === 'coffee'
+          ? 1.38
           : 1.42,
     });
 
@@ -429,6 +441,7 @@ export default function SodaSceneCanvas({
       classic: classicCanRig.root,
       blue: blueCanRig.root,
       campa: campaRig.root,
+      coffee: coffeeCanRig.root,
       biriyani: biriyaniRig.root,
       bengali: bengaliRig.root,
     };
@@ -437,6 +450,7 @@ export default function SodaSceneCanvas({
       classic: new THREE.Group(),
       blue: new THREE.Group(),
       campa: new THREE.Group(),
+      coffee: new THREE.Group(),
       biriyani: new THREE.Group(),
       bengali: new THREE.Group(),
     };
@@ -458,6 +472,7 @@ export default function SodaSceneCanvas({
       cardamomMaps,
       leafMaps: mintMaps,
       iceMaps,
+      coffeeBeanMaps,
     });
 
     const tableRig = createTableEnvironmentRig(
@@ -487,6 +502,7 @@ export default function SodaSceneCanvas({
         blueberrySub: THREE.Group;
         starAniseSub: THREE.Group;
         iceSub: THREE.Group;
+        coffeeBeanSub: THREE.Group;
       },
       f: FlavorId
     ) => {
@@ -494,12 +510,16 @@ export default function SodaSceneCanvas({
       b.blueberrySub.visible = f === 'blue';
       b.starAniseSub.visible = f === 'biriyani' || f === 'bengali';
       b.iceSub.visible = f === 'campa';
+      b.coffeeBeanSub.visible = f === 'coffee';
     };
 
     const berryStates: BerryInstanceState[] = BERRY_LAYOUT.map((cfg, i) => {
-      const { group, cherrySub, blueberrySub, starAniseSub, iceSub } =
+      const { group, cherrySub, blueberrySub, starAniseSub, iceSub, coffeeBeanSub } =
         createCompositeBerryGroup(sharedBerryRes, i);
-      applyOrbiterFlavor({ cherrySub, blueberrySub, starAniseSub, iceSub }, initialFlavor);
+      applyOrbiterFlavor(
+        { cherrySub, blueberrySub, starAniseSub, iceSub, coffeeBeanSub },
+        initialFlavor
+      );
 
       group.position.set(cfg.x, cfg.y, cfg.z);
       group.scale.setScalar(cfg.scale);
@@ -511,6 +531,7 @@ export default function SodaSceneCanvas({
         blueberrySub,
         starAniseSub,
         iceSub,
+        coffeeBeanSub,
         basePos: new THREE.Vector3(cfg.x, cfg.y, cfg.z),
         targetOffset: new THREE.Vector2(0, 0),
         currentRepulsion: new THREE.Vector2(0, 0),
@@ -752,10 +773,17 @@ export default function SodaSceneCanvas({
 
       const cfg = FLAVORS[nextFlavor];
       const body = document.body;
-      body.classList.remove('blue-theme', 'biriyani-theme', 'campa-theme', 'bengali-theme');
+      body.classList.remove(
+        'blue-theme',
+        'biriyani-theme',
+        'campa-theme',
+        'coffee-theme',
+        'bengali-theme'
+      );
       if (nextFlavor === 'blue') body.classList.add('blue-theme');
       else if (nextFlavor === 'biriyani') body.classList.add('biriyani-theme');
       else if (nextFlavor === 'campa') body.classList.add('campa-theme');
+      else if (nextFlavor === 'coffee') body.classList.add('coffee-theme');
       else if (nextFlavor === 'bengali') body.classList.add('bengali-theme');
 
       const targetBg = getBackdropColors(nextFlavor, stateRef.current.tableView);
@@ -1071,6 +1099,8 @@ export default function SodaSceneCanvas({
       blueCanRig.root.rotation.x = activeHero === 'blue' ? tilt.pitchRad : 0;
       campaRig.root.rotation.y = activeHero === 'campa' ? tilt.yawRad : 0;
       campaRig.root.rotation.x = activeHero === 'campa' ? tilt.pitchRad : 0;
+      coffeeCanRig.root.rotation.y = activeHero === 'coffee' ? tilt.yawRad : 0;
+      coffeeCanRig.root.rotation.x = activeHero === 'coffee' ? tilt.pitchRad : 0;
       biriyaniRig.root.rotation.y = activeHero === 'biriyani' ? tilt.yawRad : 0;
       biriyaniRig.root.rotation.x = activeHero === 'biriyani' ? tilt.pitchRad : 0;
       biriyaniRig.setTableModeAmount(st.tableBlend);
@@ -1089,6 +1119,7 @@ export default function SodaSceneCanvas({
       classicCanRig.setExplodedAmount(activeHero === 'classic' ? st.explodedValue : 0);
       blueCanRig.setExplodedAmount(activeHero === 'blue' ? st.explodedValue : 0);
       campaRig.setExplodedAmount(activeHero === 'campa' ? st.explodedValue : 0);
+      coffeeCanRig.setExplodedAmount(activeHero === 'coffee' ? st.explodedValue : 0);
       biriyaniRig.setExplodedAmount(activeHero === 'biriyani' ? st.explodedValue : 0);
       bengaliRig.setExplodedAmount(activeHero === 'bengali' ? st.explodedValue : 0);
 
@@ -1184,6 +1215,8 @@ export default function SodaSceneCanvas({
           ? 0xfef08a
           : st.flavor === 'biriyani'
           ? 0xfcd34d
+          : st.flavor === 'coffee'
+          ? 0xe6c79c
           : st.flavor === 'campa'
           ? 0xfde6c8
           : 0xffffff
@@ -1193,7 +1226,7 @@ export default function SodaSceneCanvas({
         bubbleMat.opacity,
         (st.flavor === 'biriyani' || st.flavor === 'bengali'
           ? 0.22
-          : st.flavor === 'campa'
+          : st.flavor === 'campa' || st.flavor === 'coffee'
           ? 0.48
           : 0.44) * studioWeight,
         3,
@@ -1371,12 +1404,16 @@ export default function SodaSceneCanvas({
       classicCanRig.dispose();
       blueCanRig.dispose();
       campaRig.dispose();
+      coffeeCanRig.dispose();
       biriyaniRig.dispose();
       bengaliRig.dispose();
       tableRig.dispose();
       sharedBerryRes.dispose();
       classicTex.dispose();
       blueTex.dispose();
+      coffeeLabelTex.dispose();
+      coffeeBeanMaps.map.dispose();
+      coffeeBeanMaps.bumpMap.dispose();
       campaLabelTex.dispose();
       colaFoamTex.dispose();
       colaFoamBandTex.dispose();

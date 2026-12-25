@@ -106,22 +106,24 @@ test('formatInr formats Indian Rupee values cleanly', () => {
   assert.equal(formatInr(1419.3), '₹1,419.30');
 });
 
-test('getNextFlavorId cycles forward and backward across 5 items', () => {
-  const order = ['classic', 'blue', 'campa', 'biriyani', 'bengali'] as const;
+test('getNextFlavorId cycles forward and backward across 6 items', () => {
+  const order = ['classic', 'blue', 'campa', 'coffee', 'biriyani', 'bengali'] as const;
   assert.equal(getNextFlavorId(order, 'classic', 1), 'blue');
   assert.equal(getNextFlavorId(order, 'blue', 1), 'campa');
-  assert.equal(getNextFlavorId(order, 'campa', 1), 'biriyani');
+  assert.equal(getNextFlavorId(order, 'campa', 1), 'coffee');
+  assert.equal(getNextFlavorId(order, 'coffee', 1), 'biriyani');
   assert.equal(getNextFlavorId(order, 'biriyani', 1), 'bengali');
   assert.equal(getNextFlavorId(order, 'bengali', 1), 'classic');
   assert.equal(getNextFlavorId(order, 'classic', -1), 'bengali');
 });
 
 test('filterFlavorIdsByCategory separates drinks and biryani while preserving order', () => {
-  const order = ['classic', 'blue', 'campa', 'biriyani', 'bengali'] as const;
+  const order = ['classic', 'blue', 'campa', 'coffee', 'biriyani', 'bengali'] as const;
   const lookup = {
     classic: { category: 'drinks' as const },
     blue: { category: 'drinks' as const },
     campa: { category: 'drinks' as const },
+    coffee: { category: 'drinks' as const },
     biriyani: { category: 'biryani' as const },
     bengali: { category: 'biryani' as const },
   };
@@ -129,6 +131,7 @@ test('filterFlavorIdsByCategory separates drinks and biryani while preserving or
     'classic',
     'blue',
     'campa',
+    'coffee',
     'biriyani',
     'bengali',
   ]);
@@ -136,6 +139,7 @@ test('filterFlavorIdsByCategory separates drinks and biryani while preserving or
     'classic',
     'blue',
     'campa',
+    'coffee',
   ]);
   assert.deepEqual(filterFlavorIdsByCategory(order, lookup, 'biryani'), [
     'biriyani',
@@ -156,6 +160,11 @@ test('computeTablePlacement places soda can, campa 200ml bottle, biriyani handi,
   const campaBottomY = campa.pivotY - campa.baseOffsetLocal * campa.scale;
   assert.ok(Math.abs(campaBottomY - coasterTopY) < 1e-6);
   assert.ok(campa.coasterScale < soda.coasterScale);
+
+  const coffee = computeTablePlacement('coffee', tableTopY, coasterH);
+  const coffeeBottomY = coffee.pivotY - coffee.baseOffsetLocal * coffee.scale;
+  assert.ok(Math.abs(coffeeBottomY - coasterTopY) < 1e-6);
+  assert.ok(coffee.coasterScale < soda.coasterScale);
 
   const biriyani = computeTablePlacement(true, tableTopY, coasterH);
   const biriyaniBottomY = biriyani.pivotY - biriyani.baseOffsetLocal * biriyani.scale;
@@ -204,12 +213,12 @@ test('computeSeatWorldTransform places active seat at origin and adjacent seats 
   assert.ok(Math.abs(front.facingYaw) < 1e-6);
 
   const rightSeat = computeSeatWorldTransform(STEP_ANGLE_RAD, 0, PIVOT_Z, SEAT_RADIUS);
-  assert.ok(rightSeat.x > 3.5);
-  assert.ok(rightSeat.z < -2.0);
+  assert.ok(rightSeat.x > 3.2);
+  assert.ok(rightSeat.z < -1.8);
   assert.ok(Math.abs(rightSeat.facingYaw - STEP_ANGLE_RAD) < 1e-6);
 
   const leftSeat = computeSeatWorldTransform(-STEP_ANGLE_RAD, 0, PIVOT_Z, SEAT_RADIUS);
-  assert.ok(leftSeat.x < -3.5);
+  assert.ok(leftSeat.x < -3.2);
   assert.ok(Math.abs(leftSeat.z - rightSeat.z) < 1e-6);
 });
 
@@ -242,10 +251,10 @@ test('normalizeSignedAngleRad wraps angles cleanly into [-PI, PI]', () => {
 });
 
 test('computeCarouselStepDelta honors neighbor direction and picks shortest arc for jumps', () => {
-  assert.equal(computeCarouselStepDelta(0, 1, 5, 1), 1);
-  assert.equal(computeCarouselStepDelta(0, 4, 5, -1), -1);
-  assert.equal(computeCarouselStepDelta(0, 3, 5, 1), -2);
-  assert.equal(computeCarouselStepDelta(0, 2, 5, 1), 2);
+  assert.equal(computeCarouselStepDelta(0, 1, 6, 1), 1);
+  assert.equal(computeCarouselStepDelta(0, 5, 6, -1), -1);
+  assert.equal(computeCarouselStepDelta(0, 4, 6, 1), -2);
+  assert.equal(computeCarouselStepDelta(0, 2, 6, 1), 2);
 });
 
 test('computeCarouselSeatVisuals shows center hero at 1.0x and left/right flanking seats at ~0.68x', () => {

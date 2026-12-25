@@ -217,7 +217,7 @@ export interface TablePlacementResult {
  * sit cleanly on the coaster.
  */
 export function computeTablePlacement(
-  item: boolean | 'classic' | 'blue' | 'campa' | 'biriyani' | 'bengali',
+  item: boolean | 'classic' | 'blue' | 'campa' | 'coffee' | 'biriyani' | 'bengali',
   tableTopY: number = -1.16,
   coasterThickness: number = 0.036
 ): TablePlacementResult {
@@ -229,6 +229,8 @@ export function computeTablePlacement(
       ? 1.38
       : kind === 'campa'
       ? 0.78
+      : kind === 'coffee'
+      ? 0.86
       : 0.94;
   const baseOffsetLocal =
     kind === 'bengali'
@@ -237,6 +239,8 @@ export function computeTablePlacement(
       ? 0.86
       : kind === 'campa'
       ? 1.52
+      : kind === 'coffee'
+      ? 1.44
       : 1.28;
   const coasterScale =
     kind === 'bengali'
@@ -245,6 +249,8 @@ export function computeTablePlacement(
       ? 1.62
       : kind === 'campa'
       ? 0.9
+      : kind === 'coffee'
+      ? 0.88
       : 1.0;
   const coasterTopY = tableTopY + coasterThickness;
   return {
@@ -309,11 +315,11 @@ export const TABLE_TURN_CONSTANTS = {
   PIVOT_Z: -4.0,
   SEAT_RADIUS: 4.0,
   TABLE_RADIUS: 6.45,
-  STEP_ANGLE_RAD: (Math.PI * 2) / 5, // 72 deg per item on a 5-seat round dining table
+  STEP_ANGLE_RAD: (Math.PI * 2) / 6, // 60 deg per item on a 6-seat round dining table
   DURATION_SEC: 0.92,
   MULTI_STEP_DURATION_SEC: 1.18,
   FLANK_SCALE: 0.68,
-  VISIBLE_HALF_ARC_RAD: (116 * Math.PI) / 180,
+  VISIBLE_HALF_ARC_RAD: (106 * Math.PI) / 180,
 } as const;
 
 export interface SeatWorldTransform {

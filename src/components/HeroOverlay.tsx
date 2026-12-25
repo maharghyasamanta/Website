@@ -148,6 +148,7 @@ export default function HeroOverlay({
       classic: createCardCanThumbnailDataUrl('classic'),
       blue: createCardCanThumbnailDataUrl('blue'),
       campa: createCardCanThumbnailDataUrl('campa'),
+      coffee: createCardCanThumbnailDataUrl('coffee'),
       biriyani: createCardCanThumbnailDataUrl('biriyani'),
       bengali: createCardCanThumbnailDataUrl('bengali'),
     }),
@@ -546,7 +547,7 @@ export default function HeroOverlay({
       />
 
       {/* Top-center editorial hairline trigger for Exploded Anatomy Mode ("The Ingredient Ballet") */}
-      <div className="fixed top-[66px] sm:top-[68px] left-1/2 -translate-x-1/2 z-40 pointer-events-auto max-w-[calc(100vw-2rem)]">
+      <div className="fixed top-[58px] sm:top-[60px] left-1/2 -translate-x-1/2 z-40 pointer-events-auto max-w-[calc(100vw-2rem)]">
         <button
           type="button"
           onClick={onToggleExploded}
