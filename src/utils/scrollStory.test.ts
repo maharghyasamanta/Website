@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  clamp01,
+  computeBeatOpacity,
+  computeOverallStoryProgress,
+  computeStoryExplode,
+  computeStorySpinDeg,
+  getStoryBeatIndex,
+} from './scrollStory.ts';
+
+test('clamp01 clamps bounds and non-finite values safely', () => {
+  assert.equal(clamp01(-0.5), 0);
+  assert.equal(clamp01(0.42), 0.42);
+  assert.equal(clamp01(1.8), 1);
+  assert.equal(clamp01(Number.NaN), 0);
+});
+
+test('getStoryBeatIndex transitions INGREDIENTS -> TASTE -> PRICE in order', () => {
+  assert.equal(getStoryBeatIndex(0), 0);
+  assert.equal(getStoryBeatIndex(0.33), 0);
+  assert.equal(getStoryBeatIndex(0.34), 1);
+  assert.equal(getStoryBeatIndex(0.66), 1);
+  assert.equal(getStoryBeatIndex(0.67), 2);
+  assert.equal(getStoryBeatIndex(1), 2);
+});
+
+test('computeBeatOpacity highlights active beat and respects reduced motion', () => {
+  assert.equal(computeBeatOpacity(0.1, 0, false), 1);
+  assert.equal(computeBeatOpacity(0.1, 1, false), 0);
+  assert.equal(computeBeatOpacity(0.5, 1, false), 1);
+  assert.equal(computeBeatOpacity(0.9, 2, false), 1);
+  assert.equal(computeBeatOpacity(0.33, 0, true), 1);
+  assert.equal(computeBeatOpacity(0.33, 1, true), 0);
+});
+
+test('computeStorySpinDeg rotates 0..360 and freezes under reduced motion', () => {
+  assert.equal(computeStorySpinDeg(0, false), 0);
+  assert.equal(computeStorySpinDeg(0.5, false), 180);
+  assert.equal(computeStorySpinDeg(1, false), 360);
+  assert.equal(computeStorySpinDeg(0.75, true), 0);
+});
+
+test('computeStoryExplode opens layers smoothly, holds, and closes cleanly', () => {
+  assert.equal(computeStoryExplode(0.05, false), 0);
+  assert.ok(computeStoryExplode(0.26, false) > 0.4 && computeStoryExplode(0.26, false) < 0.6);
+  assert.equal(computeStoryExplode(0.55, false), 1);
+  assert.ok(computeStoryExplode(0.86, false) > 0.4 && computeStoryExplode(0.86, false) < 0.6);
+  assert.equal(computeStoryExplode(0.99, false), 0);
+  assert.equal(computeStoryExplode(0.55, true), 0);
+});
+
+test('computeOverallStoryProgress maps chapter index + progress to [0..1]', () => {
+  assert.equal(computeOverallStoryProgress(0, 0, 9), 0);
+  assert.equal(computeOverallStoryProgress(8, 1, 9), 1);
+  assert.ok(Math.abs(computeOverallStoryProgress(4, 0.5, 9) - 0.5) < 1e-6);
+  assert.equal(computeOverallStoryProgress(0, 0.5, 0), 0);
+});

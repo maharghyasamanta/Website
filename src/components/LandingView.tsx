@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Check, Plus } from 'lucide-react';
+import { ArrowUpRight, Check, LayoutGrid, Plus, ScrollText } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { filterFlavorIdsByCategory, formatInr } from '../three/sodaPhysics';
@@ -12,6 +12,7 @@ interface LandingViewProps {
   cart: Partial<Record<FlavorId, number>>;
   onSelectItem: (id: FlavorId) => void;
   onOpenCategory?: (category: 'drinks' | 'biryani') => void;
+  onOpenStory?: () => void;
   onOpenDining?: (role?: 'picker' | 'customer' | 'restaurant') => void;
   onAddToCart: (id: FlavorId) => void;
 }
@@ -31,6 +32,7 @@ export default function LandingView({
   cart,
   onSelectItem,
   onOpenCategory,
+  onOpenStory,
   onOpenDining,
   onAddToCart,
 }: LandingViewProps) {
@@ -280,7 +282,33 @@ export default function LandingView({
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-[13px] text-white/55">
-              <span>{totalCount} items · Click any item for 3D view</span>
+              {onOpenStory && (
+                <div
+                  role="group"
+                  aria-label="Menu layout"
+                  data-testid="layout-picker"
+                  className="inline-flex items-center rounded-lg bg-[#121620] border border-white/[0.1] p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed="true"
+                    className="inline-flex min-h-[30px] items-center gap-1.5 rounded-md bg-[#202634] px-2.5 py-1 text-[12px] font-semibold text-white whitespace-nowrap cursor-default"
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5 text-[#e8be84]" aria-hidden="true" />
+                    <span>Grid</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="layout-picker-story"
+                    aria-pressed="false"
+                    onClick={onOpenStory}
+                    className="inline-flex min-h-[30px] items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-semibold text-white/75 hover:text-white hover:bg-white/[0.06] whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d0a473]"
+                  >
+                    <ScrollText className="w-3.5 h-3.5 text-[#e8be84]" aria-hidden="true" />
+                    <span>Scroll story</span>
+                  </button>
+                </div>
+              )}
               {activeCategory !== 'all' && (
                 <button
                   type="button"

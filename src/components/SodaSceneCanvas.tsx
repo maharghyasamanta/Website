@@ -78,6 +78,12 @@ function buildSeatAngleMap(order: readonly FlavorId[]): {
   };
 }
 
+export interface StorySceneControl {
+  active: boolean;
+  spinDeg: number;
+  explode: number;
+}
+
 export interface SodaSceneProps {
   flavor: FlavorId;
   itemOrder?: readonly FlavorId[];
@@ -88,6 +94,8 @@ export interface SodaSceneProps {
   exploded: boolean;
   resetSignal: number;
   calloutUpdaterRef?: MutableRefObject<CalloutFrameUpdater | null>;
+  storyControlRef?: MutableRefObject<StorySceneControl>;
+  storyWakeRef?: MutableRefObject<((durationMs?: number) => void) | null>;
   onSwitchingChange?: (switching: boolean) => void;
 }
 
@@ -175,6 +183,8 @@ export default function SodaSceneCanvas({
   exploded,
   resetSignal,
   calloutUpdaterRef,
+  storyControlRef,
+  storyWakeRef,
   onSwitchingChange,
 }: SodaSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -1372,8 +1382,11 @@ export default function SodaSceneCanvas({
       }
     };
 
-    sceneHooksRef.current = {
-      triggerFlavorSwitch: (nextFlavor: FlavorId, dir: 1 | -1) => {
+      if (storyWakeRef) {
+        storyWakeRef.current = wakeRender;
+      }
+      sceneHooksRef.current = {
+        triggerFlavorSwitch: (nextFlavor: FlavorId, dir: 1 | -1) => {
         triggerFlavorSwitch(nextFlavor, dir);
         wakeRender(2200);
       },
@@ -1436,15 +1449,18 @@ export default function SodaSceneCanvas({
       orbitVel.x = expDamp(orbitVel.x, rawOrbitVx, 14, dt);
       orbitVel.z = expDamp(orbitVel.z, rawOrbitVz, 14, dt);
 
-      // Auto-spin + cursor tilt on hero item (upright and grounded on coaster in Table Mode)
-      if (st.autoSpin && !turnState.active) {
+      // Auto-spin / scroll-story spin + cursor tilt on hero item (upright and grounded on coaster in Table Mode)
+      const storyCtrl = storyControlRef?.current;
+      const storyActive = Boolean(storyCtrl?.active);
+      if (st.autoSpin && !turnState.active && !storyActive) {
         st.autoSpinAngle = (st.autoSpinAngle + dt * 36) % 360;
       }
+      const effectiveSpinDeg = storyActive ? storyCtrl!.spinDeg : st.autoSpinAngle;
       const studioWeight = 1 - st.tableBlend;
       const tilt = computeCursorTilt(
-        currentMouse.x * studioWeight,
-        currentMouse.y * studioWeight,
-        st.autoSpinAngle
+        storyActive ? 0 : currentMouse.x * studioWeight,
+        storyActive ? 0 : currentMouse.y * studioWeight,
+        effectiveSpinDeg
       );
 
       const activeHero = turnState.toFlavor;
@@ -1470,13 +1486,13 @@ export default function SodaSceneCanvas({
       bengaliRig.setTableModeAmount(st.tableBlend);
 
       // Smooth exploded-view separation + rising dum steam + inertial cola slosh from table rotation
-      const targetExplode = st.exploded ? 1 : 0;
+      const targetExplode = storyActive ? storyCtrl!.explode : st.exploded ? 1 : 0;
       const isReducedMotion =
         typeof window !== 'undefined' &&
         window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       st.explodedValue = isReducedMotion
         ? targetExplode
-        : expDamp(st.explodedValue, targetExplode, 7, dt);
+        : expDamp(st.explodedValue, targetExplode, storyActive ? 14 : 7, dt);
       classicCanRig.setExplodedAmount(activeHero === 'classic' ? st.explodedValue : 0);
       blueCanRig.setExplodedAmount(activeHero === 'blue' ? st.explodedValue : 0);
       campaRig.setExplodedAmount(activeHero === 'campa' ? st.explodedValue : 0);
@@ -1828,6 +1844,9 @@ export default function SodaSceneCanvas({
 
     return () => {
       disposed = true;
+      if (storyWakeRef) {
+        storyWakeRef.current = null;
+      }
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       if (isSoftwareGl) {

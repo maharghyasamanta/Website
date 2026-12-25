@@ -11,9 +11,10 @@ import { computeCartSummary, computeDashDirection } from './utils/sliderMotion';
 import { useDining } from './dining/useDining';
 import DiningPage, { type DiningSubRoute } from './dining/DiningPage';
 import { TABLES } from './dining/config';
-import SodaSceneCanvas from './components/SodaSceneCanvas';
+import SodaSceneCanvas, { type StorySceneControl } from './components/SodaSceneCanvas';
 import Header from './components/Header';
 import LandingView from './components/LandingView';
+import ScrollStoryView from './components/ScrollStoryView';
 import HeroOverlay from './components/HeroOverlay';
 import ControlsDock from './components/ControlsDock';
 import IngredientCalloutOverlay, {
@@ -21,7 +22,7 @@ import IngredientCalloutOverlay, {
 } from './components/IngredientCalloutOverlay';
 import { SectionDrawer, ShopModal, ContactModal } from './components/SectionDrawer';
 
-type ViewMode = 'landing' | 'showcase' | 'dining';
+type ViewMode = 'landing' | 'showcase' | 'dining' | 'story';
 
 interface ParsedRoute {
   viewMode: ViewMode;
@@ -49,6 +50,13 @@ function readInitialRoute(): ParsedRoute {
     return {
       viewMode: 'showcase',
       category: 'biryani',
+      dining: { role: 'picker', tableId: null },
+    };
+  }
+  if (hash === '#story') {
+    return {
+      viewMode: 'story',
+      category: 'all',
       dining: { role: 'picker', tableId: null },
     };
   }
@@ -134,9 +142,9 @@ export default function App() {
   const [cart, setCart] = useState<Partial<Record<FlavorId, number>>>({});
   const [sceneMounted, setSceneMounted] = useState(false);
 
-  // Only mount the heavy 3D WebGL scene when showcase view is active (keeps landing & dining instant)
+  // Only mount the heavy 3D WebGL scene when showcase or scroll story view is active (keeps landing & dining instant)
   useEffect(() => {
-    if (viewMode !== 'showcase' || sceneMounted) return;
+    if ((viewMode !== 'showcase' && viewMode !== 'story') || sceneMounted) return;
     let cancelled = false;
     const rafId = window.requestAnimationFrame(() => {
       window.setTimeout(() => {
@@ -152,6 +160,18 @@ export default function App() {
   const cartButtonRef = useRef<HTMLButtonElement | null>(null);
   const badgeRef = useRef<HTMLSpanElement | null>(null);
   const calloutUpdaterRef = useRef<CalloutFrameUpdater | null>(null);
+  const storyControlRef = useRef<StorySceneControl>({ active: false, spinDeg: 0, explode: 0 });
+  const storyWakeRef = useRef<((durationMs?: number) => void) | null>(null);
+
+  useEffect(() => {
+    if (viewMode === 'story') {
+      storyControlRef.current.active = true;
+    } else {
+      storyControlRef.current.active = false;
+      storyControlRef.current.spinDeg = 0;
+      storyControlRef.current.explode = 0;
+    }
+  }, [viewMode]);
 
   const registerCalloutUpdater = useCallback((fn: CalloutFrameUpdater | null) => {
     calloutUpdaterRef.current = fn;
@@ -187,6 +207,14 @@ export default function App() {
         const order = filterFlavorIdsByCategory(FLAVOR_ORDER, FLAVORS, route.category);
         setFlavor(order[0] ?? 'classic');
         setActiveSection('home');
+        setExploded(false);
+        setEntranceSignal((n) => n + 1);
+      } else if (route.viewMode === 'story') {
+        setFlavor(FLAVOR_ORDER[0]);
+        setAutoSpin(false);
+        setActiveSection('home');
+        setShopOpen(false);
+        setContactOpen(false);
         setExploded(false);
         setEntranceSignal((n) => n + 1);
       } else if (route.viewMode === 'dining') {
@@ -290,6 +318,20 @@ export default function App() {
     updateUrlHash(diningRouteToHash(next));
   }, []);
 
+  const handleOpenStory = useCallback(() => {
+    setShowcaseCategory('all');
+    setFlavor(FLAVOR_ORDER[0]);
+    setSlideDirection(1);
+    setAutoSpin(false);
+    setExploded(false);
+    setActiveSection('home');
+    setShopOpen(false);
+    setContactOpen(false);
+    setEntranceSignal((n) => n + 1);
+    setViewMode('story');
+    updateUrlHash('#story');
+  }, []);
+
   const handleReturnToLanding = useCallback(() => {
     setActiveSection('home');
     setShopOpen(false);
@@ -333,6 +375,7 @@ export default function App() {
   const overlayPaused =
     viewMode === 'landing' ||
     viewMode === 'dining' ||
+    viewMode === 'story' ||
     activeSection !== 'home' ||
     shopOpen ||
     contactOpen;
@@ -342,14 +385,16 @@ export default function App() {
       {sceneMounted && (
         <SodaSceneCanvas
           flavor={viewMode === 'dining' ? 'biriyani' : flavor}
-          itemOrder={viewMode === 'dining' ? FLAVOR_ORDER : activeOrder}
+          itemOrder={viewMode === 'dining' || viewMode === 'story' ? FLAVOR_ORDER : activeOrder}
           entranceSignal={entranceSignal}
           slideDirection={slideDirection}
-          tableView={tableView}
-          autoSpin={viewMode === 'dining' ? false : autoSpin}
-          exploded={viewMode === 'dining' ? false : exploded}
+          tableView={viewMode === 'story' ? false : tableView}
+          autoSpin={viewMode === 'dining' || viewMode === 'story' ? false : autoSpin}
+          exploded={viewMode === 'dining' || viewMode === 'story' ? false : exploded}
           resetSignal={resetSignal}
           calloutUpdaterRef={calloutUpdaterRef}
+          storyControlRef={storyControlRef}
+          storyWakeRef={storyWakeRef}
           onSwitchingChange={setIsSwitching}
         />
       )}
@@ -362,6 +407,7 @@ export default function App() {
         viewMode={viewMode}
         diningUnreadCount={dining.unreadCount}
         onOpenDining={() => handleOpenDining('picker')}
+        onOpenStory={handleOpenStory}
         onBackToLanding={handleReturnToLanding}
         onSelectSection={setActiveSection}
         onOpenContact={() => setContactOpen(true)}
@@ -373,8 +419,21 @@ export default function App() {
           cart={cart}
           onSelectItem={handleEnterShowcaseFromLanding}
           onOpenCategory={handleOpenCategoryShowcase}
+          onOpenStory={handleOpenStory}
           onOpenDining={handleOpenDining}
           onAddToCart={handleAddToCart}
+        />
+      )}
+
+      {viewMode === 'story' && (
+        <ScrollStoryView
+          cart={cart}
+          storyControlRef={storyControlRef}
+          storyWakeRef={storyWakeRef}
+          onSelectFlavor={handleSelectFlavor}
+          onAddToCart={handleAddToCart}
+          onOpenInShowcase={handleEnterShowcaseFromLanding}
+          onBackToLanding={handleReturnToLanding}
         />
       )}
 

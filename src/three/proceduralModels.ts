@@ -1126,22 +1126,13 @@ function createRiceMoundGeometry(): THREE.BufferGeometry {
     }
   }
 
-  // Outer tuck-in skirt down inside wide kadai wall
-  const skirtRingStart = 1 + rings * (segs + 1);
-  for (let si = 0; si <= segs; si++) {
-    const theta = (si / segs) * Math.PI * 2;
-    const x = Math.cos(theta) * (maxR - 0.015);
-    const z = Math.sin(theta) * (maxR - 0.015);
-    pushVertex(x, -0.34, z, 0.32);
-  }
-
-  // Center fan triangles
+  // Center fan triangles (top dome)
   const ringStride = segs + 1;
   for (let si = 0; si < segs; si++) {
     indices.push(0, 1 + si + 1, 1 + si);
   }
 
-  // Concentric quad strips
+  // Concentric quad strips (top dome)
   for (let ri = 1; ri < rings; ri++) {
     const r0 = 1 + (ri - 1) * ringStride;
     const r1 = 1 + ri * ringStride;
@@ -1155,15 +1146,57 @@ function createRiceMoundGeometry(): THREE.BufferGeometry {
     }
   }
 
-  // Skirt strip
-  const topSkirt = 1 + (rings - 1) * ringStride;
+  // Softly rounded cylindrical-UV lower pillow + tucked underside so exploding the rice layer
+  // reveals a solid, grain-textured bed of basmati rice with zero stretched vertical UV stripes.
+  const sideBands: ReadonlyArray<{ rScale: number; y: number; v: number; ao: number }> = [
+    { rScale: 1.0, y: 0.072, v: 0.14, ao: 0.72 },
+    { rScale: 0.992, y: 0.025, v: 0.24, ao: 0.68 },
+    { rScale: 0.945, y: -0.028, v: 0.36, ao: 0.6 },
+    { rScale: 0.84, y: -0.075, v: 0.48, ao: 0.5 },
+    { rScale: 0.64, y: -0.105, v: 0.62, ao: 0.42 },
+  ];
+  const sideStart = positions.length / 3;
+  for (let bi = 0; bi < sideBands.length; bi++) {
+    const band = sideBands[bi];
+    const r = maxR * band.rScale;
+    for (let si = 0; si <= segs; si++) {
+      const uFrac = si / segs;
+      const theta = uFrac * Math.PI * 2;
+      const x = Math.cos(theta) * r;
+      const z = Math.sin(theta) * r;
+      // Gentle organic height undulation along top seam matching dome edge
+      const seamLump =
+        bi === 0
+          ? getBiriyaniMoundY(Math.cos(theta) * maxR, Math.sin(theta) * maxR) - band.y
+          : Math.sin(theta * 5.0 + bi) * 0.004;
+      positions.push(x, band.y + seamLump, z);
+      // Cylindrical wrap UV tiled seamlessly across rice texture (zero vertical pixel smear)
+      uvs.push(uFrac * 2.5, band.v);
+      colors.push(band.ao, band.ao * 0.96, band.ao * 0.9);
+    }
+  }
+
+  for (let bi = 0; bi < sideBands.length - 1; bi++) {
+    const r0 = sideStart + bi * ringStride;
+    const r1 = sideStart + (bi + 1) * ringStride;
+    for (let si = 0; si < segs; si++) {
+      const a = r0 + si;
+      const b = r0 + si + 1;
+      const c = r1 + si;
+      const d = r1 + si + 1;
+      indices.push(a, b, d);
+      indices.push(a, d, c);
+    }
+  }
+
+  // Close bottom cap cleanly
+  const bottomCenterIdx = positions.length / 3;
+  positions.push(0, -0.115, 0);
+  uvs.push(0.5, 0.5);
+  colors.push(0.36, 0.34, 0.31);
+  const lastBandStart = sideStart + (sideBands.length - 1) * ringStride;
   for (let si = 0; si < segs; si++) {
-    const a = topSkirt + si;
-    const b = topSkirt + si + 1;
-    const c = skirtRingStart + si;
-    const d = skirtRingStart + si + 1;
-    indices.push(a, b, d);
-    indices.push(a, d, c);
+    indices.push(bottomCenterIdx, lastBandStart + si, lastBandStart + si + 1);
   }
 
   const geo = new THREE.BufferGeometry();
@@ -1589,6 +1622,11 @@ export function createBiriyaniHandiRig(
     roughness: 0.62,
     envMapIntensity: 0.52,
   });
+  [riceMaps.map, riceMaps.bumpMap, riceMaps.roughnessMap].forEach((tex) => {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.needsUpdate = true;
+  });
   const riceMat = new THREE.MeshStandardMaterial({
     color: 0xe6d4b0,
     map: riceMaps.map,
@@ -1763,7 +1801,7 @@ export function createBiriyaniHandiRig(
 
   const domeGrainCount = 2100;
   const collarGrainCount = 340;
-  const rimGrainCount = 180;
+  const rimGrainCount = 280;
   const grainCount = domeGrainCount + collarGrainCount + rimGrainCount;
   const grains = new THREE.InstancedMesh(grainGeo, grainMat, grainCount);
   const dummy = new THREE.Object3D();
@@ -1805,12 +1843,12 @@ export function createBiriyaniHandiRig(
       rad = Math.hypot(x, z);
       extraY += 0.014 + rand() * 0.018;
     } else {
-      // Overflowing outer grains cresting delicately over the front copper kadai lip
+      // Overflowing outer grains wrapping cleanly across the rounded rim edge when exploded
       const rimTheta = rand() * Math.PI * 2;
-      rad = 0.9 + rand() * 0.095;
+      rad = 0.935 + rand() * 0.068;
       x = Math.cos(rimTheta) * rad;
       z = Math.sin(rimTheta) * rad;
-      extraY += 0.008 + rand() * 0.02;
+      extraY += -0.035 + rand() * 0.065;
     }
     const y = getBiriyaniMoundY(x, z);
 
@@ -2139,17 +2177,19 @@ export function createBiriyaniHandiRig(
     const tableClamp = Math.max(0, Math.min(1, currentTableMode));
     const lidOpacityScale = Math.max(0.001, 1 - tableClamp * (1 - clamped));
 
-    lidGroup.position.y = 1.24 + clamped * 0.62 - tableClamp * (1 - clamped) * 0.25;
+    // Keep lid comfortably below top eyebrow header when exploded while revealing steam & chicken clearly
+    lidGroup.position.y = 1.14 + clamped * 0.32 - tableClamp * (1 - clamped) * 0.18;
     lidGroup.rotation.z = -0.26 * (1 - clamped);
     lidGroup.position.x = 0.22 * (1 - clamped);
     lidGroup.scale.setScalar(lidOpacityScale);
     lidGroup.visible = lidOpacityScale > 0.02;
 
-    garnishGroup.position.y = clamped * 0.56;
-    riceCluster.position.y = clamped * 0.32;
-    copperRim.position.y = 0.08 + clamped * 0.14;
-    innerRim.position.y = 0.056 + clamped * 0.14;
-    baseFoot.position.y = -clamped * 0.26;
+    garnishGroup.position.y = clamped * 0.52;
+    riceCluster.position.y = clamped * 0.28;
+    // Rolled rim stays forged onto the copper kadai wall (no floating detached rim ring)
+    copperRim.position.y = 0.08;
+    innerRim.position.y = 0.056;
+    baseFoot.position.y = -clamped * 0.2;
   };
 
   const setExplodedAmount = (t: number) => {

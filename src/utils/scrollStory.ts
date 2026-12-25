@@ -1,0 +1,99 @@
+export const STORY_BEAT_COUNT = 3;
+
+export type StoryBeatIndex = 0 | 1 | 2;
+
+export function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(1, value));
+}
+
+/**
+ * Maps normalized chapter scroll progress [0..1] to the active editorial beat:
+ * 0 -> 01 · INGREDIENTS
+ * 1 -> 02 · TASTE
+ * 2 -> 03 · PRICE
+ */
+export function getStoryBeatIndex(progress: number): StoryBeatIndex {
+  const p = clamp01(progress);
+  if (p < 0.34) return 0;
+  if (p < 0.67) return 1;
+  return 2;
+}
+
+/**
+ * Computes opacity [0..1] for a given beat (0, 1, or 2) at normalized progress [0..1].
+ * Under reduced motion the active beat snaps cleanly without crossfade.
+ */
+export function computeBeatOpacity(
+  progress: number,
+  beatIndex: StoryBeatIndex,
+  reducedMotion: boolean
+): number {
+  const active = getStoryBeatIndex(progress);
+  if (reducedMotion) {
+    return active === beatIndex ? 1 : 0;
+  }
+  const p = clamp01(progress);
+  const ranges: ReadonlyArray<[number, number]> = [
+    [0.0, 0.34],
+    [0.34, 0.67],
+    [0.67, 1.0],
+  ];
+  const [start, end] = ranges[beatIndex];
+  const fade = 0.06;
+  if (beatIndex === 0) {
+    if (p <= end - fade) return 1;
+    return clamp01((end - p) / fade);
+  }
+  if (beatIndex === 2) {
+    if (p >= start + fade) return 1;
+    return clamp01((p - start) / fade);
+  }
+  if (p < start) return 0;
+  if (p < start + fade) return clamp01((p - start) / fade);
+  if (p <= end - fade) return 1;
+  return clamp01((end - p) / fade);
+}
+
+/**
+ * Full 360-degree showcase rotation driven by chapter scroll progress.
+ * Returns 0 when prefers-reduced-motion is enabled.
+ */
+export function computeStorySpinDeg(progress: number, reducedMotion: boolean): number {
+  if (reducedMotion) return 0;
+  const p = clamp01(progress);
+  return p * 360;
+}
+
+/**
+ * Smoothly explodes layers open across INGREDIENTS -> TASTE, holds them open
+ * so internal anatomy is easy to inspect, then gently re-assembles toward PRICE end.
+ */
+export function computeStoryExplode(progress: number, reducedMotion: boolean): number {
+  if (reducedMotion) return 0;
+  const p = clamp01(progress);
+  if (p <= 0.1) return 0;
+  if (p < 0.42) {
+    const t = (p - 0.1) / 0.32;
+    return t * t * (3 - 2 * t);
+  }
+  if (p <= 0.76) return 1;
+  if (p < 0.96) {
+    const t = (p - 0.76) / 0.2;
+    return 1 - t * t * (3 - 2 * t);
+  }
+  return 0;
+}
+
+/**
+ * Returns the overall normalized progress [0..1] across all chapters.
+ */
+export function computeOverallStoryProgress(
+  chapterIndex: number,
+  chapterProgress: number,
+  chapterCount: number
+): number {
+  if (chapterCount <= 0) return 0;
+  const clampedIdx = Math.max(0, Math.min(chapterCount - 1, chapterIndex));
+  return clamp01((clampedIdx + clamp01(chapterProgress)) / chapterCount);
+}

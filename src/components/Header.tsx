@@ -7,9 +7,10 @@ interface HeaderProps {
   cartCount: number;
   cartButtonRef: RefObject<HTMLButtonElement | null>;
   badgeRef: RefObject<HTMLSpanElement | null>;
-  viewMode?: 'landing' | 'showcase' | 'dining';
+  viewMode?: 'landing' | 'showcase' | 'dining' | 'story';
   diningUnreadCount?: number;
   onOpenDining?: () => void;
+  onOpenStory?: () => void;
   onBackToLanding?: () => void;
   onSelectSection: (section: NavSectionId) => void;
   onOpenContact: () => void;
@@ -31,6 +32,7 @@ export default function Header({
   viewMode = 'showcase',
   diningUnreadCount = 0,
   onOpenDining,
+  onOpenStory,
   onBackToLanding,
   onSelectSection,
   onOpenContact,
@@ -69,7 +71,7 @@ export default function Header({
           </span>
         </a>
 
-        {viewMode === 'showcase' && onBackToLanding && (
+        {(viewMode === 'showcase' || viewMode === 'story') && onBackToLanding && (
           <button
             type="button"
             onClick={onBackToLanding}
@@ -110,6 +112,26 @@ export default function Header({
             </button>
           );
         })}
+
+        {onOpenStory && (
+          <button
+            type="button"
+            onClick={onOpenStory}
+            aria-current={viewMode === 'story' ? 'page' : undefined}
+            data-testid="header-story-btn"
+            className={`relative py-1 text-[13.5px] font-medium tracking-[0.01em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c] ${
+              viewMode === 'story' ? 'text-[#d9a86c]' : 'text-white/85 hover:text-white'
+            }`}
+          >
+            Scroll story
+            <span
+              aria-hidden="true"
+              className={`absolute left-0 right-0 -bottom-0.5 h-[1.5px] rounded-full bg-[#d9a86c] transition-opacity duration-200 ${
+                viewMode === 'story' ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          </button>
+        )}
 
         <button
           type="button"
