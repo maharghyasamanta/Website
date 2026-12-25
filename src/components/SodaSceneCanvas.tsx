@@ -21,7 +21,6 @@ import {
   createCardamomHuskMaps,
   createWalnutTableMaps,
   createWovenCoasterMaps,
-  createLinenFabricMaps,
   createContactShadowTexture,
   createIceCrystalMaps,
   createChickenDrumstickMaps,
@@ -373,7 +372,6 @@ export default function SodaSceneCanvas({
     const cardamomMaps = createCardamomHuskMaps(maxAniso);
     const walnutMaps = createWalnutTableMaps(maxAniso);
     const coasterMaps = createWovenCoasterMaps(maxAniso);
-    const linenMaps = createLinenFabricMaps(maxAniso);
     const contactShadowTex = createContactShadowTexture();
     const iceMaps = createIceCrystalMaps();
     const chickenMaps = createChickenDrumstickMaps(maxAniso);
@@ -478,7 +476,6 @@ export default function SodaSceneCanvas({
     const tableRig = createTableEnvironmentRig(
       walnutMaps,
       coasterMaps,
-      linenMaps,
       copperMaps,
       contactShadowTex,
       sharedBerryRes,
@@ -1462,8 +1459,6 @@ export default function SodaSceneCanvas({
       walnutMaps.roughnessMap.dispose();
       coasterMaps.map.dispose();
       coasterMaps.bumpMap.dispose();
-      linenMaps.map.dispose();
-      linenMaps.bumpMap.dispose();
       contactShadowTex.dispose();
       cherrySkinTex.dispose();
       condensationMaps.bumpMap.dispose();

@@ -3480,13 +3480,12 @@ export interface TableEnvironmentRig {
 
 /**
  * Builds a sculptural rotating circular oiled-walnut dining tabletop scene with brass inlay detailing,
- * woven cork-and-brass coasters, folded oatmeal linen napkins, sculpted 16.3cm dining spoons,
+ * woven cork-and-brass coasters,
  * copper dum lid, and resting real-size botanical garnishes mounted per rotating table seat.
  */
 export function createTableEnvironmentRig(
   walnutMaps: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
   coasterMaps: { map: THREE.Texture; bumpMap: THREE.Texture },
-  linenMaps: { map: THREE.Texture; bumpMap: THREE.Texture },
   copperMaps: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
   contactShadowTex: THREE.CanvasTexture,
   sharedRes: SharedBerryResources,
@@ -3588,7 +3587,7 @@ export function createTableEnvironmentRig(
     return decal;
   };
 
-  // Shared coaster, linen napkin, and sculpted 16.3cm dining spoon geometries & materials
+  // Shared coaster geometries & materials
   const coasterThickness = 0.036;
   const coasterGeo = new THREE.CylinderGeometry(0.84, 0.87, coasterThickness, 48);
   const coasterMat = new THREE.MeshStandardMaterial({
@@ -3603,53 +3602,7 @@ export function createTableEnvironmentRig(
   const bezelGeo = new THREE.TorusGeometry(0.865, 0.016, 10, 48);
   bezelGeo.rotateX(Math.PI / 2);
 
-  const linenMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: linenMaps.map,
-    bumpMap: linenMaps.bumpMap,
-    bumpScale: 0.014,
-    roughness: 0.92,
-    metalness: 0.0,
-    envMapIntensity: 0.45,
-  });
-  const napkinLowerGeo = new THREE.BoxGeometry(1.12, 0.036, 2.65);
-  const napkinUpperGeo = new THREE.BoxGeometry(1.06, 0.026, 2.52);
-
-  const steelMat = new THREE.MeshStandardMaterial({
-    color: 0xe2e8f0,
-    metalness: 0.94,
-    roughness: 0.16,
-    side: THREE.DoubleSide,
-    envMapIntensity: 1.45,
-  });
-  const bowlGeo = new THREE.SphereGeometry(0.24, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.46);
-  bowlGeo.scale(0.86, 0.45, 1.46);
-  bowlGeo.rotateX(Math.PI);
-
-  const handleCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.095, -0.78),
-    new THREE.Vector3(0, 0.068, -0.32),
-    new THREE.Vector3(0, 0.042, 0.48),
-    new THREE.Vector3(0, 0.018, 1.38),
-  ]);
-  const handleGeo = new THREE.TubeGeometry(handleCurve, 22, 0.044, 10, false);
-  handleGeo.scale(1.28, 0.34, 1.0);
-
-  const handleTipGeo = new THREE.SphereGeometry(0.088, 14, 10);
-  handleTipGeo.scale(1.0, 0.24, 2.2);
-
-  disposables.push(
-    coasterGeo,
-    coasterMat,
-    bezelGeo,
-    linenMat,
-    napkinLowerGeo,
-    napkinUpperGeo,
-    steelMat,
-    bowlGeo,
-    handleGeo,
-    handleTipGeo
-  );
+  disposables.push(coasterGeo, coasterMat, bezelGeo);
 
   const buildSeatPlaceSetting = (flavor: FlavorId) => {
     const seatGroup = new THREE.Group();
@@ -3680,51 +3633,11 @@ export function createTableEnvironmentRig(
     coasterGroup.add(coasterMesh, bezelMesh);
     seatGroup.add(coasterGroup);
 
-    // Folded oatmeal linen napkin + real-size 16.3cm dining spoon riding cleanly beside each seat
-    const placeSettingRight = new THREE.Group();
-    const napkinOffsetX =
-      flavor === 'bengali' ? 1.98 : flavor === 'biriyani' ? 1.86 : 1.56;
-    const napkinOffsetZ =
-      flavor === 'bengali' ? -0.82 : flavor === 'biriyani' ? -0.74 : -0.52;
-    placeSettingRight.position.set(napkinOffsetX, tableTopY, napkinOffsetZ);
-    placeSettingRight.rotation.y = flavor === 'bengali' || flavor === 'biriyani' ? -0.34 : -0.22;
-
-    const napkinLower = new THREE.Mesh(napkinLowerGeo, linenMat);
-    napkinLower.position.y = 0.018;
-    napkinLower.receiveShadow = !isSoftwareGl;
-    napkinLower.castShadow = !isSoftwareGl;
-
-    const napkinUpper = new THREE.Mesh(napkinUpperGeo, linenMat);
-    napkinUpper.position.set(0.01, 0.049, 0.01);
-    napkinUpper.receiveShadow = !isSoftwareGl;
-    addContactShadow(placeSettingRight, 0.05, 0.0015, 0.06, 1.42, 3.0);
-    placeSettingRight.add(napkinLower, napkinUpper);
-
-    const spoonGroup = new THREE.Group();
-    spoonGroup.position.set(0, 0.062, 0.05);
-    spoonGroup.rotation.y = 0.05;
-
-    const bowlMesh = new THREE.Mesh(bowlGeo, steelMat);
-    bowlMesh.position.set(0, 0.11, -1.08);
-    bowlMesh.castShadow = !isSoftwareGl;
-
-    const handleMesh = new THREE.Mesh(handleGeo, steelMat);
-    handleMesh.castShadow = !isSoftwareGl;
-
-    const tipMesh = new THREE.Mesh(handleTipGeo, steelMat);
-    tipMesh.position.set(0, 0.018, 1.4);
-    tipMesh.castShadow = !isSoftwareGl;
-
-    addContactShadow(spoonGroup, 0.03, 0.002, -1.06, 0.58, 0.85);
-    spoonGroup.add(bowlMesh, handleMesh, tipMesh);
-    placeSettingRight.add(spoonGroup);
-    seatGroup.add(placeSettingRight);
-
     turntablePivot.add(seatGroup);
     return seatGroup;
   };
 
-  // 4. Six Independent Rotating Table Seats (each holding its coaster, napkin/spoon, and garnishes)
+  // 4. Six Independent Rotating Table Seats (each holding its coaster and garnishes)
   const seatMounts: Record<FlavorId, THREE.Group> = {
     classic: buildSeatPlaceSetting('classic'),
     blue: buildSeatPlaceSetting('blue'),
