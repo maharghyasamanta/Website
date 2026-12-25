@@ -104,3 +104,7 @@ test('computeCartSummary aggregates item count and INR total accurately', () => 
   assert.equal(summary.totalItems, 6);
   assert.equal(summary.totalAmount, 360);
 });
+
+test('autoplay interval waits 10 seconds between automatic rotations', () => {
+  assert.equal(SLIDER_CONSTANTS.AUTOPLAY_MS, 10000);
+});

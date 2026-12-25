@@ -347,18 +347,17 @@ export function createCoffeeCanRig(
   smoothLatheSeamNormals(bodyGeo, 56, bodyPoints.length);
   disposables.push(bodyGeo);
 
-  // Satin-matte dark espresso wrap (avoids unintended metallic chrome look)
+  // Velvety satin-matte dark espresso wrap matching Paper Boat Zero packaging (zero plastic glare)
   const bodyMaterial = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     map: labelTex,
     bumpMap: condensationMaps.bumpMap,
-    bumpScale: 0.006,
-    roughnessMap: condensationMaps.roughnessMap,
-    roughness: 0.72,
-    metalness: 0.14,
-    clearcoat: 0.2,
-    clearcoatRoughness: 0.34,
-    envMapIntensity: 0.9,
+    bumpScale: 0.0035,
+    roughness: 0.88,
+    metalness: 0.05,
+    clearcoat: 0.06,
+    clearcoatRoughness: 0.68,
+    envMapIntensity: 0.48,
   });
   disposables.push(bodyMaterial);
 
@@ -493,23 +492,23 @@ export function createCoffeeCanRig(
   const bottomChime = new THREE.Mesh(bottomGeo, brushedAluminumMat);
   root.add(bottomChime);
 
-  // 8. Fine chilled condensation droplets
-  const dropletGeo = new THREE.SphereGeometry(0.012, 10, 10);
-  dropletGeo.scale(1, 1.28, 0.56);
+  // 8. Fine subtle chilled condensation micro-droplets (kept delicate so label stays crisp)
+  const dropletGeo = new THREE.SphereGeometry(0.0095, 10, 10);
+  dropletGeo.scale(1, 1.24, 0.52);
   const dropletMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    roughness: 0.04,
-    metalness: 0.06,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.02,
+    roughness: 0.08,
+    metalness: 0.04,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.06,
     ior: 1.33,
     transparent: true,
-    opacity: 0.72,
-    envMapIntensity: 1.7,
+    opacity: 0.42,
+    envMapIntensity: 1.15,
   });
   disposables.push(dropletGeo, dropletMat);
 
-  const dropletCount = 64;
+  const dropletCount = 42;
   const droplets = new THREE.InstancedMesh(dropletGeo, dropletMat, dropletCount);
   const dummy = new THREE.Object3D();
   let seed = 8219;
@@ -2642,6 +2641,7 @@ export interface SharedBerryResources {
   cherryStemGeo: THREE.BufferGeometry;
   stemMat: THREE.MeshStandardMaterial;
   leafBladeGeo: THREE.BufferGeometry;
+  leafPetioleGeo: THREE.BufferGeometry;
   leafMat: THREE.MeshStandardMaterial;
   bayLeafMat: THREE.MeshStandardMaterial;
   blueberryBodyGeo: THREE.BufferGeometry;
@@ -2826,20 +2826,26 @@ export function createSharedBerryResources(
     metalness: 0.02,
   });
 
-  // Curved arched botanical leaf blade with veined texture
+  // Curved arched botanical leaf blade with veined texture + anchored petiole curve
   const leafBladeGeo = createCurvedLeafGeometry(0.46, 0.92);
+  const leafPetioleCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -0.18, 0.01),
+    new THREE.Vector3(0.005, -0.29, 0.004),
+    new THREE.Vector3(0.022, -0.4, -0.018),
+  ]);
+  const leafPetioleGeo = new THREE.TubeGeometry(leafPetioleCurve, 8, 0.013, 6, false);
 
   const leafMat = new THREE.MeshPhysicalMaterial({
     color: spiceMaps ? 0xffffff : 0x15803d,
     map: spiceMaps?.leafMaps.map ?? null,
     bumpMap: spiceMaps?.leafMaps.bumpMap ?? null,
     bumpScale: 0.014,
-    roughness: 0.46,
-    metalness: 0.02,
-    clearcoat: 0.16,
-    clearcoatRoughness: 0.52,
+    roughness: 0.72,
+    metalness: 0.0,
+    clearcoat: 0.06,
+    clearcoatRoughness: 0.65,
     side: THREE.DoubleSide,
-    envMapIntensity: 0.9,
+    envMapIntensity: 0.55,
   });
 
   const bayLeafMat = new THREE.MeshStandardMaterial({
@@ -3150,28 +3156,26 @@ export function createSharedBerryResources(
     envMapIntensity: 2.5,
   });
 
-  // Sculpted 3D roasted coffee bean geometry (elongated dome with central longitudinal seam dip)
-  const coffeeBeanGeo = new THREE.SphereGeometry(0.24, 24, 18);
+  // Sculpted 3D roasted Arabica coffee bean (plump convex dome + gentle flat-side S-crease)
+  const coffeeBeanGeo = new THREE.SphereGeometry(0.24, 28, 22);
   const cbPos = coffeeBeanGeo.attributes.position;
   for (let i = 0; i < cbPos.count; i++) {
-    let x = cbPos.getX(i) * 1.42;
-    let y = cbPos.getY(i) * 0.78;
-    let z = cbPos.getZ(i) * 1.02;
+    const x = cbPos.getX(i) * 1.32;
+    let y = cbPos.getY(i);
+    const z = cbPos.getZ(i) * 0.96;
     if (y < 0) {
-      // Slightly flattened underside + signature S-curved roasting cleft crease
-      y *= 0.62;
-      const creaseCenter = Math.sin(x * 7.2) * 0.032;
+      // Slightly flattened ventral face with a clean, shallow curved roasting seam
+      y *= 0.48;
+      const creaseCenter = Math.sin(x * 6.5) * 0.022;
       const dist = Math.abs(z - creaseCenter);
-      if (dist < 0.085) {
-        y += (1 - dist / 0.085) * 0.068;
+      const halfWidth = 0.055;
+      if (dist < halfWidth) {
+        const groove = Math.cos((dist / halfWidth) * Math.PI * 0.5);
+        y += groove * groove * 0.036;
       }
     } else {
-      // Also subtly indent top ridge slightly so beans look crisp from all tumbling angles
-      const creaseCenter = Math.sin(x * 7.2) * 0.032;
-      const dist = Math.abs(z - creaseCenter);
-      if (dist < 0.06) {
-        y -= (1 - dist / 0.06) * 0.04;
-      }
+      // Plump smooth rounded dorsal dome
+      y *= 0.72;
     }
     cbPos.setXYZ(i, x, y, z);
   }
@@ -3197,6 +3201,7 @@ export function createSharedBerryResources(
     cherryStemGeo,
     stemMat,
     leafBladeGeo,
+    leafPetioleGeo,
     leafMat,
     bayLeafMat,
     blueberryBodyGeo,
@@ -3234,6 +3239,7 @@ export function createSharedBerryResources(
       cherryStemGeo.dispose();
       stemMat.dispose();
       leafBladeGeo.dispose();
+      leafPetioleGeo.dispose();
       leafMat.dispose();
       bayLeafMat.dispose();
       blueberryBodyGeo.dispose();
@@ -3420,19 +3426,12 @@ export function createCompositeBerryGroup(
   iceSub.add(iceCluster);
   iceSub.visible = false;
 
-  // Roasted coffee bean sub-assembly for Paper Boat Zero Sparkling Coffee
+  // Roasted coffee bean sub-assembly for Paper Boat Zero Sparkling Coffee (clean plump single bean)
   const coffeeBeanSub = new THREE.Group();
   const beanMesh = new THREE.Mesh(res.coffeeBeanGeo, res.coffeeBeanMat);
-  beanMesh.scale.setScalar(1.38);
+  beanMesh.scale.setScalar(0.88);
   beanMesh.rotation.set(0.45 + variantIndex * 0.25, variantIndex * 0.65, 0.22);
   coffeeBeanSub.add(beanMesh);
-  if (variantIndex % 3 === 0) {
-    const coffeeLeaf = new THREE.Mesh(res.leafBladeGeo, res.leafMat);
-    coffeeLeaf.scale.setScalar(0.36);
-    coffeeLeaf.position.set(0.28, 0.14, -0.06);
-    coffeeLeaf.rotation.set(0.55, 0.4, -1.05);
-    coffeeBeanSub.add(coffeeLeaf);
-  }
   coffeeBeanSub.visible = false;
 
   group.add(cherrySub, blueberrySub, iceSub, starAniseSub, coffeeBeanSub);
@@ -3447,10 +3446,8 @@ export function createCompositeLeafGroup(res: SharedBerryResources): THREE.Group
   const blade = new THREE.Mesh(res.leafBladeGeo, res.leafMat);
   blade.rotation.x = 0.25;
 
-  const petiole = new THREE.Mesh(res.cherryStemGeo, res.stemMat);
-  petiole.scale.set(0.28, 0.32, 0.28);
-  petiole.position.set(0, -0.34, 0.02);
-  petiole.rotation.z = Math.PI;
+  const petiole = new THREE.Mesh(res.leafPetioleGeo, res.stemMat);
+  petiole.rotation.x = 0.25;
 
   leafGroup.add(blade, petiole);
   return leafGroup;
@@ -3685,8 +3682,12 @@ export function createTableEnvironmentRig(
 
     // Folded oatmeal linen napkin + real-size 16.3cm dining spoon riding cleanly beside each seat
     const placeSettingRight = new THREE.Group();
-    placeSettingRight.position.set(1.56, tableTopY, -0.52);
-    placeSettingRight.rotation.y = -0.22;
+    const napkinOffsetX =
+      flavor === 'bengali' ? 1.98 : flavor === 'biriyani' ? 1.86 : 1.56;
+    const napkinOffsetZ =
+      flavor === 'bengali' ? -0.82 : flavor === 'biriyani' ? -0.74 : -0.52;
+    placeSettingRight.position.set(napkinOffsetX, tableTopY, napkinOffsetZ);
+    placeSettingRight.rotation.y = flavor === 'bengali' || flavor === 'biriyani' ? -0.34 : -0.22;
 
     const napkinLower = new THREE.Mesh(napkinLowerGeo, linenMat);
     napkinLower.position.y = 0.018;
@@ -3829,10 +3830,10 @@ export function createTableEnvironmentRig(
   const tableLidKnob = new THREE.Mesh(tableLidKnobGeo, brassInlayMat);
   tableLidKnob.position.y = 0.32;
   tableLidGroup.add(tableLidMesh, tableLidStem, tableLidKnob);
-  tableLidGroup.scale.setScalar(1.38);
-  tableLidGroup.position.set(-2.15, tableTopY + 0.042 * 1.38, -2.15);
+  tableLidGroup.scale.setScalar(1.18);
+  tableLidGroup.position.set(-1.55, tableTopY + 0.042 * 1.18, -1.95);
   biriyaniProps.add(tableLidGroup);
-  addContactShadow(biriyaniProps, -2.12, tableTopY + 0.0015, -2.12, 2.75, 2.75);
+  addContactShadow(biriyaniProps, -1.53, tableTopY + 0.0015, -1.93, 2.35, 2.35);
 
   // Real-size whole biriyani spices resting cleanly in open left-center wood foreground
   const spawnStarAniseOnTable = (x: number, z: number, scale: number, yaw: number) => {
@@ -3978,9 +3979,15 @@ export function createTableEnvironmentRig(
   }
 
   const positionSeat = (seat: THREE.Group, angle: number, scale: number) => {
-    seat.position.set(Math.sin(angle) * SEAT_RADIUS, 0, Math.cos(angle) * SEAT_RADIUS);
+    const safeScale = Math.max(0.001, scale);
+    // Keep seat children (authored around local y = tableTopY) anchored flush on the walnut tabletop at every scale
+    seat.position.set(
+      Math.sin(angle) * SEAT_RADIUS,
+      tableTopY * (1 - safeScale),
+      Math.cos(angle) * SEAT_RADIUS
+    );
     seat.rotation.y = angle;
-    seat.scale.setScalar(Math.max(0.001, scale));
+    seat.scale.setScalar(safeScale);
   };
 
   let currentTurntableAngle = 0;

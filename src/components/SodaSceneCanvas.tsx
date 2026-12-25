@@ -421,20 +421,20 @@ export default function SodaSceneCanvas({
           : id === 'biriyani'
           ? -0.14
           : id === 'campa'
-          ? -0.32
+          ? -0.26
           : id === 'coffee'
-          ? -0.38
-          : -0.42,
+          ? -0.28
+          : -0.32,
       scale:
         id === 'bengali'
-          ? 1.32
+          ? 1.02
           : id === 'biriyani'
-          ? 1.48
+          ? 1.06
           : id === 'campa'
-          ? 1.18
+          ? 0.86
           : id === 'coffee'
-          ? 1.38
-          : 1.42,
+          ? 0.9
+          : 0.98,
     });
 
     const itemRoots: Record<FlavorId, THREE.Group> = {
@@ -658,6 +658,8 @@ export default function SodaSceneCanvas({
     };
     document.body.dataset.tableAngleDeg = String(Math.round((initialAngle * 180) / Math.PI));
 
+    const TABLE_TOP_Y = -1.16;
+
     const positionPivotOnTable = (
       id: FlavorId,
       seatLocalAngle: number,
@@ -668,7 +670,7 @@ export default function SodaSceneCanvas({
       studioFloatY: number
     ) => {
       const pivot = itemPivots[id];
-      const placement = computeTablePlacement(id);
+      const placement = computeTablePlacement(id, TABLE_TOP_Y);
       const studio = getStudioSpecs(id);
       const seat = computeSeatWorldTransform(
         seatLocalAngle,
@@ -677,7 +679,9 @@ export default function SodaSceneCanvas({
         TABLE_TURN_CONSTANTS.SEAT_RADIUS
       );
       const targetScale = THREE.MathUtils.lerp(studio.scale, placement.scale, tableBlend);
-      const targetPosY = THREE.MathUtils.lerp(studioFloatY, placement.pivotY, tableBlend);
+      const scaledTablePivotY =
+        TABLE_TOP_Y + (placement.pivotY - TABLE_TOP_Y) * transitionScale + 0.002;
+      const targetPosY = THREE.MathUtils.lerp(studioFloatY, scaledTablePivotY, tableBlend);
       const targetRotZ = THREE.MathUtils.lerp(studio.rotZ, 0, tableBlend);
 
       pivot.position.set(seat.x, targetPosY, seat.z);
@@ -705,7 +709,7 @@ export default function SodaSceneCanvas({
       }> = [];
 
       const spinFlourish = turnActive
-        ? Math.sin(Math.min(1, Math.max(0, turnProgress)) * Math.PI) * 0.24 * turnDirSign
+        ? Math.sin(Math.min(1, Math.max(0, turnProgress)) * Math.PI) * 0.1 * turnDirSign
         : 0;
 
       for (const id of FLAVOR_ORDER) {
@@ -729,7 +733,9 @@ export default function SodaSceneCanvas({
         pivot.visible = visible;
         if (visible) {
           const liftBoost =
-            turnActive && isHero ? Math.sin(Math.min(1, turnProgress) * Math.PI) * 0.09 : 0;
+            turnActive && isHero
+              ? Math.sin(Math.min(1, turnProgress) * Math.PI) * 0.09 * (1 - tableBlend)
+              : 0;
           positionPivotOnTable(
             id,
             localAngle,
@@ -739,9 +745,6 @@ export default function SodaSceneCanvas({
             tableBlend,
             studioFloatY + liftBoost
           );
-          if (liftBoost > 0) {
-            pivot.position.y += liftBoost * tableBlend;
-          }
         }
 
         seatPoses.push({
@@ -1123,7 +1126,7 @@ export default function SodaSceneCanvas({
       biriyaniRig.setExplodedAmount(activeHero === 'biriyani' ? st.explodedValue : 0);
       bengaliRig.setExplodedAmount(activeHero === 'bengali' ? st.explodedValue : 0);
 
-      const studioPosY = Math.sin(elapsed * 1.05) * 0.14;
+      const studioPosY = -0.06 + Math.sin(elapsed * 1.05) * 0.08;
 
       if (turnState.active) {
         const tSec = (now - turnState.startedAtMs) / 1000;
@@ -1224,11 +1227,11 @@ export default function SodaSceneCanvas({
       bubbleMat.color.lerp(_targetFogColor, 1 - Math.exp(-3 * dt));
       bubbleMat.opacity = expDamp(
         bubbleMat.opacity,
-        (st.flavor === 'biriyani' || st.flavor === 'bengali'
-          ? 0.22
-          : st.flavor === 'campa' || st.flavor === 'coffee'
-          ? 0.48
-          : 0.44) * studioWeight,
+        (st.flavor === 'biriyani' || st.flavor === 'bengali' || st.flavor === 'coffee'
+          ? 0.2
+          : st.flavor === 'campa'
+          ? 0.42
+          : 0.36) * studioWeight,
         3,
         dt
       );
@@ -1268,11 +1271,17 @@ export default function SodaSceneCanvas({
         for (let i = 0; i < berryStates.length; i++) {
           const b = berryStates[i];
           let targetX = b.basePos.x + b.targetOffset.x;
-          if (st.flavor === 'bengali' && b.isForeground && Math.abs(targetX) < 2.25) {
-            targetX = (targetX >= 0 ? 1 : -1) * (2.25 + (Math.abs(targetX) % 0.65));
+          let targetY = b.basePos.y + b.targetOffset.y;
+          let targetZ = b.basePos.z;
+          if ((st.flavor === 'bengali' || st.flavor === 'coffee') && b.isForeground) {
+            if (Math.abs(targetX) < 2.25) {
+              targetX = (targetX >= 0 ? 1 : -1) * (2.25 + (Math.abs(targetX) % 0.65));
+            }
+            if (st.flavor === 'coffee') {
+              targetY = Math.max(-1.15, Math.min(1.15, targetY));
+              targetZ = Math.min(1.2, targetZ);
+            }
           }
-          const targetY = b.basePos.y + b.targetOffset.y;
-          const targetZ = b.basePos.z;
 
           let repX = 0;
           let repY = 0;
@@ -1300,7 +1309,10 @@ export default function SodaSceneCanvas({
           const pz = THREE.MathUtils.lerp(targetZ, 0, b.implodeProgress);
 
           b.group.position.set(px, py, pz);
-          b.group.scale.setScalar(b.baseScale * b.implodeScale * studioWeight);
+          const explodeBerryScale = b.isForeground
+            ? THREE.MathUtils.lerp(1, 0.48, st.explodedValue)
+            : 1;
+          b.group.scale.setScalar(b.baseScale * b.implodeScale * studioWeight * explodeBerryScale);
           b.group.rotation.y = (b.angle * Math.PI) / 180;
           b.group.rotation.z = (harmonic.floatAngleDeg * Math.PI) / 180;
           b.group.rotation.x = Math.sin(elapsed * 0.8 + i) * 0.18;
@@ -1328,8 +1340,13 @@ export default function SodaSceneCanvas({
             bs.y = -3.6;
           }
           const driftX = Math.sin(elapsed * 0.9 + bs.driftPhase) * 0.18;
-          _dummy.position.set(bs.x + driftX, bs.y, bs.z);
-          _dummy.scale.setScalar(bs.scale);
+          let bx = bs.x + driftX;
+          let bz = bs.z;
+          if (st.flavor === 'coffee' && Math.abs(bx) < 1.35) {
+            bz = Math.min(-1.2, bz);
+          }
+          _dummy.position.set(bx, bs.y, bz);
+          _dummy.scale.setScalar(bs.scale * (st.flavor === 'coffee' ? 0.72 : 1));
           _dummy.updateMatrix();
           bubblesInstanced.setMatrixAt(i, _dummy.matrix);
         }
