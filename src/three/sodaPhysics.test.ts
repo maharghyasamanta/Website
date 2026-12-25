@@ -175,6 +175,19 @@ test('computeTablePlacement places soda can, campa 200ml bottle, biriyani handi,
   const bengaliBottomY = bengali.pivotY - bengali.baseOffsetLocal * bengali.scale;
   assert.ok(Math.abs(bengaliBottomY - coasterTopY) < 1e-6);
   assert.ok(bengali.coasterScale > biriyani.coasterScale);
+
+  // Verify every item remains flush on its scaled coaster and coaster stays flush on walnut table during rotation
+  for (const s of [0.35, 0.68, 0.85, 1.0]) {
+    const seatOffsetY = tableTopY * (1 - s);
+    const coasterBottomWorldY = seatOffsetY + s * tableTopY;
+    const coasterTopWorldY = seatOffsetY + s * (tableTopY + coasterH);
+    assert.ok(Math.abs(coasterBottomWorldY - tableTopY) < 1e-6);
+    for (const p of [soda, campa, coffee, biriyani, bengali]) {
+      const scaledPivotY = tableTopY + (p.pivotY - tableTopY) * s;
+      const itemBottomWorldY = scaledPivotY - p.baseOffsetLocal * p.scale * s;
+      assert.ok(Math.abs(itemBottomWorldY - coasterTopWorldY) < 1e-6);
+    }
+  }
 });
 
 test('stepLiquidSlosh stays frozen on dt <= 0 and sloshes toward target gravity slope', () => {

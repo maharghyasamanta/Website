@@ -240,7 +240,7 @@ export function computeTablePlacement(
       : kind === 'campa'
       ? 1.52
       : kind === 'coffee'
-      ? 1.44
+      ? 1.42
       : 1.28;
   const coasterScale =
     kind === 'bengali'
