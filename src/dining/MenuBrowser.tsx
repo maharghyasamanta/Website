@@ -5,6 +5,8 @@ import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { ORDER_LIMITS } from './config';
 import { formatRupees, type DraftLine } from './orders';
+import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
+import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
 
 type MenuCategoryFilter = 'all' | 'drinks' | 'biryani';
 
@@ -38,8 +40,8 @@ export default function MenuBrowser({
       campaColaCan: createCardCanThumbnailDataUrl('campaColaCan'),
       campaOrange: createCardCanThumbnailDataUrl('campaOrange'),
       coffee: createCardCanThumbnailDataUrl('coffee'),
-      biriyani: createCardCanThumbnailDataUrl('biriyani'),
-      bengali: createCardCanThumbnailDataUrl('bengali'),
+      biriyani: chickenBiriyaniPhoto,
+      bengali: bengaliBiryaniPhoto,
     }),
     []
   );
@@ -114,11 +116,22 @@ export default function MenuBrowser({
               }`}
             >
               <div className="flex items-start gap-3.5">
-                <div className="h-20 w-20 shrink-0 rounded-xl bg-black/35 flex items-center justify-center overflow-hidden p-1">
+                <div
+                  className={
+                    item.category === 'biryani'
+                      ? 'h-20 w-24 shrink-0 rounded-xl bg-[#120e0b] border border-[#cf9e61]/22 flex items-center justify-center overflow-hidden'
+                      : 'h-20 w-20 shrink-0 rounded-xl bg-black/35 flex items-center justify-center overflow-hidden p-1'
+                  }
+                >
                   <img
                     src={thumbnails[id]}
                     alt={item.name}
-                    className="h-full w-full object-contain"
+                    referrerPolicy="no-referrer"
+                    className={
+                      item.category === 'biryani'
+                        ? 'h-full w-full object-cover object-center'
+                        : 'h-full w-full object-contain'
+                    }
                   />
                 </div>
                 <div className="min-w-0 flex-1">

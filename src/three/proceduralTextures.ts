@@ -233,10 +233,106 @@ export function createCanLabelTexture(
 
 export type CampaCanVariant = 'lemon' | 'cola' | 'orange';
 
+export type PosterBackdropMode =
+  | 'campa-violet'
+  | 'campa-lemon'
+  | 'campa-orange'
+  | 'refreshing-violet';
+
+/**
+ * Generates high-resolution 2048x1024 transparent editorial backdrop typography
+ * rendered directly behind the 3D hero product inside the WebGL scene:
+ * - 'campa-*': 3 stacked bold condensed CAMPA rows glowing behind sleek cans
+ * - 'refreshing-violet': Massive condensed REFRESHING spanning behind the PET bottle
+ */
+export function createPosterBackdropTexture(
+  mode: PosterBackdropMode,
+  maxAnisotropy: number = 4
+): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, w, h);
+
+  if (mode === 'refreshing-violet') {
+    // Moody poster-grade giant condensed "REFRESHING" across full width
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const grad = ctx.createLinearGradient(0, h * 0.14, 0, h * 0.86);
+    grad.addColorStop(0, 'rgba(130, 56, 214, 0.22)');
+    grad.addColorStop(0.28, 'rgba(154, 72, 240, 0.44)');
+    grad.addColorStop(0.68, 'rgba(104, 34, 178, 0.26)');
+    grad.addColorStop(1, 'rgba(54, 16, 98, 0.04)');
+    ctx.fillStyle = grad;
+    ctx.translate(w * 0.5, h * 0.49);
+    ctx.scale(0.84, 1.56);
+    ctx.font = '900 330px Archivo, Impact, sans-serif';
+    ctx.fillText('REFRESHING', 0, 0);
+    ctx.restore();
+  } else {
+    const colors =
+      mode === 'campa-lemon'
+        ? {
+            top: 'rgba(232, 244, 128, 0.52)',
+            mid: 'rgba(248, 255, 196, 0.34)',
+            bot: 'rgba(180, 196, 24, 0.08)',
+            glow: 'rgba(218, 232, 60, 0.28)',
+          }
+        : mode === 'campa-orange'
+        ? {
+            top: 'rgba(255, 200, 120, 0.54)',
+            mid: 'rgba(255, 224, 172, 0.36)',
+            bot: 'rgba(220, 108, 16, 0.08)',
+            glow: 'rgba(248, 146, 40, 0.28)',
+          }
+        : {
+            top: 'rgba(236, 152, 255, 0.62)',
+            mid: 'rgba(248, 214, 255, 0.42)',
+            bot: 'rgba(164, 72, 228, 0.08)',
+            glow: 'rgba(196, 86, 255, 0.34)',
+          };
+
+    const rows = [
+      { y: h * 0.2, alpha: 1.0 },
+      { y: h * 0.48, alpha: 0.84 },
+      { y: h * 0.76, alpha: 0.34 },
+    ];
+
+    rows.forEach((row, idx) => {
+      ctx.save();
+      ctx.globalAlpha = row.alpha;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = colors.glow;
+      ctx.shadowBlur = idx === 0 ? 28 : 18;
+      const g = ctx.createLinearGradient(0, row.y - 120, 0, row.y + 120);
+      g.addColorStop(0, colors.top);
+      g.addColorStop(0.55, colors.mid);
+      g.addColorStop(1, colors.bot);
+      ctx.fillStyle = g;
+      ctx.translate(w * 0.5, row.y);
+      ctx.scale(1.16, 1.08);
+      ctx.font = '900 286px Archivo, Impact, sans-serif';
+      ctx.fillText('CAMPA', 0, 0);
+      ctx.restore();
+    });
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /**
  * Generates high-resolution 2048x1024 sleek metallic wrap textures for the three
  * Campa 50-Year heritage cans: Lemon (yellow/green), Cola (purple/crimson-magenta),
- * and Orange (golden-orange/deep crimson) matching the reference artwork.
+ * and Orange (golden-orange/deep crimson) matching the poster artwork with dewy condensation.
  */
 export function createCampaCanLabelTexture(
   variant: CampaCanVariant,
@@ -322,7 +418,7 @@ export function createCampaCanLabelTexture(
     ctx.fillRect(0, y, w, 1);
   }
 
-  // Deterministic chilled condensation mist droplets baked subtly into the sleeve
+  // Deterministic chilled condensation mist + 3D-shaded water droplets across the aluminum sleeve
   let seed = variant === 'lemon' ? 7101 : variant === 'orange' ? 7303 : 7202;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
@@ -331,11 +427,11 @@ export function createCampaCanLabelTexture(
   for (let i = 0; i < 420; i++) {
     const dx = rand() * w;
     const dy = rand() * h;
-    const r = 0.8 + rand() * 2.2;
+    const r = 0.8 + rand() * 2.1;
     ctx.fillStyle =
       rand() > 0.35
-        ? `rgba(255,255,255,${0.05 + rand() * 0.14})`
-        : `rgba(0,0,0,${0.04 + rand() * 0.08})`;
+        ? `rgba(255,255,255,${0.06 + rand() * 0.16})`
+        : `rgba(0,0,0,${0.05 + rand() * 0.08})`;
     ctx.beginPath();
     ctx.arc(dx, dy, r, 0, Math.PI * 2);
     ctx.fill();
@@ -346,134 +442,163 @@ export function createCampaCanLabelTexture(
   // ---------------------------------------------------------------------------
   const cx = w * 0.5;
 
-  // Dynamic steep diagonal dry-brush slash spanning nearly full can height
+  // Dynamic diagonal painterly dry-brush slash sweeping bottom-left to top-right
   ctx.save();
-  ctx.translate(cx + 14, h * 0.56);
-  ctx.rotate(-0.22);
+  ctx.translate(cx + 4, h * 0.53);
+  ctx.rotate(-0.56);
 
-  const slashGrad = ctx.createLinearGradient(-150, 290, 170, -320);
+  // Subtle dark contact depth beneath the bold painted slash
+  ctx.save();
+  ctx.translate(6, 12);
+  ctx.fillStyle = 'rgba(10, 2, 18, 0.24)';
+  ctx.beginPath();
+  ctx.roundRect(-258, -118, 516, 236, 38);
+  ctx.fill();
+  ctx.restore();
+
+  const slashGrad = ctx.createLinearGradient(-260, 120, 260, -120);
   slashGrad.addColorStop(0, palette.slashStops[0]);
-  slashGrad.addColorStop(0.35, palette.slashStops[1]);
+  slashGrad.addColorStop(0.36, palette.slashStops[1]);
   slashGrad.addColorStop(0.72, palette.slashStops[2]);
   slashGrad.addColorStop(1, palette.slashStops[3]);
   ctx.fillStyle = slashGrad;
 
   ctx.beginPath();
-  ctx.moveTo(-132, -310);
-  ctx.lineTo(-92, -334);
-  ctx.lineTo(-68, -304);
-  ctx.lineTo(-26, -356);
-  ctx.lineTo(18, -322);
-  ctx.lineTo(54, -366);
-  ctx.lineTo(84, -316);
-  ctx.lineTo(126, -338);
-  ctx.lineTo(148, -262);
-  ctx.lineTo(166, -150);
-  ctx.lineTo(156, 22);
-  ctx.lineTo(170, 146);
-  ctx.lineTo(138, 286);
-  ctx.lineTo(106, 336);
-  ctx.lineTo(68, 304);
-  ctx.lineTo(30, 356);
-  ctx.lineTo(-14, 326);
-  ctx.lineTo(-56, 362);
-  ctx.lineTo(-92, 314);
-  ctx.lineTo(-134, 332);
-  ctx.lineTo(-152, 220);
-  ctx.lineTo(-168, 90);
-  ctx.lineTo(-154, -66);
-  ctx.lineTo(-164, -192);
+  ctx.moveTo(-252, -96);
+  ctx.lineTo(-190, -126);
+  ctx.lineTo(-124, -108);
+  ctx.lineTo(-42, -138);
+  ctx.lineTo(48, -116);
+  ctx.lineTo(132, -140);
+  ctx.lineTo(208, -112);
+  ctx.lineTo(276, -122);
+  ctx.lineTo(246, -54);
+  ctx.lineTo(286, -12);
+  ctx.lineTo(248, 38);
+  ctx.lineTo(278, 86);
+  ctx.lineTo(212, 122);
+  ctx.lineTo(136, 108);
+  ctx.lineTo(54, 138);
+  ctx.lineTo(-36, 114);
+  ctx.lineTo(-120, 140);
+  ctx.lineTo(-198, 112);
+  ctx.lineTo(-270, 124);
+  ctx.lineTo(-244, 62);
+  ctx.lineTo(-288, 14);
+  ctx.lineTo(-250, -40);
   ctx.closePath();
   ctx.fill();
 
-  // Sharp vertical painterly dry-brush bristle notches on top & bottom edges
-  ctx.fillStyle = palette.bristleRight;
-  for (let i = 0; i < 8; i++) {
-    const bx = -112 + i * 32;
-    const bh = 28 + rand() * 52;
-    ctx.fillRect(bx, -320 - bh * 0.72, 10 + rand() * 8, bh);
-  }
+  // Sharp dry-brush bristle tips flying off left & right ends
   ctx.fillStyle = palette.bristleLeft;
-  for (let i = 0; i < 8; i++) {
-    const bx = -118 + i * 33;
-    const bh = 28 + rand() * 50;
-    ctx.fillRect(bx, 308 - bh * 0.25, 10 + rand() * 9, bh);
+  for (let i = 0; i < 9; i++) {
+    const by = -94 + i * 24;
+    const bw = 34 + rand() * 58;
+    ctx.fillRect(-252 - bw * 0.72, by, bw, 7 + rand() * 9);
   }
-  // Subtle dry-brush feather streaks along left & right flanks
-  for (let i = 0; i < 10; i++) {
-    const sy = -220 + i * 48;
-    ctx.fillStyle = i % 2 === 0 ? palette.bristleLeft : palette.bristleRight;
-    ctx.fillRect(-178 - (i % 3) * 14, sy, 28, 5 + (i % 3) * 2);
-    ctx.fillRect(148 + (i % 2) * 8, sy + 14, 24, 5 + (i % 2) * 2);
+  ctx.fillStyle = palette.bristleRight;
+  for (let i = 0; i < 9; i++) {
+    const by = -96 + i * 24;
+    const bw = 34 + rand() * 58;
+    ctx.fillRect(240 - bw * 0.16, by, bw, 7 + rand() * 9);
   }
   ctx.restore();
 
-  // Top "CELEBRATING 50 YEARS" mark angled cleanly on the upper-left shoulder
+  // Crisp centered "CELEBRATING 50 YEARS" perched directly above the diagonal slash
   ctx.save();
-  ctx.translate(cx - 118, h * 0.14);
-  ctx.rotate(-0.08);
+  ctx.translate(cx - 24, h * 0.215);
   ctx.fillStyle = palette.headerText;
   ctx.textAlign = 'center';
   if (variant !== 'lemon') {
-    ctx.shadowColor = 'rgba(0,0,0,0.62)';
+    ctx.shadowColor = 'rgba(0,0,0,0.58)';
     ctx.shadowBlur = 10;
     ctx.shadowOffsetY = 2;
   }
-  ctx.font = '800 30px Manrope, sans-serif';
+  ctx.font = '800 28px Manrope, sans-serif';
   ctx.fillText('CELEBRATING', 0, 0);
-  ctx.font = '900 35px Manrope, sans-serif';
-  ctx.fillText('50 YEARS', 2, 36);
+  ctx.font = '900 34px Manrope, sans-serif';
+  ctx.fillText('50 YEARS', 0, 35);
   ctx.restore();
 
-  // Iconic bold slanted white "CAMPA" wordmark cutting diagonally upward across the slash
+  // Iconic bold slanted white "CAMPA" wordmark nestled cleanly inside the diagonal slash
   ctx.save();
-  ctx.translate(cx + 10, h * 0.53);
-  ctx.rotate(-1.05);
+  ctx.translate(cx + 4, h * 0.53);
+  ctx.rotate(-0.56);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.shadowColor = 'rgba(8, 4, 14, 0.42)';
+  ctx.shadowColor = 'rgba(12, 4, 22, 0.48)';
   ctx.shadowBlur = 14;
   ctx.shadowOffsetY = 6;
   ctx.fillStyle = '#ffffff';
   ctx.save();
   ctx.scale(0.84, 1.24);
-  ctx.transform(1, 0, -0.14, 1, 0, 0);
-  ctx.font = '900 176px Archivo, Manrope, Impact, sans-serif';
+  ctx.transform(1, 0, -0.16, 1, 0, 0);
+  ctx.font = '900 162px Archivo, Manrope, Impact, sans-serif';
   ctx.fillText('CAMPA', 0, 4);
   ctx.restore();
 
   ctx.shadowColor = 'transparent';
-  ctx.font = '800 22px Inter, sans-serif';
-  ctx.fillText('TM', 256, -86);
+  ctx.font = '800 21px Inter, sans-serif';
+  ctx.fillText('TM', 236, -80);
   ctx.restore();
 
-  // Bottom flavour name ("COLA" / "LEMON FLAVOURED" / "ORANGE FLAVOURED")
+  // Bottom flavour name ("COLA" / "LEMON FLAVOURED" / "ORANGE FLAVOURED") centered cleanly below slash
   ctx.save();
-  ctx.translate(cx + 132, h * 0.815);
-  ctx.rotate(-0.06);
+  ctx.translate(cx + 26, h * 0.805);
   ctx.fillStyle = palette.flavorText;
   ctx.textAlign = 'center';
   if (variant !== 'lemon') {
-    ctx.shadowColor = 'rgba(0,0,0,0.58)';
+    ctx.shadowColor = 'rgba(0,0,0,0.55)';
     ctx.shadowBlur = 8;
     ctx.shadowOffsetY = 2;
   }
   if (palette.flavorLine2) {
-    ctx.font = '900 44px Archivo, Manrope, sans-serif';
+    ctx.font = '900 46px Archivo, Manrope, sans-serif';
     ctx.fillText(palette.flavorLine1, 0, 0);
     ctx.font = '900 30px Manrope, sans-serif';
-    ctx.fillText(palette.flavorLine2, 0, 35);
+    ctx.fillText(palette.flavorLine2, 0, 36);
   } else {
-    ctx.font = '900 56px Archivo, Manrope, sans-serif';
-    ctx.fillText(palette.flavorLine1, -24, 18);
+    ctx.font = '900 58px Archivo, Manrope, sans-serif';
+    ctx.fillText(palette.flavorLine1, 0, 14);
   }
   ctx.restore();
 
+  // Realistic 3D-shaded chilled condensation droplets over artwork (matching Poster 1)
+  for (let i = 0; i < 165; i++) {
+    const dx = cx - 340 + rand() * 680;
+    const dy = 38 + rand() * (h - 76);
+    const r = 2.4 + Math.pow(rand(), 1.9) * 8.2;
+    const ry = r * (1.05 + rand() * 0.34);
+
+    // Drop shadow underneath bead
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(dx + 1.4, dy + 2.4, r * 0.96, ry * 0.94, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Translucent water lens with subtle rim refraction
+    const dGrad = ctx.createRadialGradient(dx - r * 0.28, dy - ry * 0.28, r * 0.08, dx, dy, ry);
+    dGrad.addColorStop(0, 'rgba(255,255,255,0.42)');
+    dGrad.addColorStop(0.55, 'rgba(255,255,255,0.12)');
+    dGrad.addColorStop(0.86, 'rgba(0,0,0,0.22)');
+    dGrad.addColorStop(1, 'rgba(255,255,255,0.34)');
+    ctx.fillStyle = dGrad;
+    ctx.beginPath();
+    ctx.ellipse(dx, dy, r, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp bright pinpoint highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.beginPath();
+    ctx.arc(dx - r * 0.32, dy - ry * 0.32, Math.max(0.8, r * 0.24), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   // Front green vegetarian square dot mark near bottom-left of hero face
   ctx.save();
-  const vegX = cx - 186;
-  const vegY = h * 0.865;
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  const vegX = cx - 216;
+  const vegY = h * 0.855;
+  ctx.fillStyle = 'rgba(255,255,255,0.96)';
   ctx.fillRect(vegX, vegY, 34, 34);
   ctx.strokeStyle = '#15803d';
   ctx.lineWidth = 4;
@@ -2360,47 +2485,77 @@ export function createCampaLabelTexture(maxAnisotropy: number = 4): THREE.Canvas
   }
   ctx.restore();
 
-  // Top "CELEBRATING 50 YEARS" mark right over upper brush arch
+  // Top "CELEBRATING 50+ YEARS" mark matching Poster 2
   ctx.save();
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
-  ctx.shadowColor = 'rgba(20, 4, 34, 0.28)';
-  ctx.shadowBlur = 4;
-  ctx.font = '600 22px Manrope, sans-serif';
+  ctx.shadowColor = 'rgba(20, 4, 34, 0.42)';
+  ctx.shadowBlur = 6;
+  ctx.font = '700 22px Manrope, sans-serif';
   ctx.fillText('CELEBRATING', frontCx - 16, h * 0.145);
-  ctx.font = '900 27px Manrope, sans-serif';
-  ctx.fillText('50 YEARS', frontCx - 16, h * 0.215);
+  ctx.font = '900 28px Manrope, sans-serif';
+  ctx.fillText('50+ YEARS', frontCx - 16, h * 0.215);
   ctx.restore();
 
   // Bold slanted condensed white CAMPA wordmark + TM
   ctx.save();
   ctx.translate(frontCx + 4, h * 0.53);
   ctx.rotate(-0.18);
-  ctx.shadowColor = 'rgba(22, 0, 18, 0.28)';
-  ctx.shadowBlur = 8;
+  ctx.shadowColor = 'rgba(22, 0, 18, 0.34)';
+  ctx.shadowBlur = 10;
   ctx.shadowOffsetY = 4;
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.save();
-  ctx.scale(0.82, 1.16);
+  ctx.scale(0.84, 1.18);
   ctx.transform(1, 0, -0.2, 1, 0, 0);
-  ctx.font = '900 144px Manrope, Impact, sans-serif';
+  ctx.font = '900 148px Manrope, Impact, sans-serif';
   ctx.fillText('CAMPA', 0, 4);
   ctx.restore();
 
   ctx.shadowColor = 'transparent';
   ctx.font = '800 18px Inter, sans-serif';
-  ctx.fillText('TM', 202, -74);
+  ctx.fillText('TM', 206, -74);
   ctx.restore();
 
-  // Crisp centered white COLA directly below CAMPA inside lower brush edge
+  // Crisp centered white COLA directly below CAMPA
   ctx.save();
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
-  ctx.font = '800 42px Manrope, sans-serif';
-  ctx.fillText('COLA', frontCx + 24, h * 0.855);
+  ctx.font = '900 44px Manrope, sans-serif';
+  ctx.fillText('COLA', frontCx - 4, h * 0.855);
   ctx.restore();
+
+  // Crisp green veg dot mark on lower-right matching Poster 2
+  ctx.save();
+  const vegX = frontCx + 154;
+  const vegY = h * 0.72;
+  ctx.fillStyle = 'rgba(255,255,255,0.96)';
+  ctx.fillRect(vegX, vegY, 34, 34);
+  ctx.strokeStyle = '#15803d';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(vegX + 2, vegY + 2, 30, 30);
+  ctx.fillStyle = '#15803d';
+  ctx.beginPath();
+  ctx.arc(vegX + 17, vegY + 17, 7.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Subtle chilled condensation droplets over PET wrap
+  for (let i = 0; i < 65; i++) {
+    const dx = frontCx - 250 + rand() * 500;
+    const dy = 24 + rand() * (h - 48);
+    const r = 1.8 + Math.pow(rand(), 1.8) * 4.5;
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath();
+    ctx.arc(dx + 1, dy + 1.4, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.52)';
+    ctx.beginPath();
+    ctx.arc(dx - r * 0.25, dy - r * 0.25, r * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // ---------------------------------------------------------------------------
   // 2. RIGHT SIDE STAMP (u = 0.69..0.78 -> x = 1413..1598): "REFRESH WITH THE GREAT INDIAN TASTE"
@@ -2975,58 +3130,57 @@ export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
     ctx.fillStyle = bodyGrad;
     ctx.fillRect(bodyX, bodyTop, bodyW, bodyBottom - bodyTop);
 
-    // Diagonal brushstroke slash
+    // Diagonal brushstroke slash matching Poster 1
     ctx.save();
-    ctx.translate(cx + 2, 134);
-    ctx.rotate(-0.18);
-    const sGrad = ctx.createLinearGradient(-18, 65, 22, -65);
+    ctx.translate(cx, 134);
+    ctx.rotate(-0.56);
+    const sGrad = ctx.createLinearGradient(-34, 16, 34, -16);
     sGrad.addColorStop(0, p.slash[0]);
     sGrad.addColorStop(1, p.slash[1]);
     ctx.fillStyle = sGrad;
     ctx.beginPath();
-    ctx.moveTo(-22, -68);
-    ctx.lineTo(-10, -76);
-    ctx.lineTo(2, -66);
-    ctx.lineTo(14, -74);
-    ctx.lineTo(24, -56);
-    ctx.lineTo(22, 62);
-    ctx.lineTo(8, 76);
-    ctx.lineTo(-8, 68);
-    ctx.lineTo(-22, 74);
+    ctx.moveTo(-36, -16);
+    ctx.lineTo(-16, -21);
+    ctx.lineTo(14, -18);
+    ctx.lineTo(36, -21);
+    ctx.lineTo(34, 16);
+    ctx.lineTo(14, 21);
+    ctx.lineTo(-14, 18);
+    ctx.lineTo(-36, 21);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
-    // Celebrating 50 years header
+    // Celebrating 50 years header centered cleanly above slash
     ctx.fillStyle = p.topText;
     ctx.textAlign = 'center';
     ctx.font = '700 5.4px Manrope, sans-serif';
-    ctx.fillText('CELEBRATING', cx - 12, bodyTop + 26);
-    ctx.font = '900 6.2px Manrope, sans-serif';
-    ctx.fillText('50 YEARS', cx - 12, bodyTop + 34);
+    ctx.fillText('CELEBRATING', cx, bodyTop + 42);
+    ctx.font = '900 6.4px Manrope, sans-serif';
+    ctx.fillText('50 YEARS', cx, bodyTop + 50);
 
     // Diagonal white CAMPA wordmark
     ctx.save();
-    ctx.translate(cx + 2, 132);
-    ctx.rotate(-1.02);
+    ctx.translate(cx, 134);
+    ctx.rotate(-0.56);
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 22px Archivo, Manrope, sans-serif';
+    ctx.font = '900 18.5px Archivo, Manrope, sans-serif';
     ctx.fillText('CAMPA', 0, 0);
     ctx.restore();
 
-    // Flavour title
+    // Flavour title centered below slash
     ctx.fillStyle = p.labelColor;
     ctx.textAlign = 'center';
     if (p.label2) {
-      ctx.font = '900 7.4px Archivo, Manrope, sans-serif';
-      ctx.fillText(p.label1, cx + 14, 198);
+      ctx.font = '900 7.6px Archivo, Manrope, sans-serif';
+      ctx.fillText(p.label1, cx + 2, 198);
       ctx.font = '700 5.2px Manrope, sans-serif';
-      ctx.fillText(p.label2, cx + 14, 205);
+      ctx.fillText(p.label2, cx + 2, 205);
     } else {
-      ctx.font = '900 9px Archivo, Manrope, sans-serif';
-      ctx.fillText(p.label1, cx + 10, 202);
+      ctx.font = '900 9.4px Archivo, Manrope, sans-serif';
+      ctx.fillText(p.label1, cx + 2, 200);
     }
 
     // Green veg mark

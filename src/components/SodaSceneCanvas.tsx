@@ -30,6 +30,7 @@ import {
   createCoffeeCanLabelTexture,
   createCoffeeBeanMaps,
   createCampaCanLabelTexture,
+  createPosterBackdropTexture,
 } from '../three/proceduralTextures';
 import {
   createSodaCanRig,
@@ -283,11 +284,94 @@ export default function SodaSceneCanvas({
     const sceneFog = new THREE.FogExp2(initBg.fog.getHex(), initialIsTable ? 0.022 : 0.018);
     scene.fog = sceneFog;
 
-    // Resolution-independent radial gradient backdrop inside WebGL
+    // Helper for poster-grade volumetric ray settings per flavor
+    const getPosterConfig = (f: FlavorId) => {
+      if (f === 'campaColaCan') {
+        return {
+          intensity: 0.44,
+          mode: 0.0, // radial starburst
+          rayColor: new THREE.Color('#df78ff'),
+          mistColor: new THREE.Color('#8c40e8'),
+          mistStrength: 0.34,
+          wordOpacity: 0.88,
+        };
+      }
+      if (f === 'campa') {
+        return {
+          intensity: 0.48,
+          mode: 1.0, // overhead spotlight god-rays
+          rayColor: new THREE.Color('#c268ff'),
+          mistColor: new THREE.Color('#5a1cb8'),
+          mistStrength: 0.28,
+          wordOpacity: 0.92,
+        };
+      }
+      if (f === 'campaLemon') {
+        return {
+          intensity: 0.38,
+          mode: 0.0,
+          rayColor: new THREE.Color('#efff6a'),
+          mistColor: new THREE.Color('#92a80e'),
+          mistStrength: 0.28,
+          wordOpacity: 0.82,
+        };
+      }
+      if (f === 'campaOrange') {
+        return {
+          intensity: 0.4,
+          mode: 0.0,
+          rayColor: new THREE.Color('#ffbe5c'),
+          mistColor: new THREE.Color('#d85d08'),
+          mistStrength: 0.3,
+          wordOpacity: 0.84,
+        };
+      }
+      return {
+        intensity: 0.0,
+        mode: 0.0,
+        rayColor: new THREE.Color('#ffffff'),
+        mistColor: new THREE.Color('#000000'),
+        mistStrength: 0.0,
+        wordOpacity: 0.0,
+      };
+    };
+
+    const initPosterCfg = getPosterConfig(stateRef.current.flavor);
+
+    // Giant editorial poster wordmark textures composited directly inside bgMat (always strictly behind all 3D geometry & glass)
+    const posterMaxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const posterTextures = {
+      campaColaCan: createPosterBackdropTexture('campa-violet', posterMaxAniso),
+      campaLemon: createPosterBackdropTexture('campa-lemon', posterMaxAniso),
+      campaOrange: createPosterBackdropTexture('campa-orange', posterMaxAniso),
+      campa: createPosterBackdropTexture('refreshing-violet', posterMaxAniso),
+    };
+    const getPosterTexForFlavor = (f: FlavorId): THREE.CanvasTexture | null => {
+      if (f === 'campaColaCan') return posterTextures.campaColaCan;
+      if (f === 'campaLemon') return posterTextures.campaLemon;
+      if (f === 'campaOrange') return posterTextures.campaOrange;
+      if (f === 'campa') return posterTextures.campa;
+      return null;
+    };
+
+    // Resolution-independent radial gradient + volumetric god-rays + giant poster wordmark inside WebGL
     const bgUniforms = {
       uInner: { value: initBg.inner.clone() },
       uMid: { value: initBg.mid.clone() },
       uOuter: { value: initBg.outer.clone() },
+      uTime: { value: 0 },
+      uAspect: { value: width / Math.max(1, height) },
+      uRayIntensity: { value: initPosterCfg.intensity },
+      uRayMode: { value: initPosterCfg.mode },
+      uRayColor: { value: initPosterCfg.rayColor.clone() },
+      uMistColor: { value: initPosterCfg.mistColor.clone() },
+      uMistStrength: { value: initPosterCfg.mistStrength },
+      uPosterTex: {
+        value: getPosterTexForFlavor(stateRef.current.flavor) ?? posterTextures.campaColaCan,
+      },
+      uPosterOpacity: { value: initPosterCfg.wordOpacity },
+      uPosterParallax: { value: new THREE.Vector2(0, 0) },
+      uPosterScaleY: { value: stateRef.current.flavor === 'campa' ? 1.12 : 1.0 },
     };
     const bgGeo = new THREE.PlaneGeometry(2, 2);
     const bgMat = new THREE.ShaderMaterial({
@@ -306,10 +390,68 @@ export default function SodaSceneCanvas({
         uniform vec3 uInner;
         uniform vec3 uMid;
         uniform vec3 uOuter;
+        uniform float uTime;
+        uniform float uAspect;
+        uniform float uRayIntensity;
+        uniform float uRayMode;
+        uniform vec3 uRayColor;
+        uniform vec3 uMistColor;
+        uniform float uMistStrength;
+        uniform sampler2D uPosterTex;
+        uniform float uPosterOpacity;
+        uniform vec2 uPosterParallax;
+        uniform float uPosterScaleY;
         void main() {
           float d = length((vUv - vec2(0.5, 0.62)) * vec2(1.18, 1.05)) * 1.48;
           vec3 col = mix(uInner, uMid, smoothstep(0.0, 0.48, d));
           col = mix(col, uOuter, smoothstep(0.48, 1.02, d));
+
+          // Composite giant editorial wordmark strictly behind all 3D geometry & glass
+          if (uPosterOpacity > 0.002) {
+            vec2 puv = vUv - vec2(0.5, 0.65) - uPosterParallax;
+            float refAspect = 1.62;
+            if (uAspect > refAspect) {
+              puv.x *= uAspect / refAspect;
+              puv.y *= 1.08;
+            } else {
+              puv.y *= (refAspect / max(0.5, uAspect)) * 0.62;
+            }
+            puv.y /= max(0.5, uPosterScaleY);
+            puv += vec2(0.5, 0.5);
+            if (puv.x >= 0.0 && puv.x <= 1.0 && puv.y >= 0.0 && puv.y <= 1.0) {
+              vec4 ptex = texture2D(uPosterTex, puv);
+              float edgeX = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
+              float edgeY = smoothstep(0.28, 0.46, vUv.y);
+              col = mix(col, ptex.rgb, ptex.a * uPosterOpacity * edgeX * edgeY);
+            }
+          }
+
+          if (uRayIntensity > 0.001) {
+            // Mode 0: Radial sunburst rays behind sleek metallic Campa cans
+            vec2 pBurst = (vUv - vec2(0.5, 0.58)) * vec2(uAspect, 1.0);
+            float angB = atan(pBurst.y, pBurst.x);
+            float distB = length(pBurst);
+            float r1 = 0.5 + 0.5 * sin(angB * 16.0 + uTime * 0.14);
+            float r2 = 0.5 + 0.5 * sin(angB * 9.0 - uTime * 0.09);
+            float burstRays = pow(r1 * 0.65 + r2 * 0.35, 2.2) * exp(-distB * 1.45) * smoothstep(0.02, 0.24, distB);
+
+            // Mode 1: Dramatic top-down volumetric spotlight beams for Campa PET bottle
+            vec2 pTop = (vUv - vec2(0.5, 1.12)) * vec2(uAspect, 1.0);
+            float angT = atan(pTop.x, -pTop.y);
+            float distT = length(pTop);
+            float cone = smoothstep(0.82, 0.14, abs(angT));
+            float s1 = 0.5 + 0.5 * sin(angT * 14.0 + uTime * 0.12);
+            float s2 = 0.5 + 0.5 * sin(angT * 23.0 - uTime * 0.08);
+            float topBeams = cone * (0.35 + 0.65 * pow(s1 * 0.6 + s2 * 0.4, 2.0)) * smoothstep(1.32, 0.18, distT);
+
+            float rayMask = mix(burstRays, topBeams, uRayMode);
+            col += uRayColor * rayMask * uRayIntensity;
+
+            // Luminous chilled ice / mist glow along the lower horizon behind the hero
+            float mistBand = exp(-pow((vUv.y - 0.38) * 4.4, 2.0)) * smoothstep(0.85, 0.12, abs(vUv.x - 0.5));
+            col += uMistColor * mistBand * uMistStrength;
+          }
+
           gl_FragColor = vec4(col, 1.0);
           #include <colorspace_fragment>
         }
@@ -673,6 +815,7 @@ export default function SodaSceneCanvas({
       viewH = container.clientHeight || window.innerHeight;
       const asp = viewW / Math.max(1, viewH);
       camera.aspect = asp;
+      bgUniforms.uAspect.value = asp;
       camera.position.z = getCamZ(asp, stateRef.current.tableView);
       camera.updateProjectionMatrix();
       renderer.setSize(viewW, viewH);
@@ -895,6 +1038,16 @@ export default function SodaSceneCanvas({
       bgUniforms.uInner.value.copy(targetBg.inner);
       bgUniforms.uMid.value.copy(targetBg.mid);
       bgUniforms.uOuter.value.copy(targetBg.outer);
+      const nextPoster = getPosterConfig(resolvedFlavor);
+      bgUniforms.uRayIntensity.value = nextPoster.intensity;
+      bgUniforms.uRayMode.value = nextPoster.mode;
+      bgUniforms.uRayColor.value.copy(nextPoster.rayColor);
+      bgUniforms.uMistColor.value.copy(nextPoster.mistColor);
+      bgUniforms.uMistStrength.value = nextPoster.mistStrength;
+      const pTex = getPosterTexForFlavor(resolvedFlavor);
+      if (pTex) bgUniforms.uPosterTex.value = pTex;
+      bgUniforms.uPosterOpacity.value = nextPoster.wordOpacity;
+      bgUniforms.uPosterScaleY.value = resolvedFlavor === 'campa' ? 1.12 : 1.0;
 
       if (animateEntrance && !reducedMotion) {
         const startAngle = targetAngle - (22 * Math.PI) / 180;
@@ -1411,6 +1564,47 @@ export default function SodaSceneCanvas({
         bengaliRig.updateSteam(elapsed);
       }
 
+      // Update volumetric poster god-rays & giant background wordmark cross-fade / parallax
+      bgUniforms.uTime.value = elapsed;
+      const activePosterCfg = getPosterConfig(st.flavor);
+      const activePosterTex = getPosterTexForFlavor(st.flavor);
+      if (activePosterTex && bgUniforms.uPosterTex.value !== activePosterTex) {
+        bgUniforms.uPosterTex.value = activePosterTex;
+      }
+      bgUniforms.uPosterScaleY.value = expDamp(
+        bgUniforms.uPosterScaleY.value,
+        st.flavor === 'campa' ? 1.12 : 1.0,
+        6,
+        dt
+      );
+      bgUniforms.uRayIntensity.value = expDamp(
+        bgUniforms.uRayIntensity.value,
+        activePosterCfg.intensity,
+        4.5,
+        dt
+      );
+      bgUniforms.uRayMode.value = expDamp(
+        bgUniforms.uRayMode.value,
+        activePosterCfg.mode,
+        4.5,
+        dt
+      );
+      bgUniforms.uRayColor.value.lerp(activePosterCfg.rayColor, 1 - Math.exp(-4.5 * dt));
+      bgUniforms.uMistColor.value.lerp(activePosterCfg.mistColor, 1 - Math.exp(-4.5 * dt));
+      bgUniforms.uMistStrength.value = expDamp(
+        bgUniforms.uMistStrength.value,
+        activePosterCfg.mistStrength,
+        4.5,
+        dt
+      );
+      bgUniforms.uPosterOpacity.value = expDamp(
+        bgUniforms.uPosterOpacity.value,
+        activePosterCfg.wordOpacity * (st.tableBlend > 0.5 ? 0.92 : 1.0),
+        5,
+        dt
+      );
+      bgUniforms.uPosterParallax.value.set(-currentMouse.x * 0.025, currentMouse.y * 0.02);
+
       // Smooth horizon fog & particle atmosphere transition
       const fogColors = getBackdropColors(st.flavor, st.tableView);
       if (scene.fog instanceof THREE.FogExp2) {
@@ -1704,6 +1898,10 @@ export default function SodaSceneCanvas({
       bubbleMat.dispose();
       bgGeo.dispose();
       bgMat.dispose();
+      posterTextures.campaColaCan.dispose();
+      posterTextures.campaLemon.dispose();
+      posterTextures.campaOrange.dispose();
+      posterTextures.campa.dispose();
       envTarget.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {

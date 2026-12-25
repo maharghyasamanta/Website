@@ -11,6 +11,8 @@ import {
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { validateContactForm, formatInr } from '../three/sodaPhysics';
 import { computeCartSummary } from '../utils/sliderMotion';
+import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
+import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
 
 const SECTION_TABS: Array<{ id: Exclude<NavSectionId, 'home'>; label: string }> = [
   { id: 'ingredients', label: 'Ingredients' },
@@ -258,8 +260,8 @@ export function ShopModal({
       campaColaCan: createCardCanThumbnailDataUrl('campaColaCan'),
       campaOrange: createCardCanThumbnailDataUrl('campaOrange'),
       coffee: createCardCanThumbnailDataUrl('coffee'),
-      biriyani: createCardCanThumbnailDataUrl('biriyani'),
-      bengali: createCardCanThumbnailDataUrl('bengali'),
+      biriyani: chickenBiriyaniPhoto,
+      bengali: bengaliBiryaniPhoto,
     }),
     []
   );
@@ -346,7 +348,12 @@ export function ShopModal({
                         <img
                           src={thumbnails[id]}
                           alt={cfg.name}
-                          className="h-11 w-9 sm:h-12 sm:w-12 object-contain shrink-0"
+                          referrerPolicy="no-referrer"
+                          className={
+                            cfg.category === 'biryani'
+                              ? 'h-11 w-12 sm:h-12 sm:w-14 rounded-lg object-cover object-center shrink-0 ring-1 ring-[#cf9e61]/25'
+                              : 'h-11 w-9 sm:h-12 sm:w-12 object-contain shrink-0'
+                          }
                         />
                         <div className="min-w-0">
                           <div className="text-[13px] sm:text-sm font-semibold leading-tight text-white">

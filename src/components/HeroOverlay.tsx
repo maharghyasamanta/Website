@@ -10,6 +10,8 @@ import {
   evaluateCartFlightFrame,
   evaluateSlideSwitchFrame,
 } from '../utils/sliderMotion';
+import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
+import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
 
 interface HeroOverlayProps {
   flavor: FlavorId;
@@ -154,8 +156,8 @@ export default function HeroOverlay({
       campaColaCan: createCardCanThumbnailDataUrl('campaColaCan'),
       campaOrange: createCardCanThumbnailDataUrl('campaOrange'),
       coffee: createCardCanThumbnailDataUrl('coffee'),
-      biriyani: createCardCanThumbnailDataUrl('biriyani'),
-      bengali: createCardCanThumbnailDataUrl('bengali'),
+      biriyani: chickenBiriyaniPhoto,
+      bengali: bengaliBiryaniPhoto,
     }),
     []
   );
@@ -728,7 +730,12 @@ export default function HeroOverlay({
           src={f.src}
           alt=""
           aria-hidden="true"
-          className="fixed top-0 left-0 z-[60] pointer-events-none select-none object-contain drop-shadow-[0_14px_24px_rgba(0,0,0,0.55)]"
+          referrerPolicy="no-referrer"
+          className={`fixed top-0 left-0 z-[60] pointer-events-none select-none drop-shadow-[0_14px_24px_rgba(0,0,0,0.55)] ${
+            f.flavor === 'biriyani' || f.flavor === 'bengali'
+              ? 'rounded-2xl object-cover ring-1 ring-[#cf9e61]/35'
+              : 'object-contain'
+          }`}
           style={{
             width: `${f.width}px`,
             height: `${f.height}px`,

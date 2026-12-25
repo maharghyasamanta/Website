@@ -3,6 +3,8 @@ import { ArrowLeft, ArrowUpRight, Check, Plus, UtensilsCrossed } from 'lucide-re
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { filterFlavorIdsByCategory, formatInr } from '../three/sodaPhysics';
+import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
+import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
 
 type LandingCategory = 'all' | 'drinks' | 'biryani';
 
@@ -35,8 +37,8 @@ export default function LandingView({
       campaColaCan: createCardCanThumbnailDataUrl('campaColaCan'),
       campaOrange: createCardCanThumbnailDataUrl('campaOrange'),
       coffee: createCardCanThumbnailDataUrl('coffee'),
-      biriyani: createCardCanThumbnailDataUrl('biriyani'),
-      bengali: createCardCanThumbnailDataUrl('bengali'),
+      biriyani: chickenBiriyaniPhoto,
+      bengali: bengaliBiryaniPhoto,
     }),
     []
   );
@@ -364,19 +366,21 @@ export default function LandingView({
                         }`}
                       >
                         <div
-                          className={`flex items-center justify-center rounded-xl bg-black/25 overflow-hidden shrink-0 ${
+                          className={`relative flex items-center justify-center rounded-xl bg-[#120e0b] border border-[#cf9e61]/18 overflow-hidden shrink-0 ${
                             activeCategory === 'biryani'
-                              ? 'w-full h-44 sm:h-48'
-                              : 'w-full sm:w-44 h-36 sm:h-32'
+                              ? 'w-full h-56 sm:h-64'
+                              : 'w-full sm:w-52 h-44 sm:h-38'
                           }`}
                         >
                           <img
                             src={thumbnails[id]}
                             alt={item.name}
                             referrerPolicy="no-referrer"
-                            className={`object-contain transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100 ${
-                              activeCategory === 'biryani' ? 'h-36 w-48' : 'h-28 w-36'
-                            }`}
+                            className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/8 bg-[radial-gradient(circle_at_50%_45%,transparent_55%,rgba(10,7,5,0.42)_100%)]"
                           />
                         </div>
 
