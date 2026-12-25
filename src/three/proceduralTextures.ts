@@ -231,6 +231,361 @@ export function createCanLabelTexture(
   return texture;
 }
 
+export type CampaCanVariant = 'lemon' | 'cola' | 'orange';
+
+/**
+ * Generates high-resolution 2048x1024 sleek metallic wrap textures for the three
+ * Campa 50-Year heritage cans: Lemon (yellow/green), Cola (purple/crimson-magenta),
+ * and Orange (golden-orange/deep crimson) matching the reference artwork.
+ */
+export function createCampaCanLabelTexture(
+  variant: CampaCanVariant,
+  maxAnisotropy: number = 4
+): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const palette =
+    variant === 'lemon'
+      ? {
+          bgStops: ['#9ea905', '#c2cc0c', '#d5de14', '#b6c009', '#8e9704'],
+          slashStops: ['#065421', '#0a6f2e', '#0e8537', '#054a1e'],
+          bristleLeft: '#0c7831',
+          bristleRight: '#05451b',
+          headerText: '#0d2611',
+          flavorLine1: 'LEMON',
+          flavorLine2: 'FLAVOURED',
+          flavorText: '#0b220e',
+          stampGrad: ['#086629', '#0c7d33', '#05491c'],
+          panelBg: 'rgba(248, 252, 224, 0.94)',
+          panelAccent: '#0c6b2d',
+          barcodeNum: '8 906163 451029',
+        }
+      : variant === 'orange'
+      ? {
+          bgStops: ['#8a3602', '#b84f05', '#d4650a', '#ae4804', '#7a2e02'],
+          slashStops: ['#781210', '#961915', '#681111', '#4d0c0e'],
+          bristleLeft: '#a31c16',
+          bristleRight: '#570e0f',
+          headerText: '#fffaf0',
+          flavorLine1: 'ORANGE',
+          flavorLine2: 'FLAVOURED',
+          flavorText: '#fff9ed',
+          stampGrad: ['#851512', '#a11c16', '#5c0f0e'],
+          panelBg: 'rgba(255, 246, 232, 0.94)',
+          panelAccent: '#8a1712',
+          barcodeNum: '8 906163 451036',
+        }
+      : {
+          bgStops: ['#1e0940', '#331268', '#421a82', '#2d0f5e', '#170633'],
+          slashStops: ['#c91b18', '#c21636', '#9e1d58', '#681566'],
+          bristleLeft: '#d12420',
+          bristleRight: '#7c1c75',
+          headerText: '#ffffff',
+          flavorLine1: 'COLA',
+          flavorLine2: '',
+          flavorText: '#ffffff',
+          stampGrad: ['#c6202c', '#bd1d3d', '#8c1c5a'],
+          panelBg: 'rgba(248, 244, 255, 0.94)',
+          panelAccent: '#3e187a',
+          barcodeNum: '8 906163 451012',
+        };
+
+  // Brushed metallic base wrap gradient across cylinder circumference
+  const bg = ctx.createLinearGradient(0, 0, w, 0);
+  bg.addColorStop(0, palette.bgStops[0]);
+  bg.addColorStop(0.22, palette.bgStops[1]);
+  bg.addColorStop(0.5, palette.bgStops[2]);
+  bg.addColorStop(0.78, palette.bgStops[3]);
+  bg.addColorStop(1, palette.bgStops[4]);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle vertical metallic specular sheen band on shoulders & flanks
+  const vGrad = ctx.createLinearGradient(0, 0, 0, h);
+  vGrad.addColorStop(0, 'rgba(0,0,0,0.22)');
+  vGrad.addColorStop(0.08, 'rgba(255,255,255,0.08)');
+  vGrad.addColorStop(0.5, 'rgba(255,255,255,0)');
+  vGrad.addColorStop(0.92, 'rgba(0,0,0,0.06)');
+  vGrad.addColorStop(1, 'rgba(0,0,0,0.28)');
+  ctx.fillStyle = vGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Fine horizontal brushed aluminum grain lines
+  for (let y = 0; y < h; y += 2) {
+    const a = y % 4 === 0 ? 0.024 : 0.01;
+    ctx.fillStyle = `rgba(255,255,255,${a})`;
+    ctx.fillRect(0, y, w, 1);
+  }
+
+  // Deterministic chilled condensation mist droplets baked subtly into the sleeve
+  let seed = variant === 'lemon' ? 7101 : variant === 'orange' ? 7303 : 7202;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 420; i++) {
+    const dx = rand() * w;
+    const dy = rand() * h;
+    const r = 0.8 + rand() * 2.2;
+    ctx.fillStyle =
+      rand() > 0.35
+        ? `rgba(255,255,255,${0.05 + rand() * 0.14})`
+        : `rgba(0,0,0,${0.04 + rand() * 0.08})`;
+    ctx.beginPath();
+    ctx.arc(dx, dy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // ---------------------------------------------------------------------------
+  // FRONT HERO FACE (cx = w * 0.50 -> faces camera with LatheGeometry phiStart = -PI)
+  // ---------------------------------------------------------------------------
+  const cx = w * 0.5;
+
+  // Dynamic steep diagonal dry-brush slash spanning nearly full can height
+  ctx.save();
+  ctx.translate(cx + 14, h * 0.56);
+  ctx.rotate(-0.22);
+
+  const slashGrad = ctx.createLinearGradient(-150, 290, 170, -320);
+  slashGrad.addColorStop(0, palette.slashStops[0]);
+  slashGrad.addColorStop(0.35, palette.slashStops[1]);
+  slashGrad.addColorStop(0.72, palette.slashStops[2]);
+  slashGrad.addColorStop(1, palette.slashStops[3]);
+  ctx.fillStyle = slashGrad;
+
+  ctx.beginPath();
+  ctx.moveTo(-132, -310);
+  ctx.lineTo(-92, -334);
+  ctx.lineTo(-68, -304);
+  ctx.lineTo(-26, -356);
+  ctx.lineTo(18, -322);
+  ctx.lineTo(54, -366);
+  ctx.lineTo(84, -316);
+  ctx.lineTo(126, -338);
+  ctx.lineTo(148, -262);
+  ctx.lineTo(166, -150);
+  ctx.lineTo(156, 22);
+  ctx.lineTo(170, 146);
+  ctx.lineTo(138, 286);
+  ctx.lineTo(106, 336);
+  ctx.lineTo(68, 304);
+  ctx.lineTo(30, 356);
+  ctx.lineTo(-14, 326);
+  ctx.lineTo(-56, 362);
+  ctx.lineTo(-92, 314);
+  ctx.lineTo(-134, 332);
+  ctx.lineTo(-152, 220);
+  ctx.lineTo(-168, 90);
+  ctx.lineTo(-154, -66);
+  ctx.lineTo(-164, -192);
+  ctx.closePath();
+  ctx.fill();
+
+  // Sharp vertical painterly dry-brush bristle notches on top & bottom edges
+  ctx.fillStyle = palette.bristleRight;
+  for (let i = 0; i < 8; i++) {
+    const bx = -112 + i * 32;
+    const bh = 28 + rand() * 52;
+    ctx.fillRect(bx, -320 - bh * 0.72, 10 + rand() * 8, bh);
+  }
+  ctx.fillStyle = palette.bristleLeft;
+  for (let i = 0; i < 8; i++) {
+    const bx = -118 + i * 33;
+    const bh = 28 + rand() * 50;
+    ctx.fillRect(bx, 308 - bh * 0.25, 10 + rand() * 9, bh);
+  }
+  // Subtle dry-brush feather streaks along left & right flanks
+  for (let i = 0; i < 10; i++) {
+    const sy = -220 + i * 48;
+    ctx.fillStyle = i % 2 === 0 ? palette.bristleLeft : palette.bristleRight;
+    ctx.fillRect(-178 - (i % 3) * 14, sy, 28, 5 + (i % 3) * 2);
+    ctx.fillRect(148 + (i % 2) * 8, sy + 14, 24, 5 + (i % 2) * 2);
+  }
+  ctx.restore();
+
+  // Top "CELEBRATING 50 YEARS" mark angled cleanly on the upper-left shoulder
+  ctx.save();
+  ctx.translate(cx - 118, h * 0.14);
+  ctx.rotate(-0.08);
+  ctx.fillStyle = palette.headerText;
+  ctx.textAlign = 'center';
+  if (variant !== 'lemon') {
+    ctx.shadowColor = 'rgba(0,0,0,0.62)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 2;
+  }
+  ctx.font = '800 30px Manrope, sans-serif';
+  ctx.fillText('CELEBRATING', 0, 0);
+  ctx.font = '900 35px Manrope, sans-serif';
+  ctx.fillText('50 YEARS', 2, 36);
+  ctx.restore();
+
+  // Iconic bold slanted white "CAMPA" wordmark cutting diagonally upward across the slash
+  ctx.save();
+  ctx.translate(cx + 10, h * 0.53);
+  ctx.rotate(-1.05);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(8, 4, 14, 0.42)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 6;
+  ctx.fillStyle = '#ffffff';
+  ctx.save();
+  ctx.scale(0.84, 1.24);
+  ctx.transform(1, 0, -0.14, 1, 0, 0);
+  ctx.font = '900 176px Archivo, Manrope, Impact, sans-serif';
+  ctx.fillText('CAMPA', 0, 4);
+  ctx.restore();
+
+  ctx.shadowColor = 'transparent';
+  ctx.font = '800 22px Inter, sans-serif';
+  ctx.fillText('TM', 256, -86);
+  ctx.restore();
+
+  // Bottom flavour name ("COLA" / "LEMON FLAVOURED" / "ORANGE FLAVOURED")
+  ctx.save();
+  ctx.translate(cx + 132, h * 0.815);
+  ctx.rotate(-0.06);
+  ctx.fillStyle = palette.flavorText;
+  ctx.textAlign = 'center';
+  if (variant !== 'lemon') {
+    ctx.shadowColor = 'rgba(0,0,0,0.58)';
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 2;
+  }
+  if (palette.flavorLine2) {
+    ctx.font = '900 44px Archivo, Manrope, sans-serif';
+    ctx.fillText(palette.flavorLine1, 0, 0);
+    ctx.font = '900 30px Manrope, sans-serif';
+    ctx.fillText(palette.flavorLine2, 0, 35);
+  } else {
+    ctx.font = '900 56px Archivo, Manrope, sans-serif';
+    ctx.fillText(palette.flavorLine1, -24, 18);
+  }
+  ctx.restore();
+
+  // Front green vegetarian square dot mark near bottom-left of hero face
+  ctx.save();
+  const vegX = cx - 186;
+  const vegY = h * 0.865;
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.fillRect(vegX, vegY, 34, 34);
+  ctx.strokeStyle = '#15803d';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(vegX + 2, vegY + 2, 30, 30);
+  ctx.fillStyle = '#15803d';
+  ctx.beginPath();
+  ctx.arc(vegX + 17, vegY + 17, 7.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // ---------------------------------------------------------------------------
+  // RIGHT SIDE HERITAGE STAMP
+  // ---------------------------------------------------------------------------
+  const sx = w * 0.725;
+  const sy = h * 0.27;
+  const sw = 210;
+  const sh = 420;
+  ctx.save();
+  const stGrad = ctx.createLinearGradient(sx, sy, sx + sw, sy + sh);
+  stGrad.addColorStop(0, palette.stampGrad[0]);
+  stGrad.addColorStop(0.55, palette.stampGrad[1]);
+  stGrad.addColorStop(1, palette.stampGrad[2]);
+  ctx.fillStyle = stGrad;
+  ctx.beginPath();
+  ctx.roundRect(sx, sy, sw, sh, 16);
+  ctx.fill();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 22px Manrope, sans-serif';
+  ctx.fillText('REFRESH WITH', sx + sw / 2, sy + 72);
+  ctx.font = '900 30px Archivo, Manrope, sans-serif';
+  ctx.fillText('THE GREAT', sx + sw / 2, sy + 116);
+  ctx.fillText('INDIAN', sx + sw / 2, sy + 152);
+  ctx.fillText('TASTE', sx + sw / 2, sy + 188);
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  ctx.font = '700 20px Manrope, sans-serif';
+  ctx.fillText('EST. 1972', sx + sw / 2, sy + 244);
+  ctx.fillRect(sx + 48, sy + 264, sw - 96, 2.5);
+  ctx.font = '700 18px Inter, sans-serif';
+  ctx.fillText('SERVE CHILLED', sx + sw / 2, sy + 306);
+  ctx.font = '900 26px Manrope, sans-serif';
+  ctx.fillText('250 ml', sx + sw / 2, sy + 356);
+  ctx.restore();
+
+  // ---------------------------------------------------------------------------
+  // BACK PANEL NUTRITION & BARCODE
+  // ---------------------------------------------------------------------------
+  ctx.save();
+  const px = w * 0.04;
+  const py = h * 0.25;
+  const pw = w * 0.2;
+  const ph = h * 0.56;
+  ctx.fillStyle = palette.panelBg;
+  ctx.beginPath();
+  ctx.roundRect(px, py, pw, ph, 14);
+  ctx.fill();
+
+  ctx.fillStyle = palette.panelAccent;
+  ctx.textAlign = 'left';
+  ctx.font = '800 20px Inter, sans-serif';
+  ctx.fillText('NUTRITION INFO', px + 22, py + 42);
+  ctx.fillRect(px + 22, py + 54, pw - 44, 3);
+
+  ctx.fillStyle = '#18181b';
+  ctx.font = '600 16px Inter, sans-serif';
+  const rows: Array<[string, string]> = [
+    ['Serve Size', '250ml Can'],
+    ['Energy', variant === 'cola' ? '108 kcal' : '112 kcal'],
+    ['Carbohydrate', variant === 'cola' ? '27g' : '28g'],
+    ['Total Sugars', variant === 'cola' ? '26.5g' : '27.5g'],
+    ['Sodium', '18mg'],
+  ];
+  rows.forEach(([k, v], i) => {
+    const ry = py + 94 + i * 38;
+    ctx.textAlign = 'left';
+    ctx.fillText(k, px + 22, ry);
+    ctx.textAlign = 'right';
+    ctx.fillText(v, px + pw - 22, ry);
+    ctx.fillStyle = 'rgba(24,24,27,0.14)';
+    ctx.fillRect(px + 22, ry + 11, pw - 44, 1);
+    ctx.fillStyle = '#18181b';
+  });
+
+  // Barcode
+  const bx = px + 26;
+  const by = py + 332;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(bx, by, pw - 52, 114);
+  ctx.fillStyle = '#111827';
+  for (let i = 0; i < 42; i++) {
+    const bw = i % 4 === 0 ? 4 : i % 3 === 0 ? 3 : 1.8;
+    ctx.fillRect(bx + 18 + i * 7.2, by + 16, bw, 70);
+  }
+  ctx.textAlign = 'center';
+  ctx.font = '700 14px Inter, sans-serif';
+  ctx.fillText(palette.barcodeNum, bx + (pw - 52) / 2, by + 104);
+
+  ctx.fillStyle = '#18181b';
+  ctx.font = '700 16px Inter, sans-serif';
+  ctx.fillText('CARBONATED WATER · 250ml', px + pw / 2, py + ph - 32);
+  ctx.restore();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.anisotropy = maxAnisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /**
  * Generates the high-resolution Paper Boat Zero — Sparkling Coffee (Dark Roast)
  * 300ml sleek aluminum can sleeve texture with espresso matte finish, top roasted
@@ -2532,6 +2887,168 @@ export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
     ctx.fillStyle = gloss;
     ctx.fillRect(cx - 25, 54, 14, 178);
 
+    return canvas.toDataURL('image/png');
+  }
+
+  if (
+    flavor === 'campaLemon' ||
+    flavor === 'campaColaCan' ||
+    flavor === 'campaOrange'
+  ) {
+    // Sleek 250ml metallic Campa Heritage Cans matching the reference trio
+    const bodyW = 74;
+    const bodyX = cx - bodyW / 2;
+    const bodyTop = 26;
+    const bodyBottom = 232;
+
+    const p =
+      flavor === 'campaLemon'
+        ? {
+            body: ['#c9d312', '#f1f548', '#d7df1a', '#b6c10e'],
+            slash: ['#0d7432', '#179948'],
+            topText: '#143018',
+            label1: 'LEMON',
+            label2: 'FLAVOURED',
+            labelColor: '#132815',
+          }
+        : flavor === 'campaOrange'
+        ? {
+            body: ['#b85409', '#f59f24', '#da7612', '#a84706'],
+            slash: ['#9c1d18', '#751818'],
+            topText: '#fff8ec',
+            label1: 'ORANGE',
+            label2: 'FLAVOURED',
+            labelColor: '#fff7e8',
+          }
+        : {
+            body: ['#2b1058', '#5626a0', '#3f197b', '#220b45'],
+            slash: ['#df2b24', '#862583'],
+            topText: '#ffffff',
+            label1: 'COLA',
+            label2: '',
+            labelColor: '#ffffff',
+          };
+
+    // Ground shadow
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.44)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 3, 242, 37, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Brushed silver sleek lid & neck
+    const lidGrad = ctx.createLinearGradient(bodyX, 0, bodyX + bodyW, 0);
+    lidGrad.addColorStop(0, '#94a3b8');
+    lidGrad.addColorStop(0.35, '#f8fafc');
+    lidGrad.addColorStop(0.7, '#cbd5e1');
+    lidGrad.addColorStop(1, '#64748b');
+
+    ctx.fillStyle = lidGrad;
+    ctx.beginPath();
+    ctx.moveTo(bodyX + 6, bodyTop - 11);
+    ctx.lineTo(bodyX + bodyW - 6, bodyTop - 11);
+    ctx.lineTo(bodyX + bodyW, bodyTop + 7);
+    ctx.lineTo(bodyX, bodyTop + 7);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.ellipse(cx, bodyTop - 11, bodyW / 2 - 6, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Clipped metallic sleek can body
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(bodyX, bodyTop, bodyW, bodyBottom - bodyTop, [7, 7, 10, 10]);
+    ctx.clip();
+
+    const bodyGrad = ctx.createLinearGradient(bodyX, 0, bodyX + bodyW, 0);
+    bodyGrad.addColorStop(0, p.body[0]);
+    bodyGrad.addColorStop(0.35, p.body[1]);
+    bodyGrad.addColorStop(0.68, p.body[2]);
+    bodyGrad.addColorStop(1, p.body[3]);
+    ctx.fillStyle = bodyGrad;
+    ctx.fillRect(bodyX, bodyTop, bodyW, bodyBottom - bodyTop);
+
+    // Diagonal brushstroke slash
+    ctx.save();
+    ctx.translate(cx + 2, 134);
+    ctx.rotate(-0.18);
+    const sGrad = ctx.createLinearGradient(-18, 65, 22, -65);
+    sGrad.addColorStop(0, p.slash[0]);
+    sGrad.addColorStop(1, p.slash[1]);
+    ctx.fillStyle = sGrad;
+    ctx.beginPath();
+    ctx.moveTo(-22, -68);
+    ctx.lineTo(-10, -76);
+    ctx.lineTo(2, -66);
+    ctx.lineTo(14, -74);
+    ctx.lineTo(24, -56);
+    ctx.lineTo(22, 62);
+    ctx.lineTo(8, 76);
+    ctx.lineTo(-8, 68);
+    ctx.lineTo(-22, 74);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Celebrating 50 years header
+    ctx.fillStyle = p.topText;
+    ctx.textAlign = 'center';
+    ctx.font = '700 5.4px Manrope, sans-serif';
+    ctx.fillText('CELEBRATING', cx - 12, bodyTop + 26);
+    ctx.font = '900 6.2px Manrope, sans-serif';
+    ctx.fillText('50 YEARS', cx - 12, bodyTop + 34);
+
+    // Diagonal white CAMPA wordmark
+    ctx.save();
+    ctx.translate(cx + 2, 132);
+    ctx.rotate(-1.02);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 22px Archivo, Manrope, sans-serif';
+    ctx.fillText('CAMPA', 0, 0);
+    ctx.restore();
+
+    // Flavour title
+    ctx.fillStyle = p.labelColor;
+    ctx.textAlign = 'center';
+    if (p.label2) {
+      ctx.font = '900 7.4px Archivo, Manrope, sans-serif';
+      ctx.fillText(p.label1, cx + 14, 198);
+      ctx.font = '700 5.2px Manrope, sans-serif';
+      ctx.fillText(p.label2, cx + 14, 205);
+    } else {
+      ctx.font = '900 9px Archivo, Manrope, sans-serif';
+      ctx.fillText(p.label1, cx + 10, 202);
+    }
+
+    // Green veg mark
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(bodyX + 7, bodyBottom - 19, 9, 9);
+    ctx.strokeStyle = '#15803d';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(bodyX + 7.5, bodyBottom - 18.5, 8, 8);
+    ctx.fillStyle = '#15803d';
+    ctx.beginPath();
+    ctx.arc(bodyX + 11.5, bodyBottom - 14.5, 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Metallic cylinder vertical highlight sheen
+    const sheen = ctx.createLinearGradient(bodyX + 8, 0, bodyX + 26, 0);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0.28)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(bodyX + 8, bodyTop, 18, bodyBottom - bodyTop);
+
+    ctx.restore();
     return canvas.toDataURL('image/png');
   }
 

@@ -217,11 +217,26 @@ export interface TablePlacementResult {
  * sit cleanly on the coaster.
  */
 export function computeTablePlacement(
-  item: boolean | 'classic' | 'blue' | 'campa' | 'coffee' | 'biriyani' | 'bengali',
+  item:
+    | boolean
+    | 'classic'
+    | 'blue'
+    | 'campa'
+    | 'campaLemon'
+    | 'campaColaCan'
+    | 'campaOrange'
+    | 'coffee'
+    | 'biriyani'
+    | 'bengali',
   tableTopY: number = -1.16,
   coasterThickness: number = 0.036
 ): TablePlacementResult {
   const kind = typeof item === 'boolean' ? (item ? 'biriyani' : 'classic') : item;
+  const isSleekCan =
+    kind === 'coffee' ||
+    kind === 'campaLemon' ||
+    kind === 'campaColaCan' ||
+    kind === 'campaOrange';
   const scale =
     kind === 'bengali'
       ? 1.18
@@ -229,7 +244,7 @@ export function computeTablePlacement(
       ? 1.38
       : kind === 'campa'
       ? 0.78
-      : kind === 'coffee'
+      : isSleekCan
       ? 0.86
       : 0.94;
   const baseOffsetLocal =
@@ -239,7 +254,7 @@ export function computeTablePlacement(
       ? 0.86
       : kind === 'campa'
       ? 1.52
-      : kind === 'coffee'
+      : isSleekCan
       ? 1.42
       : 1.28;
   const coasterScale =
@@ -249,7 +264,7 @@ export function computeTablePlacement(
       ? 1.62
       : kind === 'campa'
       ? 0.9
-      : kind === 'coffee'
+      : isSleekCan
       ? 0.88
       : 1.0;
   const coasterTopY = tableTopY + coasterThickness;

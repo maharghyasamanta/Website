@@ -29,6 +29,7 @@ import {
   createBengaliChickenMaps,
   createCoffeeCanLabelTexture,
   createCoffeeBeanMaps,
+  createCampaCanLabelTexture,
 } from '../three/proceduralTextures';
 import {
   createSodaCanRig,
@@ -404,12 +405,33 @@ export default function SodaSceneCanvas({
     const bengaliChickenMaps = createBengaliChickenMaps(maxAniso);
     const coffeeLabelTex = createCoffeeCanLabelTexture(maxAniso);
     const coffeeBeanMaps = createCoffeeBeanMaps(maxAniso);
+    const campaLemonTex = createCampaCanLabelTexture('lemon', maxAniso);
+    const campaColaCanTex = createCampaCanLabelTexture('cola', maxAniso);
+    const campaOrangeTex = createCampaCanLabelTexture('orange', maxAniso);
 
     const initialFlavor = stateRef.current.flavor;
 
     const classicCanRig = createSodaCanRig(classicTex, condensationMaps, isSoftwareGl);
     const blueCanRig = createSodaCanRig(blueTex, condensationMaps, isSoftwareGl);
     const coffeeCanRig = createCoffeeCanRig(coffeeLabelTex, condensationMaps, isSoftwareGl);
+    const campaLemonRig = createCoffeeCanRig(
+      campaLemonTex,
+      condensationMaps,
+      isSoftwareGl,
+      'metallic'
+    );
+    const campaColaCanRig = createCoffeeCanRig(
+      campaColaCanTex,
+      condensationMaps,
+      isSoftwareGl,
+      'metallic'
+    );
+    const campaOrangeRig = createCoffeeCanRig(
+      campaOrangeTex,
+      condensationMaps,
+      isSoftwareGl,
+      'metallic'
+    );
     const campaRig = createCampaBottleRig(
       campaLabelTex,
       colaFoamTex,
@@ -444,7 +466,10 @@ export default function SodaSceneCanvas({
           ? -0.14
           : id === 'campa'
           ? -0.26
-          : id === 'coffee'
+          : id === 'coffee' ||
+            id === 'campaLemon' ||
+            id === 'campaColaCan' ||
+            id === 'campaOrange'
           ? -0.28
           : -0.32,
       scale:
@@ -454,7 +479,10 @@ export default function SodaSceneCanvas({
           ? 1.06
           : id === 'campa'
           ? 0.86
-          : id === 'coffee'
+          : id === 'coffee' ||
+            id === 'campaLemon' ||
+            id === 'campaColaCan' ||
+            id === 'campaOrange'
           ? 0.9
           : 0.98,
     });
@@ -463,6 +491,9 @@ export default function SodaSceneCanvas({
       classic: classicCanRig.root,
       blue: blueCanRig.root,
       campa: campaRig.root,
+      campaLemon: campaLemonRig.root,
+      campaColaCan: campaColaCanRig.root,
+      campaOrange: campaOrangeRig.root,
       coffee: coffeeCanRig.root,
       biriyani: biriyaniRig.root,
       bengali: bengaliRig.root,
@@ -472,6 +503,9 @@ export default function SodaSceneCanvas({
       classic: new THREE.Group(),
       blue: new THREE.Group(),
       campa: new THREE.Group(),
+      campaLemon: new THREE.Group(),
+      campaColaCan: new THREE.Group(),
+      campaOrange: new THREE.Group(),
       coffee: new THREE.Group(),
       biriyani: new THREE.Group(),
       bengali: new THREE.Group(),
@@ -530,7 +564,8 @@ export default function SodaSceneCanvas({
       b.cherrySub.visible = f === 'classic';
       b.blueberrySub.visible = f === 'blue';
       b.starAniseSub.visible = f === 'biriyani' || f === 'bengali';
-      b.iceSub.visible = f === 'campa';
+      b.iceSub.visible =
+        f === 'campa' || f === 'campaLemon' || f === 'campaColaCan' || f === 'campaOrange';
       b.coffeeBeanSub.visible = f === 'coffee';
     };
 
@@ -804,12 +839,18 @@ export default function SodaSceneCanvas({
         'blue-theme',
         'biriyani-theme',
         'campa-theme',
+        'campaLemon-theme',
+        'campaColaCan-theme',
+        'campaOrange-theme',
         'coffee-theme',
         'bengali-theme'
       );
       if (nextFlavor === 'blue') body.classList.add('blue-theme');
       else if (nextFlavor === 'biriyani') body.classList.add('biriyani-theme');
       else if (nextFlavor === 'campa') body.classList.add('campa-theme');
+      else if (nextFlavor === 'campaLemon') body.classList.add('campaLemon-theme');
+      else if (nextFlavor === 'campaColaCan') body.classList.add('campaColaCan-theme');
+      else if (nextFlavor === 'campaOrange') body.classList.add('campaOrange-theme');
       else if (nextFlavor === 'coffee') body.classList.add('coffee-theme');
       else if (nextFlavor === 'bengali') body.classList.add('bengali-theme');
     };
@@ -1255,6 +1296,12 @@ export default function SodaSceneCanvas({
       blueCanRig.root.rotation.x = activeHero === 'blue' ? tilt.pitchRad : 0;
       campaRig.root.rotation.y = activeHero === 'campa' ? tilt.yawRad : 0;
       campaRig.root.rotation.x = activeHero === 'campa' ? tilt.pitchRad : 0;
+      campaLemonRig.root.rotation.y = activeHero === 'campaLemon' ? tilt.yawRad : 0;
+      campaLemonRig.root.rotation.x = activeHero === 'campaLemon' ? tilt.pitchRad : 0;
+      campaColaCanRig.root.rotation.y = activeHero === 'campaColaCan' ? tilt.yawRad : 0;
+      campaColaCanRig.root.rotation.x = activeHero === 'campaColaCan' ? tilt.pitchRad : 0;
+      campaOrangeRig.root.rotation.y = activeHero === 'campaOrange' ? tilt.yawRad : 0;
+      campaOrangeRig.root.rotation.x = activeHero === 'campaOrange' ? tilt.pitchRad : 0;
       coffeeCanRig.root.rotation.y = activeHero === 'coffee' ? tilt.yawRad : 0;
       coffeeCanRig.root.rotation.x = activeHero === 'coffee' ? tilt.pitchRad : 0;
       biriyaniRig.root.rotation.y = activeHero === 'biriyani' ? tilt.yawRad : 0;
@@ -1275,6 +1322,9 @@ export default function SodaSceneCanvas({
       classicCanRig.setExplodedAmount(activeHero === 'classic' ? st.explodedValue : 0);
       blueCanRig.setExplodedAmount(activeHero === 'blue' ? st.explodedValue : 0);
       campaRig.setExplodedAmount(activeHero === 'campa' ? st.explodedValue : 0);
+      campaLemonRig.setExplodedAmount(activeHero === 'campaLemon' ? st.explodedValue : 0);
+      campaColaCanRig.setExplodedAmount(activeHero === 'campaColaCan' ? st.explodedValue : 0);
+      campaOrangeRig.setExplodedAmount(activeHero === 'campaOrange' ? st.explodedValue : 0);
       coffeeCanRig.setExplodedAmount(activeHero === 'coffee' ? st.explodedValue : 0);
       biriyaniRig.setExplodedAmount(activeHero === 'biriyani' ? st.explodedValue : 0);
       bengaliRig.setExplodedAmount(activeHero === 'bengali' ? st.explodedValue : 0);
@@ -1367,13 +1417,15 @@ export default function SodaSceneCanvas({
         scene.fog.color.lerp(fogColors.fog, 1 - Math.exp(-3 * dt));
       }
       _targetFogColor.setHex(
-        st.flavor === 'bengali'
+        st.flavor === 'bengali' || st.flavor === 'campaLemon'
           ? 0xfef08a
           : st.flavor === 'biriyani'
           ? 0xfcd34d
           : st.flavor === 'coffee'
           ? 0xe6c79c
-          : st.flavor === 'campa'
+          : st.flavor === 'campaOrange'
+          ? 0xfed7aa
+          : st.flavor === 'campa' || st.flavor === 'campaColaCan'
           ? 0xfde6c8
           : 0xffffff
       );
@@ -1384,6 +1436,10 @@ export default function SodaSceneCanvas({
           ? 0.2
           : st.flavor === 'campa'
           ? 0.42
+          : st.flavor === 'campaLemon' ||
+            st.flavor === 'campaColaCan' ||
+            st.flavor === 'campaOrange'
+          ? 0.4
           : 0.36) * studioWeight,
         3,
         dt
@@ -1426,11 +1482,23 @@ export default function SodaSceneCanvas({
           let targetX = b.basePos.x + b.targetOffset.x;
           let targetY = b.basePos.y + b.targetOffset.y;
           let targetZ = b.basePos.z;
-          if ((st.flavor === 'bengali' || st.flavor === 'coffee') && b.isForeground) {
+          if (
+            (st.flavor === 'bengali' ||
+              st.flavor === 'coffee' ||
+              st.flavor === 'campaLemon' ||
+              st.flavor === 'campaColaCan' ||
+              st.flavor === 'campaOrange') &&
+            b.isForeground
+          ) {
             if (Math.abs(targetX) < 2.25) {
               targetX = (targetX >= 0 ? 1 : -1) * (2.25 + (Math.abs(targetX) % 0.65));
             }
-            if (st.flavor === 'coffee') {
+            if (
+              st.flavor === 'coffee' ||
+              st.flavor === 'campaLemon' ||
+              st.flavor === 'campaColaCan' ||
+              st.flavor === 'campaOrange'
+            ) {
               targetY = Math.max(-1.15, Math.min(1.15, targetY));
               targetZ = Math.min(1.2, targetZ);
             }
@@ -1574,6 +1642,9 @@ export default function SodaSceneCanvas({
       classicCanRig.dispose();
       blueCanRig.dispose();
       campaRig.dispose();
+      campaLemonRig.dispose();
+      campaColaCanRig.dispose();
+      campaOrangeRig.dispose();
       coffeeCanRig.dispose();
       biriyaniRig.dispose();
       bengaliRig.dispose();
@@ -1585,6 +1656,9 @@ export default function SodaSceneCanvas({
       coffeeBeanMaps.map.dispose();
       coffeeBeanMaps.bumpMap.dispose();
       campaLabelTex.dispose();
+      campaLemonTex.dispose();
+      campaColaCanTex.dispose();
+      campaOrangeTex.dispose();
       colaFoamTex.dispose();
       colaFoamBandTex.dispose();
       bengaliRiceMaps.map.dispose();

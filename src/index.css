@@ -59,6 +59,24 @@ body.campa-theme {
   --bg-outer: #0b0316;
 }
 
+body.campaLemon-theme {
+  --bg-inner: #9ea816;
+  --bg-mid: #434c07;
+  --bg-outer: #141902;
+}
+
+body.campaColaCan-theme {
+  --bg-inner: #6326b5;
+  --bg-mid: #2a094f;
+  --bg-outer: #0b0216;
+}
+
+body.campaOrange-theme {
+  --bg-inner: #c7610f;
+  --bg-mid: #592305;
+  --bg-outer: #140600;
+}
+
 body.bengali-theme {
   --bg-inner: #a66f18;
   --bg-mid: #4a2d08;
@@ -218,8 +236,17 @@ body.biriyani-theme .soda-glass-surface {
   background: rgba(24, 11, 5, 0.88);
 }
 
-body.campa-theme .soda-glass-surface {
+body.campa-theme .soda-glass-surface,
+body.campaColaCan-theme .soda-glass-surface {
   background: rgba(18, 6, 32, 0.88);
+}
+
+body.campaLemon-theme .soda-glass-surface {
+  background: rgba(20, 24, 5, 0.88);
+}
+
+body.campaOrange-theme .soda-glass-surface {
+  background: rgba(28, 12, 4, 0.88);
 }
 
 body.bengali-theme .soda-glass-surface {
@@ -244,8 +271,17 @@ body.biriyani-theme .soda-modal-surface {
   background: rgba(24, 10, 4, 0.97);
 }
 
-body.campa-theme .soda-modal-surface {
+body.campa-theme .soda-modal-surface,
+body.campaColaCan-theme .soda-modal-surface {
   background: rgba(18, 6, 32, 0.97);
+}
+
+body.campaLemon-theme .soda-modal-surface {
+  background: rgba(20, 24, 5, 0.97);
+}
+
+body.campaOrange-theme .soda-modal-surface {
+  background: rgba(28, 12, 4, 0.97);
 }
 
 body.bengali-theme .soda-modal-surface {

@@ -321,7 +321,8 @@ export interface CoffeeCanRig {
 export function createCoffeeCanRig(
   labelTex: THREE.Texture,
   condensationMaps: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
-  isSoftwareGl: boolean
+  isSoftwareGl: boolean,
+  finish: 'matte' | 'metallic' = 'matte'
 ): CoffeeCanRig {
   const root = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
@@ -347,17 +348,18 @@ export function createCoffeeCanRig(
   smoothLatheSeamNormals(bodyGeo, 56, bodyPoints.length);
   disposables.push(bodyGeo);
 
-  // Velvety satin-matte dark espresso wrap matching Paper Boat Zero packaging (zero plastic glare)
+  // Satin-matte dark espresso wrap for Paper Boat Coffee, vibrant metallic aluminum for Campa cans
+  const isMetallic = finish === 'metallic';
   const bodyMaterial = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     map: labelTex,
     bumpMap: condensationMaps.bumpMap,
-    bumpScale: 0.0035,
-    roughness: 0.88,
-    metalness: 0.05,
-    clearcoat: 0.06,
-    clearcoatRoughness: 0.68,
-    envMapIntensity: 0.48,
+    bumpScale: isMetallic ? 0.0055 : 0.0035,
+    roughness: isMetallic ? 0.42 : 0.88,
+    metalness: isMetallic ? 0.24 : 0.05,
+    clearcoat: isMetallic ? 0.22 : 0.06,
+    clearcoatRoughness: isMetallic ? 0.34 : 0.68,
+    envMapIntensity: isMetallic ? 0.58 : 0.48,
   });
   disposables.push(bodyMaterial);
 
@@ -3637,11 +3639,14 @@ export function createTableEnvironmentRig(
     return seatGroup;
   };
 
-  // 4. Six Independent Rotating Table Seats (each holding its coaster and garnishes)
+  // 4. Independent Rotating Table Seats (each holding its coaster and garnishes)
   const seatMounts: Record<FlavorId, THREE.Group> = {
     classic: buildSeatPlaceSetting('classic'),
     blue: buildSeatPlaceSetting('blue'),
     campa: buildSeatPlaceSetting('campa'),
+    campaLemon: buildSeatPlaceSetting('campaLemon'),
+    campaColaCan: buildSeatPlaceSetting('campaColaCan'),
+    campaOrange: buildSeatPlaceSetting('campaOrange'),
     coffee: buildSeatPlaceSetting('coffee'),
     biriyani: buildSeatPlaceSetting('biriyani'),
     bengali: buildSeatPlaceSetting('bengali'),
@@ -3650,12 +3655,18 @@ export function createTableEnvironmentRig(
   const classicProps = new THREE.Group();
   const blueProps = new THREE.Group();
   const campaProps = new THREE.Group();
+  const campaLemonProps = new THREE.Group();
+  const campaColaCanProps = new THREE.Group();
+  const campaOrangeProps = new THREE.Group();
   const coffeeProps = new THREE.Group();
   const biriyaniProps = new THREE.Group();
   const bengaliProps = new THREE.Group();
   seatMounts.classic.add(classicProps);
   seatMounts.blue.add(blueProps);
   seatMounts.campa.add(campaProps);
+  seatMounts.campaLemon.add(campaLemonProps);
+  seatMounts.campaColaCan.add(campaColaCanProps);
+  seatMounts.campaOrange.add(campaOrangeProps);
   seatMounts.coffee.add(coffeeProps);
   seatMounts.biriyani.add(biriyaniProps);
   seatMounts.bengali.add(bengaliProps);
@@ -3832,6 +3843,28 @@ export function createTableEnvironmentRig(
 
     addContactShadow(campaProps, ic.x + 0.012, tableTopY + 0.0015, ic.z + 0.012, ic.scale * 0.48, ic.scale * 0.48);
   });
+
+  // Add chilled ice cubes & melt puddles around the three new sleek Campa cans
+  for (const canProps of [campaLemonProps, campaColaCanProps, campaOrangeProps]) {
+    iceTablePositions.forEach((ic, idx) => {
+      const iceGroup = new THREE.Group();
+      const iceBody = new THREE.Group();
+      populateCrystalIceCube(iceBody, sharedRes, idx + 7);
+      iceGroup.add(iceBody);
+      iceGroup.scale.setScalar(ic.scale * 0.88);
+      iceGroup.rotation.set(0.03, ic.rotY + 0.35, -0.02);
+      iceGroup.position.set(ic.x, tableTopY + 0.132 * ic.scale * 0.88, ic.z);
+      canProps.add(iceGroup);
+
+      const puddle = new THREE.Mesh(sharedRes.icePuddleGeo, sharedRes.icePuddleMat);
+      puddle.position.set(ic.x + 0.01, tableTopY + 0.0022, ic.z + 0.01);
+      puddle.rotation.y = ic.rotY * 0.7;
+      puddle.scale.set(ic.scale * 0.98, 1, ic.scale * 0.82);
+      canProps.add(puddle);
+
+      addContactShadow(canProps, ic.x + 0.012, tableTopY + 0.0015, ic.z + 0.012, ic.scale * 0.42, ic.scale * 0.42);
+    });
+  }
 
   // Resting dark-roast coffee beans & fresh green leaf garnish for Paper Boat Zero Sparkling Coffee
   const coffeeBeanCoords = [

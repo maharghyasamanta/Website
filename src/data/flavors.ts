@@ -1,6 +1,15 @@
 import type { AnatomyCalloutSpec } from '../utils/calloutLayout';
 
-export type FlavorId = 'classic' | 'blue' | 'campa' | 'coffee' | 'biriyani' | 'bengali';
+export type FlavorId =
+  | 'classic'
+  | 'blue'
+  | 'campa'
+  | 'campaLemon'
+  | 'campaColaCan'
+  | 'campaOrange'
+  | 'coffee'
+  | 'biriyani'
+  | 'bengali';
 
 export type FlavorCategory = 'all' | 'drinks' | 'biryani';
 
@@ -36,6 +45,9 @@ export const FLAVOR_ORDER: readonly FlavorId[] = [
   'classic',
   'blue',
   'campa',
+  'campaLemon',
+  'campaColaCan',
+  'campaOrange',
   'coffee',
   'biriyani',
   'bengali',
@@ -395,6 +407,273 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
         side: 'left',
         localAnchor: [-0.44, -1.05, 0.28],
         explodeLiftY: -0.14,
+      },
+    ],
+  },
+  campaLemon: {
+    id: 'campaLemon',
+    category: 'drinks',
+    name: 'Campa Lemon',
+    shortNote: 'Zesty Citrus Can',
+    tagline: 'Celebrating 50 Years · Crisp Lemon Flavoured Can',
+    price: 40,
+    volumeLabel: '250ml Can',
+    berryLabel: 'Chilled Lemon Zest & Ice',
+    heroLines: ['Campa', 'Lemon'],
+    heroDescription:
+      'Zesty lemon sparkle in a sleek chilled 250ml aluminum can. Bright citrus tang, crisp carbonation, and fifty years of heritage refreshment.',
+    sideLines: ['Zesty', 'Crisp'],
+    packSizes: [1, 6, 12, 24],
+    bgInner: '#9ea816',
+    bgMid: '#434c07',
+    bgOuter: '#141902',
+    fogHex: 0x262d04,
+    canPrimaryHex: '#d8de22',
+    canSecondaryHex: '#128a3d',
+    canAccentHex: '#147a37',
+    notes: [
+      'MRP ₹40 · Chilled 250ml Sleek Aluminum Can',
+      'Celebrating 50 years of Campa lemon fizz',
+      'Sharp lemon zest acidity balanced for ice-cold pours',
+    ],
+    ingredients: [
+      {
+        name: 'Carbonated Sparkling Water',
+        detail: 'High-pressure micro-carbonation for a lively citrus sparkle',
+        amount: '89.2%',
+      },
+      {
+        name: 'Sugar & Natural Sweetness',
+        detail: 'Clean crisp sweetness crafted to amplify lemon zest',
+        amount: '10.1%',
+      },
+      {
+        name: 'Lemon Flavoured Essence',
+        detail: 'Bright pressed lemon aromatics and tangy citrus notes',
+        amount: '0.5%',
+      },
+      {
+        name: 'Sparkling Citric Tang',
+        detail: 'Refreshing acidic finish that pairs with rich biryani',
+        amount: '0.2%',
+      },
+    ],
+    tasteProfile: [
+      { label: 'Citrus Zest', score: 97 },
+      { label: 'Carbonation Bite', score: 95 },
+      { label: 'Crisp Finish', score: 96 },
+      { label: 'Chilled Refresh', score: 98 },
+    ],
+    anatomyCallouts: [
+      {
+        id: 'lemon-lid',
+        label: 'Sleek Pull-Tab Lid',
+        detail: '202 brushed aluminum top',
+        side: 'right',
+        localAnchor: [0.16, 1.38, 0.12],
+        explodeLiftY: 0.72,
+      },
+      {
+        id: 'lemon-slash',
+        label: '50-Year Green Slash',
+        detail: 'Celebrating 50 years emblem',
+        side: 'left',
+        localAnchor: [-0.48, 0.62, 0.3],
+        explodeLiftY: 0.2,
+      },
+      {
+        id: 'lemon-shell',
+        label: 'Chilled Sleek Can',
+        detail: '250ml satin metallic wrap',
+        side: 'right',
+        localAnchor: [0.54, -0.02, 0.22],
+        explodeLiftY: 0.0,
+      },
+      {
+        id: 'lemon-base',
+        label: 'Lemon Fizz Core',
+        detail: 'Sharp ice-cold citrus',
+        side: 'left',
+        localAnchor: [-0.42, -1.0, 0.24],
+        explodeLiftY: -0.34,
+      },
+    ],
+  },
+  campaColaCan: {
+    id: 'campaColaCan',
+    category: 'drinks',
+    name: 'Campa Cola Can',
+    shortNote: 'Classic Cola Can',
+    tagline: 'Celebrating 50 Years · Bold Caramel Cola Can',
+    price: 40,
+    volumeLabel: '250ml Can',
+    berryLabel: 'Caramel Cola & Ice',
+    heroLines: ['Campa', 'Cola Can'],
+    heroDescription:
+      'The iconic purple-and-crimson Campa Cola poured into a sleek chilled 250ml aluminum can. Deep caramel spice and crisp lasting fizz.',
+    sideLines: ['Boldly', 'Classic'],
+    packSizes: [1, 6, 12, 24],
+    bgInner: '#6326b5',
+    bgMid: '#2a094f',
+    bgOuter: '#0b0216',
+    fogHex: 0x1e0638,
+    canPrimaryHex: '#4b218e',
+    canSecondaryHex: '#280c54',
+    canAccentHex: '#df2b3f',
+    notes: [
+      'MRP ₹40 · Chilled 250ml Sleek Aluminum Can',
+      'Celebrating 50 years of classic Indian cola heritage',
+      'Crisp aluminum chill that locks in bold carbonation',
+    ],
+    ingredients: [
+      {
+        name: 'Carbonated Sparkling Water',
+        detail: 'High-pressure carbonation for bold throat sparkle',
+        amount: '88.6%',
+      },
+      {
+        name: 'Caramelized Sugar & Syrup',
+        detail: 'Rich roasted amber caramel body and classic cola taste',
+        amount: '10.9%',
+      },
+      {
+        name: 'Cola Nut & Spice Extract',
+        detail: 'Traditional blend of kola nut, cinnamon, and citrus peel',
+        amount: '0.4%',
+      },
+      {
+        name: 'Crisp Cola Tang',
+        detail: 'Balanced acidity that lifts spice and cuts richness',
+        amount: '0.1%',
+      },
+    ],
+    tasteProfile: [
+      { label: 'Carbonation Bite', score: 97 },
+      { label: 'Caramel Body', score: 94 },
+      { label: 'Spice Kick', score: 90 },
+      { label: 'Chilled Refresh', score: 96 },
+    ],
+    anatomyCallouts: [
+      {
+        id: 'colacan-lid',
+        label: 'Sleek Pull-Tab Lid',
+        detail: 'Locks crisp micro-fizz',
+        side: 'right',
+        localAnchor: [0.16, 1.38, 0.12],
+        explodeLiftY: 0.72,
+      },
+      {
+        id: 'colacan-slash',
+        label: '50-Year Crimson Slash',
+        detail: 'Royal purple heritage wrap',
+        side: 'left',
+        localAnchor: [-0.48, 0.62, 0.3],
+        explodeLiftY: 0.2,
+      },
+      {
+        id: 'colacan-shell',
+        label: '250ml Sleek Shell',
+        detail: 'Fast-chill metallic sleeve',
+        side: 'right',
+        localAnchor: [0.54, -0.02, 0.22],
+        explodeLiftY: 0.0,
+      },
+      {
+        id: 'colacan-base',
+        label: 'Caramel Fizz Core',
+        detail: 'Classic Indian cola blend',
+        side: 'left',
+        localAnchor: [-0.42, -1.0, 0.24],
+        explodeLiftY: -0.34,
+      },
+    ],
+  },
+  campaOrange: {
+    id: 'campaOrange',
+    category: 'drinks',
+    name: 'Campa Orange',
+    shortNote: 'Orange Fizz Can',
+    tagline: 'Celebrating 50 Years · Juicy Orange Flavoured Can',
+    price: 40,
+    volumeLabel: '250ml Can',
+    berryLabel: 'Sweet Orange Zest & Ice',
+    heroLines: ['Campa', 'Orange'],
+    heroDescription:
+      'Sun-bright orange fizz sealed in a sleek 250ml metallic can. Juicy citrus sweetness balanced with crisp sparkling lift.',
+    sideLines: ['Juicy', 'Bright'],
+    packSizes: [1, 6, 12, 24],
+    bgInner: '#c7610f',
+    bgMid: '#592305',
+    bgOuter: '#140600',
+    fogHex: 0x331202,
+    canPrimaryHex: '#eb8d1f',
+    canSecondaryHex: '#9e2618',
+    canAccentHex: '#f59e0b',
+    notes: [
+      'MRP ₹40 · Chilled 250ml Sleek Aluminum Can',
+      'Celebrating 50 years of vibrant Campa orange soda',
+      'Bright orange aroma crafted for ice-cold refreshment',
+    ],
+    ingredients: [
+      {
+        name: 'Carbonated Sparkling Water',
+        detail: 'Fine sparkling bubbles for juicy citrus lift',
+        amount: '88.8%',
+      },
+      {
+        name: 'Sugar & Syrup Blend',
+        detail: 'Balanced sweet body complementing ripe orange peel notes',
+        amount: '10.6%',
+      },
+      {
+        name: 'Orange Flavoured Essence',
+        detail: 'Vibrant sweet orange citrus aroma and bright finish',
+        amount: '0.4%',
+      },
+      {
+        name: 'Sparkling Citric Balance',
+        detail: 'Clean tang for refreshing hot-day pours',
+        amount: '0.2%',
+      },
+    ],
+    tasteProfile: [
+      { label: 'Orange Juice Note', score: 96 },
+      { label: 'Sweetness Balance', score: 92 },
+      { label: 'Carbonation Bite', score: 94 },
+      { label: 'Chilled Refresh', score: 97 },
+    ],
+    anatomyCallouts: [
+      {
+        id: 'orange-lid',
+        label: 'Sleek Pull-Tab Lid',
+        detail: '202 brushed aluminum top',
+        side: 'right',
+        localAnchor: [0.16, 1.38, 0.12],
+        explodeLiftY: 0.72,
+      },
+      {
+        id: 'orange-slash',
+        label: '50-Year Crimson Slash',
+        detail: 'Warm amber metallic wrap',
+        side: 'left',
+        localAnchor: [-0.48, 0.62, 0.3],
+        explodeLiftY: 0.2,
+      },
+      {
+        id: 'orange-shell',
+        label: '250ml Sleek Shell',
+        detail: 'Chilled micro-condensation',
+        side: 'right',
+        localAnchor: [0.54, -0.02, 0.22],
+        explodeLiftY: 0.0,
+      },
+      {
+        id: 'orange-base',
+        label: 'Orange Fizz Core',
+        detail: 'Crisp citrus sparkle',
+        side: 'left',
+        localAnchor: [-0.42, -1.0, 0.24],
+        explodeLiftY: -0.34,
       },
     ],
   },
