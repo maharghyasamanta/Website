@@ -51,22 +51,35 @@ import {
   TABLE_TURN_CONSTANTS,
   computeCarouselStepDelta,
   computeCarouselSeatVisuals,
+  computeCarouselLayout,
   computeSeatWorldTransform,
   evaluateTableTurnFrame,
   PARALLAX_MULTIPLIERS,
 } from '../three/sodaPhysics';
 
-const SEAT_ANGLES: Record<FlavorId, number> = {
-  classic: 0,
-  blue: TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD,
-  campa: TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD * 2,
-  coffee: TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD * 3,
-  biriyani: TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD * 4,
-  bengali: TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD * 5,
-};
+function buildSeatAngleMap(order: readonly FlavorId[]): {
+  angles: Partial<Record<FlavorId, number>>;
+  stepAngleRad: number;
+  visibleHalfArcRad: number;
+  wraps: boolean;
+} {
+  const layout = computeCarouselLayout(order.length);
+  const angles: Partial<Record<FlavorId, number>> = {};
+  order.forEach((id, idx) => {
+    angles[id] = layout.seatAngles[idx] ?? 0;
+  });
+  return {
+    angles,
+    stepAngleRad: layout.stepAngleRad,
+    visibleHalfArcRad: layout.visibleHalfArcRad,
+    wraps: layout.wraps,
+  };
+}
 
 export interface SodaSceneProps {
   flavor: FlavorId;
+  itemOrder?: readonly FlavorId[];
+  entranceSignal?: number;
   slideDirection: 1 | -1;
   tableView: boolean;
   autoSpin: boolean;
@@ -152,6 +165,8 @@ const LEAF_LAYOUT: Array<{
 
 export default function SodaSceneCanvas({
   flavor,
+  itemOrder = FLAVOR_ORDER,
+  entranceSignal = 0,
   slideDirection,
   tableView,
   autoSpin,
@@ -161,10 +176,14 @@ export default function SodaSceneCanvas({
   onSwitchingChange,
 }: SodaSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const initialOrderKeyRef = useRef<string>(itemOrder.join('|'));
+  const lastEntranceSignalRef = useRef<number>(entranceSignal);
 
   // Mutable refs so React UI updates never tear down WebGL
   const stateRef = useRef({
     flavor,
+    activeOrder: itemOrder as readonly FlavorId[],
+    carousel: buildSeatAngleMap(itemOrder),
     slideDirection,
     tableView,
     tableBlend: tableView ? 1 : 0,
@@ -182,6 +201,11 @@ export default function SodaSceneCanvas({
 
   const sceneHooksRef = useRef<{
     triggerFlavorSwitch: (nextFlavor: FlavorId, dir: 1 | -1) => void;
+    setShowcaseOrder: (
+      nextOrder: readonly FlavorId[],
+      nextFlavor: FlavorId,
+      animateEntrance: boolean
+    ) => void;
     setTableView: (nextTable: boolean) => void;
     setExplodedFraming: (nextExploded: boolean) => void;
     resetCamera: () => void;
@@ -632,8 +656,9 @@ export default function SodaSceneCanvas({
     // 7. Choreographed Rotating Dining Table Transition (round walnut table turns 72 deg carrying outgoing & incoming items)
     let activeBerryTls: gsap.core.Timeline[] = [];
 
-    const initialIdx = FLAVOR_ORDER.indexOf(initialFlavor);
-    const initialAngle = -SEAT_ANGLES[initialFlavor];
+    const initialOrder = stateRef.current.activeOrder;
+    const initialIdx = Math.max(0, initialOrder.indexOf(initialFlavor));
+    const initialAngle = -(stateRef.current.carousel.angles[initialFlavor] ?? 0);
     const turnState = {
       active: false,
       fromFlavor: null as FlavorId | null,
@@ -709,11 +734,26 @@ export default function SodaSceneCanvas({
         ? Math.sin(Math.min(1, Math.max(0, turnProgress)) * Math.PI) * 0.1 * turnDirSign
         : 0;
 
+      const activeOrder = stateRef.current.activeOrder;
+      const carousel = stateRef.current.carousel;
+      const activeSet = new Set(activeOrder);
+
       for (const id of FLAVOR_ORDER) {
+        if (!activeSet.has(id)) {
+          itemPivots[id].visible = false;
+        }
+      }
+
+      for (const id of activeOrder) {
         const isHero = id === activeFlavor;
-        const localAngle = SEAT_ANGLES[id];
+        const localAngle = carousel.angles[id] ?? 0;
         const worldAngle = tableAngle + localAngle;
-        const visual = computeCarouselSeatVisuals(worldAngle, explodedValue * tableBlend);
+        const visual = computeCarouselSeatVisuals(
+          worldAngle,
+          explodedValue * tableBlend,
+          carousel.stepAngleRad,
+          carousel.visibleHalfArcRad
+        );
         const pivot = itemPivots[id];
 
         if (tableBlend < 0.04) {
@@ -755,23 +795,10 @@ export default function SodaSceneCanvas({
       tableRig.configureCarouselSeats(seatPoses);
     };
 
-    // Initialize 3-seat curved table layout immediately on mount
+    // Initialize curved table layout immediately on mount
     syncCarouselScene(initialAngle, initialFlavor, initialIsTable ? 1 : 0, 0, 0, 1, false, 0);
 
-    const triggerFlavorSwitch = (nextFlavor: FlavorId, dir: 1 | -1 = 1) => {
-      const prevFlavor = stateRef.current.flavor;
-      if (prevFlavor === nextFlavor) return;
-
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      stateRef.current.flavor = nextFlavor;
-      document.body.dataset.flavor = nextFlavor;
-
-      if (activeBerryTls.length > 0) {
-        activeBerryTls.forEach((tl) => tl.kill());
-        activeBerryTls = [];
-      }
-
-      const cfg = FLAVORS[nextFlavor];
+    const applyBodyThemeClass = (nextFlavor: FlavorId) => {
       const body = document.body;
       body.classList.remove(
         'blue-theme',
@@ -785,14 +812,136 @@ export default function SodaSceneCanvas({
       else if (nextFlavor === 'campa') body.classList.add('campa-theme');
       else if (nextFlavor === 'coffee') body.classList.add('coffee-theme');
       else if (nextFlavor === 'bengali') body.classList.add('bengali-theme');
+    };
+
+    const setShowcaseOrder = (
+      nextOrder: readonly FlavorId[],
+      requestedFlavor: FlavorId,
+      animateEntrance: boolean
+    ) => {
+      const resolvedFlavor = nextOrder.includes(requestedFlavor)
+        ? requestedFlavor
+        : (nextOrder[0] ?? 'classic');
+      const nextCarousel = buildSeatAngleMap(nextOrder);
+      stateRef.current.activeOrder = nextOrder;
+      stateRef.current.carousel = nextCarousel;
+      stateRef.current.flavor = resolvedFlavor;
+      document.body.dataset.flavor = resolvedFlavor;
+
+      if (activeBerryTls.length > 0) {
+        activeBerryTls.forEach((tl) => tl.kill());
+        activeBerryTls = [];
+      }
+
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const cfg = FLAVORS[resolvedFlavor];
+      applyBodyThemeClass(resolvedFlavor);
+      berryStates.forEach((b) => applyOrbiterFlavor(b, resolvedFlavor));
+
+      const targetBg = getBackdropColors(resolvedFlavor, stateRef.current.tableView);
+      const targetAngle = -(nextCarousel.angles[resolvedFlavor] ?? 0);
+      const nextIdx = Math.max(0, nextOrder.indexOf(resolvedFlavor));
+
+      turnState.fromFlavor = null;
+      turnState.toFlavor = resolvedFlavor;
+      turnState.cumulativeSteps = nextIdx;
+      turnState.toAngle = targetAngle;
+
+      gsap.killTweensOf(document.body);
+      document.body.style.setProperty('--bg-inner', cfg.bgInner);
+      document.body.style.setProperty('--bg-mid', cfg.bgMid);
+      document.body.style.setProperty('--bg-outer', cfg.bgOuter);
+      bgUniforms.uInner.value.copy(targetBg.inner);
+      bgUniforms.uMid.value.copy(targetBg.mid);
+      bgUniforms.uOuter.value.copy(targetBg.outer);
+
+      if (animateEntrance && !reducedMotion) {
+        const startAngle = targetAngle - (22 * Math.PI) / 180;
+        turnState.active = true;
+        turnState.fromAngle = startAngle;
+        turnState.currentAngle = startAngle;
+        turnState.durationSec = 0.68;
+        turnState.progress = 0;
+        turnState.startedAtMs = performance.now();
+        turnState.angularVel = 0;
+        turnState.bgFromInner.copy(targetBg.inner);
+        turnState.bgFromMid.copy(targetBg.mid);
+        turnState.bgFromOuter.copy(targetBg.outer);
+        turnState.bgToInner.copy(targetBg.inner);
+        turnState.bgToMid.copy(targetBg.mid);
+        turnState.bgToOuter.copy(targetBg.outer);
+
+        stateRef.current.isSwitching = true;
+        document.body.dataset.switching = 'true';
+        onSwitchingRef.current?.(true);
+
+        syncCarouselScene(
+          startAngle,
+          resolvedFlavor,
+          stateRef.current.tableBlend,
+          stateRef.current.explodedValue,
+          0,
+          0,
+          true,
+          1
+        );
+        renderer.render(scene, camera);
+        wakeRender(1400);
+      } else {
+        turnState.active = false;
+        turnState.fromAngle = targetAngle;
+        turnState.currentAngle = targetAngle;
+        turnState.progress = 1;
+        turnState.angularVel = 0;
+        stateRef.current.isSwitching = false;
+        document.body.dataset.switching = 'false';
+        onSwitchingRef.current?.(false);
+
+        syncCarouselScene(
+          targetAngle,
+          resolvedFlavor,
+          stateRef.current.tableBlend,
+          stateRef.current.explodedValue,
+          0,
+          1,
+          false,
+          0
+        );
+        document.body.dataset.tableAngleDeg = String(Math.round((targetAngle * 180) / Math.PI));
+        renderer.render(scene, camera);
+        wakeRender(400);
+      }
+    };
+
+    const triggerFlavorSwitch = (nextFlavor: FlavorId, dir: 1 | -1 = 1) => {
+      const prevFlavor = stateRef.current.flavor;
+      if (prevFlavor === nextFlavor) return;
+      const activeOrder = stateRef.current.activeOrder;
+      if (!activeOrder.includes(nextFlavor)) return;
+
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      stateRef.current.flavor = nextFlavor;
+      document.body.dataset.flavor = nextFlavor;
+
+      if (activeBerryTls.length > 0) {
+        activeBerryTls.forEach((tl) => tl.kill());
+        activeBerryTls = [];
+      }
+
+      const cfg = FLAVORS[nextFlavor];
+      const body = document.body;
+      applyBodyThemeClass(nextFlavor);
 
       const targetBg = getBackdropColors(nextFlavor, stateRef.current.tableView);
 
-      const fromIdx = FLAVOR_ORDER.indexOf(prevFlavor);
-      const toIdx = FLAVOR_ORDER.indexOf(nextFlavor);
-      const stepDelta = computeCarouselStepDelta(fromIdx, toIdx, FLAVOR_ORDER.length, dir);
+      const carousel = stateRef.current.carousel;
+      const fromIdx = Math.max(0, activeOrder.indexOf(prevFlavor));
+      const toIdx = Math.max(0, activeOrder.indexOf(nextFlavor));
+      const stepDelta = computeCarouselStepDelta(fromIdx, toIdx, activeOrder.length, dir);
       turnState.cumulativeSteps += stepDelta;
-      const canonicalToAngle = -turnState.cumulativeSteps * TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD;
+      const canonicalToAngle = carousel.wraps
+        ? -turnState.cumulativeSteps * carousel.stepAngleRad
+        : -(carousel.angles[nextFlavor] ?? 0);
 
       if (reducedMotion) {
         turnState.active = false;
@@ -1028,6 +1177,13 @@ export default function SodaSceneCanvas({
       triggerFlavorSwitch: (nextFlavor: FlavorId, dir: 1 | -1) => {
         triggerFlavorSwitch(nextFlavor, dir);
         wakeRender(2200);
+      },
+      setShowcaseOrder: (
+        nextOrder: readonly FlavorId[],
+        nextFlavor: FlavorId,
+        animateEntrance: boolean
+      ) => {
+        setShowcaseOrder(nextOrder, nextFlavor, animateEntrance);
       },
       setTableView: (nextTable: boolean) => {
         setTableView(nextTable);
@@ -1482,9 +1638,25 @@ export default function SodaSceneCanvas({
     };
   }, []);
 
-  // Trigger flavor transition when prop changes
+  // Sync showcase category order & optional animated entrance spin from landing page
   useEffect(() => {
-    if (sceneHooksRef.current && stateRef.current.flavor !== flavor) {
+    const orderKey = itemOrder.join('|');
+    const orderChanged = orderKey !== initialOrderKeyRef.current;
+    const entranceBumped = entranceSignal !== lastEntranceSignalRef.current;
+    if (orderChanged || entranceBumped) {
+      initialOrderKeyRef.current = orderKey;
+      lastEntranceSignalRef.current = entranceSignal;
+      sceneHooksRef.current?.setShowcaseOrder(itemOrder, flavor, entranceBumped);
+    }
+  }, [itemOrder, flavor, entranceSignal]);
+
+  // Trigger flavor transition when prop changes within the active order
+  useEffect(() => {
+    if (
+      sceneHooksRef.current &&
+      stateRef.current.flavor !== flavor &&
+      stateRef.current.activeOrder.includes(flavor)
+    ) {
       sceneHooksRef.current.triggerFlavorSwitch(flavor, slideDirection);
     }
   }, [flavor, slideDirection]);

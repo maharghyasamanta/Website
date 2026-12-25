@@ -17,6 +17,7 @@ import {
   normalizeSignedAngleRad,
   computeCarouselStepDelta,
   computeCarouselSeatVisuals,
+  computeCarouselLayout,
   computeSeatWorldTransform,
   evaluateTableTurnFrame,
   PARALLAX_MULTIPLIERS,
@@ -291,4 +292,40 @@ test('computeCarouselSeatVisuals shows center hero at 1.0x and left/right flanki
   assert.equal(explodedFlank.visible, false);
 });
 
+test('computeCarouselLayout builds even 4-seat beverages ring and 2-seat food arc while keeping 6-seat default', () => {
+  const allLayout = computeCarouselLayout(6);
+  assert.equal(allLayout.wraps, true);
+  assert.equal(allLayout.seatAngles.length, 6);
+  assert.ok(Math.abs(allLayout.stepAngleRad - TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD) < 1e-6);
 
+  const drinksLayout = computeCarouselLayout(4);
+  assert.equal(drinksLayout.wraps, true);
+  assert.equal(drinksLayout.seatAngles.length, 4);
+  const drinkFlank = computeCarouselSeatVisuals(
+    drinksLayout.stepAngleRad,
+    0,
+    drinksLayout.stepAngleRad,
+    drinksLayout.visibleHalfArcRad
+  );
+  assert.equal(drinkFlank.visible, true);
+  assert.ok(Math.abs(drinkFlank.scale - TABLE_TURN_CONSTANTS.FLANK_SCALE) < 1e-3);
+  const drinkBack = computeCarouselSeatVisuals(
+    Math.PI,
+    0,
+    drinksLayout.stepAngleRad,
+    drinksLayout.visibleHalfArcRad
+  );
+  assert.equal(drinkBack.visible, false);
+
+  const foodLayout = computeCarouselLayout(2);
+  assert.equal(foodLayout.wraps, false);
+  assert.equal(foodLayout.seatAngles.length, 2);
+  const foodPair = computeCarouselSeatVisuals(
+    foodLayout.seatAngles[1],
+    0,
+    foodLayout.stepAngleRad,
+    foodLayout.visibleHalfArcRad
+  );
+  assert.equal(foodPair.visible, true);
+  assert.ok(Math.abs(foodPair.scale - TABLE_TURN_CONSTANTS.FLANK_SCALE) < 1e-3);
+});

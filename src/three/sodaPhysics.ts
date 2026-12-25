@@ -365,19 +365,65 @@ export interface CarouselSeatVisual {
   signedAngleRad: number;
 }
 
+export interface CarouselLayoutConfig {
+  stepAngleRad: number;
+  visibleHalfArcRad: number;
+  wraps: boolean;
+  seatAngles: number[];
+}
+
+/**
+ * Computes seat angles and visibility arc for an active showcase list of any size
+ * (6 items: 60° full ring, 4 beverages: 90° full ring, 2 food items: 68° paired arc).
+ */
+export function computeCarouselLayout(itemCount: number): CarouselLayoutConfig {
+  if (itemCount === 2) {
+    const stepAngleRad = (68 * Math.PI) / 180;
+    return {
+      stepAngleRad,
+      visibleHalfArcRad: (118 * Math.PI) / 180,
+      wraps: false,
+      seatAngles: [0, stepAngleRad],
+    };
+  }
+  if (itemCount === 4) {
+    const stepAngleRad = Math.PI / 2;
+    return {
+      stepAngleRad,
+      visibleHalfArcRad: (128 * Math.PI) / 180,
+      wraps: true,
+      seatAngles: [0, stepAngleRad, stepAngleRad * 2, stepAngleRad * 3],
+    };
+  }
+  const safeCount = Math.max(1, itemCount);
+  const stepAngleRad =
+    safeCount === 6 ? TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD : (Math.PI * 2) / safeCount;
+  return {
+    stepAngleRad,
+    visibleHalfArcRad:
+      safeCount === 6
+        ? TABLE_TURN_CONSTANTS.VISIBLE_HALF_ARC_RAD
+        : Math.min(Math.PI * 0.78, stepAngleRad + (46 * Math.PI) / 180),
+    wraps: safeCount >= 3,
+    seatAngles: Array.from({ length: safeCount }, (_, i) => i * stepAngleRad),
+  };
+}
+
 /**
  * Evaluates scale, visibility, and hero-facing yaw for any seat around the curved carousel ring.
- * Front seat (0 deg) sits at 1.0x hero scale; +/-72 deg flanking seats sit at ~0.68x scale;
- * rear seats (>= 116 deg) taper cleanly to zero so entering/exiting items glide along the far arc.
+ * Front seat (0 deg) sits at 1.0x hero scale; flanking seats sit at ~0.68x scale;
+ * rear seats taper cleanly to zero so entering/exiting items glide along the far arc.
  */
 export function computeCarouselSeatVisuals(
   worldAngleRad: number,
-  explodeHideFactor: number = 0
+  explodeHideFactor: number = 0,
+  stepAngleRad: number = TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD,
+  visibleHalfArcRad: number = TABLE_TURN_CONSTANTS.VISIBLE_HALF_ARC_RAD
 ): CarouselSeatVisual {
   const signedAngleRad = normalizeSignedAngleRad(worldAngleRad);
   const absA = Math.abs(signedAngleRad);
-  const step = TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD;
-  const maxArc = TABLE_TURN_CONSTANTS.VISIBLE_HALF_ARC_RAD;
+  const step = stepAngleRad;
+  const maxArc = visibleHalfArcRad;
 
   if (absA >= maxArc) {
     return {
@@ -390,13 +436,13 @@ export function computeCarouselSeatVisuals(
 
   let scale: number;
   if (absA <= step) {
-    // Smooth cosine interpolation from 1.0 at center (0 deg) down to FLANK_SCALE at +/-72 deg
-    const u = absA / step;
+    // Smooth cosine interpolation from 1.0 at center (0 deg) down to FLANK_SCALE at +/-step
+    const u = step > 0 ? absA / step : 0;
     const blend = 0.5 - 0.5 * Math.cos(u * Math.PI);
     scale = 1 - (1 - TABLE_TURN_CONSTANTS.FLANK_SCALE) * blend;
   } else {
-    // Smooth fade along far outer rim from flanking seat (72 deg) to off-arc horizon (116 deg)
-    const u = (absA - step) / (maxArc - step);
+    // Smooth fade along far outer rim from flanking seat to off-arc horizon
+    const u = maxArc > step ? (absA - step) / (maxArc - step) : 1;
     const fade = 0.5 + 0.5 * Math.cos(Math.min(1, u) * Math.PI);
     scale = TABLE_TURN_CONSTANTS.FLANK_SCALE * fade;
   }

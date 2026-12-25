@@ -9,12 +9,14 @@ type LandingCategory = 'all' | 'drinks' | 'biryani';
 interface LandingViewProps {
   cart: Partial<Record<FlavorId, number>>;
   onSelectItem: (id: FlavorId) => void;
+  onOpenCategory?: (category: 'drinks' | 'biryani') => void;
   onAddToCart: (id: FlavorId) => void;
 }
 
 export default function LandingView({
   cart,
   onSelectItem,
+  onOpenCategory,
   onAddToCart,
 }: LandingViewProps) {
   const [activeCategory, setActiveCategory] = useState<LandingCategory>('all');
@@ -154,11 +156,15 @@ export default function LandingView({
                   data-testid="landing-filter-drinks"
                   aria-pressed={activeCategory === 'drinks'}
                   aria-label={
-                    activeCategory === 'drinks'
+                    onOpenCategory
+                      ? `Open Beverages animated 3D showcase (${beverageIds.length} items)`
+                      : activeCategory === 'drinks'
                       ? 'Showing only Beverages. Click to show all categories'
                       : `Show only Beverages (${beverageIds.length} items)`
                   }
-                  onClick={() => handleSelectCategory('drinks')}
+                  onClick={() =>
+                    onOpenCategory ? onOpenCategory('drinks') : handleSelectCategory('drinks')
+                  }
                   className="group flex items-baseline justify-between gap-4 w-full text-left rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c]"
                 >
                   <div>
@@ -292,11 +298,15 @@ export default function LandingView({
                   data-testid="landing-filter-biryani"
                   aria-pressed={activeCategory === 'biryani'}
                   aria-label={
-                    activeCategory === 'biryani'
+                    onOpenCategory
+                      ? `Open Food animated 3D showcase (${foodIds.length} items)`
+                      : activeCategory === 'biryani'
                       ? 'Showing only Food. Click to show all categories'
                       : `Show only Food (${foodIds.length} items)`
                   }
-                  onClick={() => handleSelectCategory('biryani')}
+                  onClick={() =>
+                    onOpenCategory ? onOpenCategory('biryani') : handleSelectCategory('biryani')
+                  }
                   className="group flex items-baseline justify-between gap-4 w-full text-left rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c]"
                 >
                   <div>

@@ -13,6 +13,7 @@ import {
 
 interface HeroOverlayProps {
   flavor: FlavorId;
+  itemOrder?: readonly FlavorId[];
   slideDirection: 1 | -1;
   paused: boolean;
   exploded: boolean;
@@ -133,6 +134,7 @@ function SlideCopyContent({ flavor, interactive, onShopNow, onLearnMore }: CopyB
 
 export default function HeroOverlay({
   flavor,
+  itemOrder = FLAVOR_ORDER,
   slideDirection,
   paused,
   exploded,
@@ -156,6 +158,8 @@ export default function HeroOverlay({
   );
 
   const prevFlavorRef = useRef<FlavorId>(flavor);
+  const itemOrderRef = useRef<readonly FlavorId[]>(itemOrder);
+  itemOrderRef.current = itemOrder;
   const currentInCopyXRef = useRef<number>(0);
   const transitionRafRef = useRef<number | null>(null);
   const autoplayTimerRef = useRef<number | null>(null);
@@ -180,18 +184,24 @@ export default function HeroOverlay({
 
   const [flights, setFlights] = useState<FlyingCartItem[]>([]);
 
-  const currentIndex = FLAVOR_ORDER.indexOf(flavor);
+  const currentIndex = Math.max(0, itemOrder.indexOf(flavor));
 
   const scheduleAutoplay = useCallback(() => {
     if (autoplayTimerRef.current !== null) {
       window.clearTimeout(autoplayTimerRef.current);
       autoplayTimerRef.current = null;
     }
-    if (paused || prefersReducedMotion() || (typeof document !== 'undefined' && document.hidden)) {
+    if (
+      paused ||
+      itemOrderRef.current.length <= 1 ||
+      prefersReducedMotion() ||
+      (typeof document !== 'undefined' && document.hidden)
+    ) {
       return;
     }
     autoplayTimerRef.current = window.setTimeout(() => {
-      const next = getNextFlavorId(FLAVOR_ORDER, prevFlavorRef.current, 1);
+      const order = itemOrderRef.current;
+      const next = getNextFlavorId(order, prevFlavorRef.current, 1);
       onSelectFlavor(next, 1);
     }, SLIDER_CONSTANTS.AUTOPLAY_MS);
   }, [paused, onSelectFlavor]);
@@ -302,33 +312,34 @@ export default function HeroOverlay({
 
   const stepNonWrapping = useCallback(
     (dir: 1 | -1) => {
-      const idx = FLAVOR_ORDER.indexOf(prevFlavorRef.current);
+      const order = itemOrderRef.current;
+      const idx = order.indexOf(prevFlavorRef.current);
       const nextIdx = idx + dir;
-      if (nextIdx < 0 || nextIdx >= FLAVOR_ORDER.length) return;
+      if (nextIdx < 0 || nextIdx >= order.length) return;
       lastStepAtRef.current = performance.now();
-      onSelectFlavor(FLAVOR_ORDER[nextIdx], dir);
+      onSelectFlavor(order[nextIdx], dir);
     },
     [onSelectFlavor]
   );
 
   const handleArrow = useCallback(
     (dir: 1 | -1) => {
-      const next = getNextFlavorId(FLAVOR_ORDER, flavor, dir);
+      const next = getNextFlavorId(itemOrder, flavor, dir);
       lastStepAtRef.current = performance.now();
       onSelectFlavor(next, dir);
     },
-    [flavor, onSelectFlavor]
+    [itemOrder, flavor, onSelectFlavor]
   );
 
   const handleDash = useCallback(
     (targetIdx: number) => {
-      const targetFlavor = FLAVOR_ORDER[targetIdx];
+      const targetFlavor = itemOrder[targetIdx];
       if (!targetFlavor || targetFlavor === flavor) return;
       const dir = computeDashDirection(currentIndex, targetIdx);
       lastStepAtRef.current = performance.now();
       onSelectFlavor(targetFlavor, dir);
     },
-    [flavor, currentIndex, onSelectFlavor]
+    [itemOrder, flavor, currentIndex, onSelectFlavor]
   );
 
   // Wheel / trackpad, touch swipe, and keyboard slide switching
@@ -689,7 +700,7 @@ export default function HeroOverlay({
         data-testid="slide-dashes"
         className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2.5"
       >
-        {FLAVOR_ORDER.map((id, idx) => {
+        {itemOrder.map((id, idx) => {
           const item = FLAVORS[id];
           const selected = id === flavor;
           return (
