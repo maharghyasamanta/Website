@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { ShoppingBag } from 'lucide-react';
+import { ArrowLeft, ShoppingBag } from 'lucide-react';
 import type { NavSectionId } from '../data/flavors';
 
 interface HeaderProps {
@@ -7,6 +7,8 @@ interface HeaderProps {
   cartCount: number;
   cartButtonRef: RefObject<HTMLButtonElement | null>;
   badgeRef: RefObject<HTMLSpanElement | null>;
+  viewMode?: 'landing' | 'showcase';
+  onBackToLanding?: () => void;
   onSelectSection: (section: NavSectionId) => void;
   onOpenContact: () => void;
   onOpenCart: () => void;
@@ -24,6 +26,8 @@ export default function Header({
   cartCount,
   cartButtonRef,
   badgeRef,
+  viewMode = 'showcase',
+  onBackToLanding,
   onSelectSection,
   onOpenContact,
   onOpenCart,
@@ -35,24 +39,40 @@ export default function Header({
 
   return (
     <header className="nocturne-top-veil fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-4 px-5 md:px-10 py-5 md:py-6 pointer-events-none">
-      {/* Zone 1: Editorial Newsreader wordmark */}
-      <a
-        href="#home"
-        aria-label="レストラン Resutoran Home"
-        data-testid="brand-wordmark"
-        onClick={(e) => {
-          e.preventDefault();
-          onSelectSection('home');
-        }}
-        className="pointer-events-auto flex flex-col items-start whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c] rounded-sm"
-      >
-        <span className="text-[10px] md:text-[11px] font-medium tracking-[0.22em] text-[#e8be84] leading-none mb-1">
-          レストラン
-        </span>
-        <span className="font-editorial text-[24px] md:text-[28px] font-semibold tracking-[-0.02em] leading-none text-white">
-          Resutoran
-        </span>
-      </a>
+      {/* Zone 1: Editorial Newsreader wordmark & optional back-to-menu action in 3D view */}
+      <div className="pointer-events-auto flex items-center gap-3 md:gap-4 shrink-0">
+        <a
+          href="#home"
+          aria-label="レストラン Resutoran Home"
+          data-testid="brand-wordmark"
+          onClick={(e) => {
+            e.preventDefault();
+            onSelectSection('home');
+            onBackToLanding?.();
+          }}
+          className="flex flex-col items-start whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c] rounded-sm"
+        >
+          <span className="text-[10px] md:text-[11px] font-medium tracking-[0.22em] text-[#e8be84] leading-none mb-1">
+            レストラン
+          </span>
+          <span className="font-editorial text-[24px] md:text-[28px] font-semibold tracking-[-0.02em] leading-none text-white">
+            Resutoran
+          </span>
+        </a>
+
+        {viewMode === 'showcase' && onBackToLanding && (
+          <button
+            type="button"
+            onClick={onBackToLanding}
+            data-testid="back-to-menu-btn"
+            aria-label="Back to menu"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-black/55 hover:bg-black/80 border border-white/18 hover:border-[#d9a86c]/70 px-3 py-1.5 text-[12px] font-semibold text-white/90 hover:text-white transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c] motion-reduce:transition-none"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-[#e8be84]" aria-hidden="true" />
+            <span>Menu</span>
+          </button>
+        )}
+      </div>
 
       {/* Zone 2: Clean unboxed navigation links */}
       <nav

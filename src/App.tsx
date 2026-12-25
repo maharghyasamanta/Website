@@ -3,6 +3,7 @@ import { FLAVORS, FLAVOR_ORDER, type FlavorId, type NavSectionId } from './data/
 import { computeCartSummary, computeDashDirection } from './utils/sliderMotion';
 import SodaSceneCanvas from './components/SodaSceneCanvas';
 import Header from './components/Header';
+import LandingView from './components/LandingView';
 import HeroOverlay from './components/HeroOverlay';
 import ControlsDock from './components/ControlsDock';
 import IngredientCalloutOverlay, {
@@ -11,6 +12,7 @@ import IngredientCalloutOverlay, {
 import { SectionDrawer, ShopModal, ContactModal } from './components/SectionDrawer';
 
 export default function App() {
+  const [viewMode, setViewMode] = useState<'landing' | 'showcase'>('landing');
   const [flavor, setFlavor] = useState<FlavorId>('classic');
   const [slideDirection, setSlideDirection] = useState<1 | -1>(1);
   const [activeSection, setActiveSection] = useState<NavSectionId>('home');
@@ -34,11 +36,12 @@ export default function App() {
   const cartSummary = useMemo(() => computeCartSummary(cart, FLAVORS), [cart]);
 
   useEffect(() => {
+    document.body.dataset.viewMode = viewMode;
     document.body.dataset.flavor = flavor;
     document.body.dataset.canExploded = String(exploded);
     document.body.dataset.tableView = String(tableView);
     document.body.dataset.cartCount = String(cartSummary.totalItems);
-  }, [flavor, exploded, tableView, cartSummary.totalItems]);
+  }, [viewMode, flavor, exploded, tableView, cartSummary.totalItems]);
 
   const handleSelectFlavor = useCallback(
     (next: FlavorId, explicitDirection?: 1 | -1) => {
@@ -51,6 +54,22 @@ export default function App() {
     },
     [flavor]
   );
+
+  const handleEnterShowcaseFromLanding = useCallback(
+    (id: FlavorId) => {
+      handleSelectFlavor(id);
+      setActiveSection('home');
+      setViewMode('showcase');
+    },
+    [handleSelectFlavor]
+  );
+
+  const handleReturnToLanding = useCallback(() => {
+    setActiveSection('home');
+    setShopOpen(false);
+    setContactOpen(false);
+    setViewMode('landing');
+  }, []);
 
   const handleAddToCart = useCallback((id: FlavorId) => {
     setCart((prev) => ({
@@ -83,7 +102,7 @@ export default function App() {
     setCart({});
   }, []);
 
-  const overlayPaused = activeSection !== 'home' || shopOpen || contactOpen;
+  const overlayPaused = viewMode === 'landing' || activeSection !== 'home' || shopOpen || contactOpen;
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden">
@@ -103,29 +122,43 @@ export default function App() {
         cartCount={cartSummary.totalItems}
         cartButtonRef={cartButtonRef}
         badgeRef={badgeRef}
+        viewMode={viewMode}
+        onBackToLanding={handleReturnToLanding}
         onSelectSection={setActiveSection}
         onOpenContact={() => setContactOpen(true)}
         onOpenCart={() => setShopOpen(true)}
       />
 
-      <IngredientCalloutOverlay
-        flavor={flavor}
-        exploded={exploded && !overlayPaused}
-        registerUpdater={registerCalloutUpdater}
-      />
+      {viewMode === 'landing' && (
+        <LandingView
+          cart={cart}
+          onSelectItem={handleEnterShowcaseFromLanding}
+          onAddToCart={handleAddToCart}
+        />
+      )}
 
-      <HeroOverlay
-        flavor={flavor}
-        slideDirection={slideDirection}
-        paused={overlayPaused || exploded}
-        exploded={exploded}
-        cartButtonRef={cartButtonRef}
-        badgeRef={badgeRef}
-        onSelectFlavor={handleSelectFlavor}
-        onAddToCart={handleAddToCart}
-        onToggleExploded={() => setExploded((v) => !v)}
-        onLearnMore={() => setActiveSection('ingredients')}
-      />
+      {viewMode === 'showcase' && (
+        <>
+          <IngredientCalloutOverlay
+            flavor={flavor}
+            exploded={exploded && !overlayPaused}
+            registerUpdater={registerCalloutUpdater}
+          />
+
+          <HeroOverlay
+            flavor={flavor}
+            slideDirection={slideDirection}
+            paused={overlayPaused || exploded}
+            exploded={exploded}
+            cartButtonRef={cartButtonRef}
+            badgeRef={badgeRef}
+            onSelectFlavor={handleSelectFlavor}
+            onAddToCart={handleAddToCart}
+            onToggleExploded={() => setExploded((v) => !v)}
+            onLearnMore={() => setActiveSection('ingredients')}
+          />
+        </>
+      )}
 
       <SectionDrawer
         activeSection={activeSection}
