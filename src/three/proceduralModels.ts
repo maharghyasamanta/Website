@@ -2219,64 +2219,63 @@ export interface BengaliBiryaniRig {
   dispose: () => void;
 }
 
+const BENGALI_OVAL_X = 1.24;
+const BENGALI_OVAL_Z = 0.88;
+
 /**
- * Evaluates the dome surface of a Bengal/Kolkata Biryani plate rice pile at (x, z).
+ * Evaluates the dome surface of an oval Bengal/Kolkata Biryani serving platter rice pile at (x, z).
  */
 function getBengaliRicePlateY(x: number, z: number): number {
-  const r = Math.hypot(x, z);
-  const maxR = 0.94;
-  const t = Math.min(1, r / maxR);
-  const dome = 0.2 - t * t * 0.175;
+  const rx = 0.96 * BENGALI_OVAL_X;
+  const rz = 0.95 * BENGALI_OVAL_Z;
+  const t = Math.min(1, Math.hypot(x / rx, z / rz));
+  const dome = 0.215 - Math.pow(t, 1.85) * 0.185;
   const falloff = Math.max(0, 1 - t * t);
   const fluff =
-    (Math.sin(x * 8.1 + 0.4) * Math.cos(z * 7.2 - 0.3) * 0.016 +
-      Math.sin((x - z) * 14.2) * 0.007) *
+    (Math.sin(x * 7.6 + 0.4) * Math.cos(z * 7.4 - 0.3) * 0.017 +
+      Math.sin((x - z) * 13.5) * 0.008) *
     falloff;
   return dome + fluff;
 }
 
 /**
- * Builds a glazed white scalloped 28-flute porcelain dinner plate with outward-facing normals.
+ * Builds a glazed ivory-white oval scalloped 30-flute porcelain serving platter with outward-facing normals.
  */
 function createScallopedPlateGeometry(): THREE.BufferGeometry {
   const segR = 26;
-  const segTheta = 140;
+  const segTheta = 150;
   const positions: number[] = [];
   const indices: number[] = [];
 
   for (let ir = 0; ir <= segR; ir++) {
     const t = ir / segR;
-    // Closed profile from underside center foot (0) -> rim (0.58) -> top center floor (1)
     let r: number;
     let y: number;
     let fluteAmp = 0;
 
     if (t <= 0.44) {
-      // Underside base -> wide flat foot ring -> gently flared outer lip edge
       const k = t / 0.44;
-      r = k * 1.08;
-      if (k < 0.63) {
+      r = k * 1.1;
+      if (k < 0.6) {
         y = -0.068;
       } else {
-        const lift = (k - 0.63) / 0.37;
-        y = -0.068 + Math.pow(lift, 1.35) * 0.11;
-        fluteAmp = Math.max(0, (lift - 0.32) / 0.68) * 0.028;
+        const lift = (k - 0.6) / 0.4;
+        y = -0.068 + Math.pow(lift, 1.3) * 0.118;
+        fluteAmp = Math.max(0, (lift - 0.28) / 0.72) * 0.024;
       }
     } else if (t <= 0.54) {
-      // Rolled porcelain rim lip
       const k = (t - 0.44) / 0.1;
       const lipAng = k * Math.PI;
-      r = 1.07 + Math.sin(lipAng) * 0.018 - k * 0.025;
-      y = 0.042 + Math.sin(lipAng) * 0.016 + k * 0.004;
-      fluteAmp = 0.028;
+      r = 1.09 + Math.sin(lipAng) * 0.022 - k * 0.022;
+      y = 0.05 + Math.sin(lipAng) * 0.016 + k * 0.004;
+      fluteAmp = 0.024;
     } else {
-      // Top scalloped plate rim sloping down into inner well -> center floor
-      const k = (t - 0.54) / 0.46; // 0 = top rim .. 1 = center floor (r=0)
-      r = (1 - k) * 1.045;
+      const k = (t - 0.54) / 0.46;
+      r = (1 - k) * 1.068;
       if (k < 0.28) {
         const drop = k / 0.28;
-        y = 0.046 - drop * 0.088;
-        fluteAmp = (1 - drop) * 0.028;
+        y = 0.054 - drop * 0.096;
+        fluteAmp = (1 - drop) * 0.022;
       } else {
         const floorK = (k - 0.28) / 0.72;
         y = -0.042 - floorK * 0.008;
@@ -2286,11 +2285,10 @@ function createScallopedPlateGeometry(): THREE.BufferGeometry {
 
     for (let it = 0; it <= segTheta; it++) {
       const theta = (it / segTheta) * Math.PI * 2;
-      // 28 rounded semi-circular porcelain scallops around rim
-      const scallop = fluteAmp * Math.abs(Math.sin(theta * 14));
+      const scallop = fluteAmp * (0.55 + 0.45 * Math.sin(theta * 15)) * Math.abs(Math.sin(theta * 15));
       const rf = Math.max(0, r + scallop);
-      const ry = y + (fluteAmp > 0.004 ? scallop * 0.18 : 0);
-      positions.push(Math.sin(theta) * rf, ry, Math.cos(theta) * rf);
+      const ry = y + (fluteAmp > 0.004 ? scallop * 0.22 : 0);
+      positions.push(Math.sin(theta) * rf * BENGALI_OVAL_X, ry, Math.cos(theta) * rf * BENGALI_OVAL_Z);
     }
   }
 
@@ -2327,12 +2325,14 @@ function createScallopedPlateGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Builds the rice dome surface geometry matching getBengaliRicePlateY for the porcelain platter.
+ * Builds the oval rice pillow surface + closed rounded underside matching getBengaliRicePlateY
+ * so both assembled platter views and exploded views look lush from every angle.
  */
 function createBengaliRiceBedGeometry(): THREE.BufferGeometry {
-  const rings = 34;
+  const rings = 32;
   const segs = 64;
-  const maxR = 0.94;
+  const rx = 0.96 * BENGALI_OVAL_X;
+  const rz = 0.95 * BENGALI_OVAL_Z;
   const positions: number[] = [];
   const uvs: number[] = [];
   const colors: number[] = [];
@@ -2340,18 +2340,18 @@ function createBengaliRiceBedGeometry(): THREE.BufferGeometry {
 
   const pushVertex = (x: number, y: number, z: number, shade: number) => {
     positions.push(x, y, z);
-    uvs.push(0.5 + x / (maxR * 2.02), 0.5 - z / (maxR * 2.02));
-    colors.push(shade, shade * 0.99, shade * 0.96);
+    uvs.push(0.5 + x / (rx * 2.02), 0.5 - z / (rz * 2.02));
+    colors.push(shade, shade * 0.99, shade * 0.95);
   };
 
   pushVertex(0, getBengaliRicePlateY(0, 0), 0, 1.0);
   for (let ri = 1; ri <= rings; ri++) {
-    const r = (ri / rings) * maxR;
-    const shade = ri / rings > 0.78 ? 1.0 - ((ri / rings - 0.78) / 0.22) * 0.25 : 1.0;
+    const f = ri / rings;
+    const shade = f > 0.78 ? 1.0 - ((f - 0.78) / 0.22) * 0.22 : 1.0;
     for (let si = 0; si <= segs; si++) {
       const theta = (si / segs) * Math.PI * 2;
-      const x = Math.cos(theta) * r;
-      const z = Math.sin(theta) * r;
+      const x = Math.cos(theta) * rx * f;
+      const z = Math.sin(theta) * rz * f;
       pushVertex(x, getBengaliRicePlateY(x, z), z, shade);
     }
   }
@@ -2371,6 +2371,47 @@ function createBengaliRiceBedGeometry(): THREE.BufferGeometry {
       indices.push(a, b, d);
       indices.push(a, d, c);
     }
+  }
+
+  // Rounded underside edge band with cylindrical wrap UVs (zero stretched vertical stripes when exploded)
+  const underBands: ReadonlyArray<{ s: number; y: number; v: number; ao: number }> = [
+    { s: 1.0, y: 0.032, v: 0.14, ao: 0.76 },
+    { s: 0.95, y: -0.008, v: 0.26, ao: 0.64 },
+    { s: 0.82, y: -0.036, v: 0.4, ao: 0.5 },
+  ];
+  const underStart = positions.length / 3;
+  for (let bi = 0; bi < underBands.length; bi++) {
+    const b = underBands[bi];
+    for (let si = 0; si <= segs; si++) {
+      const uFrac = si / segs;
+      const theta = uFrac * Math.PI * 2;
+      const x = Math.cos(theta) * rx * b.s;
+      const z = Math.sin(theta) * rz * b.s;
+      const y = bi === 0 ? getBengaliRicePlateY(x, z) : b.y;
+      positions.push(x, y, z);
+      uvs.push(uFrac * 2.5, b.v);
+      colors.push(b.ao, b.ao * 0.96, b.ao * 0.9);
+    }
+  }
+  for (let bi = 0; bi < underBands.length - 1; bi++) {
+    const r0 = underStart + bi * ringStride;
+    const r1 = underStart + (bi + 1) * ringStride;
+    for (let si = 0; si < segs; si++) {
+      const a = r0 + si;
+      const b = r0 + si + 1;
+      const c = r1 + si;
+      const d = r1 + si + 1;
+      indices.push(a, b, d);
+      indices.push(a, d, c);
+    }
+  }
+  const bottomIdx = positions.length / 3;
+  positions.push(0, -0.044, 0);
+  uvs.push(0.5, 0.5);
+  colors.push(0.4, 0.37, 0.32);
+  const lastBand = underStart + (underBands.length - 1) * ringStride;
+  for (let si = 0; si < segs; si++) {
+    indices.push(bottomIdx, lastBand + si, lastBand + si + 1);
   }
 
   const geo = new THREE.BufferGeometry();
@@ -2406,86 +2447,116 @@ function createGoldenAlooGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Builds an authentic Kolkata / Bengali Chicken Biryani platter:
- * 28-flute white scalloped porcelain plate, fluffy ivory-and-saffron-yellow long-grain basmati,
- * golden braised Chandramukhi Aloo, smooth peeled boiled egg, kewra-braised chicken drumstick,
- * clinging rice grains, and fragrant dum steam wisps.
+ * Builds an authentic Kolkata / Bengali Chicken Biryani oval platter matching the reference:
+ * scalloped ivory-white oval porcelain serving dish, fluffy ivory & golden-saffron marbled
+ * long-grain basmati dome, golden braised Chandramukhi Aloo (left-front), masala-braised chicken
+ * piece (center-right) + back meat morsel, smooth glossy whole boiled egg (right), bright green
+ * mint & cilantro leaves, crispy caramelized birista ribbons, and soft wispy vertical steam.
  */
 export function createBengaliBiryaniRig(
   riceMaps: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
   chickenMaps: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
   alooMaps: { map: THREE.Texture; bumpMap: THREE.Texture; roughnessMap: THREE.Texture },
   steamPuffTex: THREE.Texture,
-  isSoftwareGl: boolean
+  isSoftwareGl: boolean,
+  mintMaps?: { map: THREE.Texture; bumpMap: THREE.Texture }
 ): BengaliBiryaniRig {
   const root = new THREE.Group();
   const plateTiltGroup = new THREE.Group();
   root.add(plateTiltGroup);
   const disposables: Array<{ dispose: () => void }> = [];
 
+  [riceMaps.map, riceMaps.bumpMap, riceMaps.roughnessMap].forEach((tex) => {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.needsUpdate = true;
+  });
+
   const porcelainMat = new THREE.MeshPhysicalMaterial({
-    color: 0xf6f5f2,
-    roughness: 0.16,
+    color: 0xf4f0e7,
+    roughness: 0.14,
     metalness: 0.02,
-    clearcoat: 0.68,
-    clearcoatRoughness: 0.14,
-    envMapIntensity: 0.88,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 0.92,
     side: THREE.DoubleSide,
   });
   const riceMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: 0xe6cfa4,
     map: riceMaps.map,
     bumpMap: riceMaps.bumpMap,
-    bumpScale: 0.048,
+    bumpScale: 0.062,
     roughnessMap: riceMaps.roughnessMap,
-    roughness: 0.78,
+    roughness: 0.82,
     metalness: 0.01,
     vertexColors: true,
-    envMapIntensity: 0.38,
+    envMapIntensity: 0.28,
   });
   const alooMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
+    color: 0xecc07b,
     map: alooMaps.map,
     bumpMap: alooMaps.bumpMap,
-    bumpScale: 0.024,
+    bumpScale: 0.036,
     roughnessMap: alooMaps.roughnessMap,
-    roughness: 0.34,
+    roughness: 0.36,
     metalness: 0.02,
     clearcoat: 0.28,
     clearcoatRoughness: 0.28,
-    envMapIntensity: 0.84,
-  });
-  const eggMat = new THREE.MeshPhysicalMaterial({
-    color: 0xf4efe2,
-    roughness: 0.36,
-    metalness: 0.01,
-    clearcoat: 0.12,
-    clearcoatRoughness: 0.32,
     envMapIntensity: 0.72,
   });
+  const eggMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf2ede0,
+    roughness: 0.26,
+    metalness: 0.01,
+    clearcoat: 0.24,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 0.78,
+  });
   const chickenMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
+    color: 0xa86434,
     map: chickenMaps.map,
     bumpMap: chickenMaps.bumpMap,
-    bumpScale: 0.042,
+    bumpScale: 0.065,
     roughnessMap: chickenMaps.roughnessMap,
-    roughness: 0.54,
+    roughness: 0.44,
     metalness: 0.02,
-    clearcoat: 0.08,
-    clearcoatRoughness: 0.42,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.3,
     vertexColors: true,
-    envMapIntensity: 0.76,
+    envMapIntensity: 0.62,
   });
   const boneMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.72,
+    roughness: 0.7,
     metalness: 0.01,
-    envMapIntensity: 0.52,
+    envMapIntensity: 0.5,
   });
-  disposables.push(porcelainMat, riceMat, alooMat, eggMat, chickenMat, boneMat);
+  const herbMat = new THREE.MeshStandardMaterial({
+    color: mintMaps ? 0xdcead4 : 0x2e8536,
+    map: mintMaps?.map ?? null,
+    bumpMap: mintMaps?.bumpMap ?? null,
+    bumpScale: 0.022,
+    roughness: 0.58,
+    metalness: 0.0,
+    envMapIntensity: 0.42,
+    side: THREE.DoubleSide,
+  });
+  const herbStemMat = new THREE.MeshStandardMaterial({
+    color: 0x356e22,
+    roughness: 0.68,
+    metalness: 0.0,
+  });
+  const biristaMat = new THREE.MeshStandardMaterial({
+    color: 0xb06e3a,
+    roughness: 0.42,
+    metalness: 0.0,
+    envMapIntensity: 0.28,
+    side: THREE.DoubleSide,
+  });
+  disposables.push(porcelainMat, riceMat, alooMat, eggMat, chickenMat, boneMat, herbMat, herbStemMat, biristaMat);
 
-  // 1. White Scalloped 28-Flute Porcelain Plate
+  // 1. Oval Scalloped White Porcelain Platter
   const plateGeo = createScallopedPlateGeometry();
   disposables.push(plateGeo);
   const plateMesh = new THREE.Mesh(plateGeo, porcelainMat);
@@ -2493,7 +2564,7 @@ export function createBengaliBiryaniRig(
   plateMesh.receiveShadow = !isSoftwareGl;
   plateTiltGroup.add(plateMesh);
 
-  // 2. Sunny Ivory & Saffron-Yellow Basmati Bed + 2,750 Instanced Long Grains
+  // 2. Lush Oval Ivory & Golden-Saffron Basmati Rice Pillow + 3,200 Instanced Long Grains
   const riceCluster = new THREE.Group();
   const riceGeo = createBengaliRiceBedGeometry();
   disposables.push(riceGeo);
@@ -2502,27 +2573,27 @@ export function createBengaliBiryaniRig(
   riceCluster.add(riceBed);
 
   const grainPoints = [
-    new THREE.Vector2(0.0, -0.027),
-    new THREE.Vector2(0.0044, -0.015),
-    new THREE.Vector2(0.0064, 0.0),
-    new THREE.Vector2(0.0044, 0.015),
-    new THREE.Vector2(0.0, 0.027),
+    new THREE.Vector2(0.0, -0.029),
+    new THREE.Vector2(0.0045, -0.016),
+    new THREE.Vector2(0.0066, 0.0),
+    new THREE.Vector2(0.0045, 0.016),
+    new THREE.Vector2(0.0, 0.029),
   ];
-  const grainGeo = new THREE.LatheGeometry(grainPoints, 8);
+  const grainGeo = new THREE.LatheGeometry(grainPoints, 7);
   grainGeo.rotateX(Math.PI / 2);
   grainGeo.computeVertexNormals();
   const grainMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    roughness: 0.52,
+    roughness: 0.56,
     metalness: 0.01,
-    clearcoat: 0.14,
+    clearcoat: 0.12,
     clearcoatRoughness: 0.38,
-    envMapIntensity: 0.48,
+    envMapIntensity: 0.42,
   });
   disposables.push(grainGeo, grainMat);
 
-  const plateGrainCount = 3150;
-  const clingingGrainCount = 28;
+  const plateGrainCount = 3200;
+  const clingingGrainCount = 24;
   const totalGrains = plateGrainCount + clingingGrainCount;
   const grains = new THREE.InstancedMesh(grainGeo, grainMat, totalGrains);
 
@@ -2533,20 +2604,22 @@ export function createBengaliBiryaniRig(
   const localQuat = new THREE.Quaternion();
   const localEuler = new THREE.Euler();
 
-  const ivoryPal = [new THREE.Color(0xebe0c6), new THREE.Color(0xe0d1af), new THREE.Color(0xd6c297)];
-  const yellowPal = [new THREE.Color(0xe8b41c), new THREE.Color(0xd99b0a), new THREE.Color(0xc78404)];
+  const ivoryPal = [new THREE.Color(0xefe6cf), new THREE.Color(0xe5d7b7), new THREE.Color(0xdac89f)];
+  const yellowPal = [new THREE.Color(0xf0bc24), new THREE.Color(0xe2a210), new THREE.Color(0xd08a08)];
 
   let seed = 919;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
     return seed / 4294967296;
   };
-  const eps = 0.015;
+  const eps = 0.016;
+  const rxMax = 0.94 * BENGALI_OVAL_X;
+  const rzMax = 0.93 * BENGALI_OVAL_Z;
   for (let i = 0; i < plateGrainCount; i++) {
     const theta = rand() * Math.PI * 2;
-    const rad = Math.sqrt(rand()) * 0.92;
-    const x = Math.cos(theta) * rad;
-    const z = Math.sin(theta) * rad;
+    const rad = Math.sqrt(rand());
+    const x = Math.cos(theta) * rxMax * rad;
+    const z = Math.sin(theta) * rzMax * rad;
     const y = getBengaliRicePlateY(x, z);
 
     const dydx = (getBengaliRicePlateY(x + eps, z) - getBengaliRicePlateY(x - eps, z)) / (2 * eps);
@@ -2554,63 +2627,67 @@ export function createBengaliBiryaniRig(
     surfNorm.set(-dydx, 1, -dydz).normalize();
     alignQuat.setFromUnitVectors(upVec, surfNorm);
 
-    localEuler.set((rand() - 0.5) * 0.72, Math.sin(x * 6 + z * 5) * 0.9 + (rand() - 0.5) * 3.1, (rand() - 0.5) * 0.42);
+    localEuler.set((rand() - 0.5) * 0.68, Math.sin(x * 5.8 + z * 5.2) * 0.9 + (rand() - 0.5) * 3.1, (rand() - 0.5) * 0.4);
     localQuat.setFromEuler(localEuler);
 
-    dummy.position.set(x, y + 0.002 + rand() * 0.014, z);
+    dummy.position.set(x, y + 0.002 + rand() * 0.015, z);
     dummy.quaternion.copy(alignQuat).multiply(localQuat);
-    dummy.scale.set(0.88 + rand() * 0.36, 0.88 + rand() * 0.36, 0.88 + rand() * 0.45);
+    dummy.scale.set(0.88 + rand() * 0.36, 0.88 + rand() * 0.36, 0.9 + rand() * 0.48);
     dummy.updateMatrix();
     grains.setMatrixAt(i, dummy.matrix);
 
-    const nx = x / (0.94 * 2.02);
-    const ny = -z / (0.94 * 2.02);
+    const nx = x / (rxMax * 2.0);
+    const ny = -z / (rzMax * 2.0);
     const swirl =
-      Math.sin(nx * 4.5 + Math.cos(ny * 4.2) * 1.3) * 0.55 +
-      Math.cos(ny * 5.8 - Math.sin(nx * 3.9) * 1.2) * 0.45 +
-      (rand() - 0.5) * 0.55;
-    const pal = swirl > 0.04 ? yellowPal : ivoryPal;
+      Math.sin(nx * 4.8 + Math.cos(ny * 4.0) * 1.4) * 0.55 +
+      Math.cos(ny * 6.0 - Math.sin(nx * 4.1) * 1.2) * 0.45 +
+      (rand() - 0.5) * 0.58;
+    const pal = swirl > 0.08 ? yellowPal : ivoryPal;
     grains.setColorAt(i, pal[Math.floor(rand() * pal.length)]);
   }
   riceCluster.add(grains);
   plateTiltGroup.add(riceCluster);
 
-  // 3. Trio of Bengali Biryani Showstoppers + Clinging Basmati Grains
+  // 3. Reference-Matched Bengali Trio: Golden Aloo (left), Braised Chicken (center-right), Boiled Egg (right)
   const showcaseGroup = new THREE.Group();
 
-  // 3a. Signature Golden Saffron-Braised Whole Bengali Aloo (lower-right pocket)
+  // 3a. Signature Golden Saffron-Braised Whole Chandramukhi Aloo (left-front hero)
   const alooGeo = createGoldenAlooGeometry();
   disposables.push(alooGeo);
   const alooMesh = new THREE.Mesh(alooGeo, alooMat);
   alooMesh.castShadow = !isSoftwareGl;
   alooMesh.receiveShadow = !isSoftwareGl;
-  alooMesh.scale.setScalar(1.06);
-  const alooBaseY = getBengaliRicePlateY(0.28, 0.15) + 0.082;
-  alooMesh.position.set(0.28, alooBaseY, 0.15);
-  alooMesh.rotation.set(0.18, 0.4, -0.14);
+  alooMesh.scale.set(1.18, 1.06, 1.02);
+  const alooX = -0.34;
+  const alooZ = 0.14;
+  const alooBaseY = getBengaliRicePlateY(alooX, alooZ) + 0.088;
+  alooMesh.position.set(alooX, alooBaseY, alooZ);
+  alooMesh.rotation.set(0.16, -0.32, -0.18);
   showcaseGroup.add(alooMesh);
 
-  // 3b. Whole Peeled Boiled Egg (upper-right pocket beside chicken & aloo)
-  const eggGeo = new THREE.SphereGeometry(0.155, 28, 22);
+  // 3b. Glossy Creamy-White Whole Hard-Boiled Egg (right shoulder hero)
+  const eggGeo = new THREE.SphereGeometry(0.165, 30, 24);
   const ePos = eggGeo.attributes.position;
   for (let i = 0; i < ePos.count; i++) {
     const x = ePos.getX(i);
     const y = ePos.getY(i);
     const z = ePos.getZ(i);
-    const taper = 1 - Math.max(0, y / 0.155) * 0.16;
-    ePos.setXYZ(i, x * 0.94 * taper, y * 1.3, z * 0.94 * taper);
+    const taper = 1 - Math.max(0, y / 0.165) * 0.14;
+    ePos.setXYZ(i, x * 0.94 * taper, y * 1.24, z * 0.94 * taper);
   }
   eggGeo.computeVertexNormals();
   disposables.push(eggGeo);
   const eggMesh = new THREE.Mesh(eggGeo, eggMat);
   eggMesh.castShadow = !isSoftwareGl;
   eggMesh.receiveShadow = !isSoftwareGl;
-  const eggBaseY = getBengaliRicePlateY(0.15, -0.27) + 0.075;
-  eggMesh.position.set(0.15, eggBaseY, -0.27);
-  eggMesh.rotation.set(1.26, 0.25, 0.42);
+  const eggX = 0.62;
+  const eggZ = -0.04;
+  const eggBaseY = getBengaliRicePlateY(eggX, eggZ) + 0.095;
+  eggMesh.position.set(eggX, eggBaseY, eggZ);
+  eggMesh.rotation.set(0.32, 0.25, -0.36);
   showcaseGroup.add(eggMesh);
 
-  // 3c. Elongated Kolkata Braised Chicken Leg Piece resting flat/diagonally along left flank (matches reference photo)
+  // 3c. Masala-Braised Chicken Leg Piece nestled right between Aloo & Egg
   const chickenGeo = createChickenLegGeometry();
   const boneGeo = createChickenBoneGeometry();
   disposables.push(chickenGeo, boneGeo);
@@ -2621,41 +2698,60 @@ export function createBengaliBiryaniRig(
   legMeat.receiveShadow = !isSoftwareGl;
   const legBone = new THREE.Mesh(boneGeo, boneMat);
   legBone.rotation.y = Math.PI;
-  legBone.scale.set(0.86, 0.72, 0.86);
-  legBone.position.y = 0.06;
+  legBone.scale.set(0.8, 0.66, 0.8);
+  legBone.position.y = 0.05;
   legBone.castShadow = !isSoftwareGl;
   legGroup.add(legMeat, legBone);
-  const legY = getBengaliRicePlateY(-0.24, -0.04) + 0.042;
-  legGroup.position.set(-0.31, legY, -0.25);
+  const legX = 0.18;
+  const legZ = 0.14;
+  const legY = getBengaliRicePlateY(legX, legZ) + 0.036;
+  legGroup.position.set(legX, legY, legZ);
   legGroup.rotation.order = 'YXZ';
-  legGroup.rotation.set(Math.PI * 0.515, 0.32, 0.06);
-  legGroup.scale.set(1.24, 1.54, 0.92);
+  legGroup.rotation.set(Math.PI * 0.5, -0.52, 0.08);
+  legGroup.scale.set(1.16, 1.24, 0.94);
   showcaseGroup.add(legGroup);
 
-  // Clinging loose grains resting flush atop the potato dome & horizontal chicken flank
+  // 3d. Smaller tender roasted masala meat morsel peeking behind center (matches reference composition)
+  const morselGeo = new THREE.SphereGeometry(0.115, 18, 14);
+  const mPos = morselGeo.attributes.position;
+  for (let i = 0; i < mPos.count; i++) {
+    const mx = mPos.getX(i);
+    const my = mPos.getY(i);
+    const mz = mPos.getZ(i);
+    const lump = 1 + 0.14 * Math.sin(mx * 18 + mz * 14) + 0.08 * Math.cos(my * 20);
+    mPos.setXYZ(i, mx * 1.15 * lump, my * 0.88 * lump, mz * 0.95 * lump);
+  }
+  morselGeo.computeVertexNormals();
+  disposables.push(morselGeo);
+  const backMorsel = new THREE.Mesh(morselGeo, chickenMat);
+  const morselX = -0.04;
+  const morselZ = -0.34;
+  const morselY = getBengaliRicePlateY(morselX, morselZ) + 0.058;
+  backMorsel.position.set(morselX, morselY, morselZ);
+  backMorsel.rotation.set(0.24, 0.6, -0.18);
+  showcaseGroup.add(backMorsel);
+
+  // Clinging loose grains resting lightly on potato dome & chicken flank
   for (let i = 0; i < clingingGrainCount; i++) {
     const idx = plateGrainCount + i;
-    if (i < 14) {
+    if (i < 12) {
       const a = rand() * Math.PI * 2;
       const d = rand() * 0.14;
       const dx = Math.cos(a) * d;
       const dz = Math.sin(a) * d;
       const domeOffsetY = Math.sqrt(Math.max(0.01, 0.25 * 0.25 - dx * dx - dz * dz)) * 0.78;
-      dummy.position.set(0.28 + dx, alooBaseY + domeOffsetY + 0.005, 0.15 + dz);
+      dummy.position.set(alooX + dx, alooBaseY + domeOffsetY + 0.004, alooZ + dz);
       dummy.rotation.set((rand() - 0.5) * 0.35, rand() * Math.PI * 2, (rand() - 0.5) * 0.35);
     } else {
-      const alongT = ((i - 14) / 14) * 0.52 + 0.04;
-      const side = (rand() - 0.5) * 0.12;
-      const cx = -0.31 + Math.sin(0.32) * alongT + side * 0.6;
-      const cz = -0.25 + Math.cos(0.32) * alongT;
-      const ridgeH = alongT < 0.28 ? 0.14 : 0.075;
-      dummy.position.set(cx, legY + ridgeH, cz);
-      dummy.rotation.set((rand() - 0.5) * 0.45, rand() * Math.PI * 2, (rand() - 0.5) * 0.4);
+      const alongT = ((i - 12) / 12) * 0.26 - 0.04;
+      const side = (rand() - 0.5) * 0.1;
+      dummy.position.set(legX + alongT, legY + 0.11 + rand() * 0.03, legZ + side);
+      dummy.rotation.set((rand() - 0.5) * 0.4, rand() * Math.PI * 2, (rand() - 0.5) * 0.4);
     }
-    dummy.scale.set(0.95, 0.95, 0.98);
+    dummy.scale.set(0.92, 0.92, 0.95);
     dummy.updateMatrix();
     grains.setMatrixAt(idx, dummy.matrix);
-    grains.setColorAt(idx, i % 3 === 0 ? yellowPal[1] : ivoryPal[i % ivoryPal.length]);
+    grains.setColorAt(idx, i % 3 === 0 ? yellowPal[0] : ivoryPal[i % ivoryPal.length]);
   }
   grains.instanceMatrix.needsUpdate = true;
   if (grains.instanceColor) grains.instanceColor.needsUpdate = true;
@@ -2663,39 +2759,129 @@ export function createBengaliBiryaniRig(
 
   plateTiltGroup.add(showcaseGroup);
 
-  // 4. Subtle Fragrant Kewra Steam Wisps
-  const steamCount = 12;
-  const steamGeo = new THREE.PlaneGeometry(0.5, 0.5);
+  // 4. Fresh Vibrant Mint Crown, Scattered Cilantro/Mint Leaves & Crispy Birista Ribbons
+  const garnishGroup = new THREE.Group();
+  const herbLeafGeo = createSerratedMintLeafGeometry(0.145, 0.24);
+  const herbStemGeo = new THREE.CylinderGeometry(0.007, 0.01, 0.16, 6);
+  const biristaGeo = createCrispyBiristaGeometry();
+  disposables.push(herbLeafGeo, herbStemGeo, biristaGeo);
+
+  // Crispy Caramelized Onion Ribbons (Birista) woven across the oval rice mound
+  const biristaCount = 68;
+  const birista = new THREE.InstancedMesh(biristaGeo, biristaMat, biristaCount);
+  const biristaPal = [
+    new THREE.Color(0x4a1d08),
+    new THREE.Color(0x72300c),
+    new THREE.Color(0x984c16),
+    new THREE.Color(0x321104),
+    new THREE.Color(0xb26822),
+  ];
+  for (let i = 0; i < biristaCount; i++) {
+    const theta = rand() * Math.PI * 2;
+    const rad = 0.18 + Math.sqrt(rand()) * 0.72;
+    const bx = Math.cos(theta) * rxMax * rad;
+    const bz = Math.sin(theta) * rzMax * rad;
+    const by = getBengaliRicePlateY(bx, bz) + 0.026 + rand() * 0.022;
+
+    const dydx = (getBengaliRicePlateY(bx + eps, bz) - getBengaliRicePlateY(bx - eps, bz)) / (2 * eps);
+    const dydz = (getBengaliRicePlateY(bx, bz + eps) - getBengaliRicePlateY(bx, bz - eps)) / (2 * eps);
+    surfNorm.set(-dydx, 1, -dydz).normalize();
+    alignQuat.setFromUnitVectors(upVec, surfNorm);
+    localEuler.set((rand() - 0.5) * 0.45, rand() * Math.PI * 2, (rand() - 0.5) * 0.45);
+    localQuat.setFromEuler(localEuler);
+
+    dummy.position.set(bx, by, bz);
+    dummy.quaternion.copy(alignQuat).multiply(localQuat);
+    dummy.scale.set(0.95 + rand() * 0.45, 0.9 + rand() * 0.35, 0.95 + rand() * 0.45);
+    dummy.updateMatrix();
+    birista.setMatrixAt(i, dummy.matrix);
+    birista.setColorAt(i, biristaPal[Math.floor(rand() * biristaPal.length)]);
+  }
+  birista.instanceMatrix.needsUpdate = true;
+  if (birista.instanceColor) birista.instanceColor.needsUpdate = true;
+  garnishGroup.add(birista);
+
+  // Central lush 3-leaf mint sprig perched right between Aloo and Chicken (splayed horizontally like the reference)
+  const centerSprig = new THREE.Group();
+  const csX = -0.05;
+  const csZ = -0.04;
+  const csY = getBengaliRicePlateY(csX, csZ) + 0.068;
+  centerSprig.position.set(csX, csY, csZ);
+  const sprigStem = new THREE.Mesh(herbStemGeo, herbStemMat);
+  sprigStem.scale.set(1, 0.55, 1);
+  sprigStem.position.set(0, 0.015, 0);
+  centerSprig.add(sprigStem);
+  [
+    { rotX: 0.96, rotY: -1.18, rotZ: -0.22, s: 1.08 },
+    { rotX: 0.92, rotY: 1.12, rotZ: 0.22, s: 1.04 },
+    { rotX: 1.08, rotY: 0.04, rotZ: 0.04, s: 0.92 },
+  ].forEach((lf) => {
+    const leaf = new THREE.Mesh(herbLeafGeo, herbMat);
+    leaf.rotation.set(lf.rotX, lf.rotY, lf.rotZ);
+    leaf.scale.setScalar(lf.s);
+    leaf.position.set(0, 0.032, 0);
+    centerSprig.add(leaf);
+  });
+  garnishGroup.add(centerSprig);
+
+  // Scattered fresh mint & cilantro leaves around the platter perimeter
+  const herbSpots: ReadonlyArray<{ x: number; z: number; rotY: number; s: number }> = [
+    { x: -0.68, z: 0.26, rotY: -0.9, s: 0.86 },
+    { x: -0.78, z: -0.08, rotY: -1.6, s: 0.78 },
+    { x: -0.44, z: -0.32, rotY: -0.4, s: 0.84 },
+    { x: 0.32, z: -0.36, rotY: 0.75, s: 0.82 },
+    { x: 0.72, z: 0.22, rotY: 1.35, s: 0.85 },
+    { x: 0.02, z: 0.42, rotY: 2.35, s: 0.82 },
+    { x: 0.42, z: 0.36, rotY: 1.95, s: 0.74 },
+  ];
+  herbSpots.forEach((sp) => {
+    const leaf = new THREE.Mesh(herbLeafGeo, herbMat);
+    const hy = getBengaliRicePlateY(sp.x, sp.z) + 0.036;
+    leaf.position.set(sp.x, hy, sp.z);
+    leaf.rotation.set(0.32, sp.rotY, 0.14);
+    leaf.scale.setScalar(sp.s);
+    garnishGroup.add(leaf);
+  });
+
+  plateTiltGroup.add(garnishGroup);
+
+  // 5. Tall Delicate Wispy Vertical Steam Plumes rising behind the platter center
+  const steamCount = 10;
+  const steamGeo = new THREE.PlaneGeometry(0.62, 1.08);
   const steamMat = new THREE.MeshBasicMaterial({
     map: steamPuffTex,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.26,
     depthWrite: false,
     blending: THREE.NormalBlending,
+    side: THREE.DoubleSide,
   });
   disposables.push(steamGeo, steamMat);
   const steamMesh = new THREE.InstancedMesh(steamGeo, steamMat, steamCount);
   steamMesh.frustumCulled = false;
+  steamMesh.renderOrder = 5;
   root.add(steamMesh);
 
   const steamSeeds = Array.from({ length: steamCount }, (_, i) => ({
     phase: (i / steamCount) * Math.PI * 2,
-    offsetX: ((i * 41) % 100) / 100 - 0.5,
-    offsetZ: ((i * 61) % 100) / 100 - 0.5,
-    speed: 0.22 + ((i * 17) % 6) * 0.03,
+    offsetX: (((i * 41) % 100) / 100 - 0.5) * 0.48,
+    offsetZ: -0.14 + (((i * 61) % 100) / 100 - 0.5) * 0.22,
+    speed: 0.17 + ((i * 17) % 5) * 0.025,
+    yaw: ((i % 3) - 1) * 0.32,
   }));
 
   const updateSteam = (elapsedSec: number) => {
     for (let i = 0; i < steamCount; i++) {
       const s = steamSeeds[i];
-      const life = ((elapsedSec * s.speed + s.phase / (Math.PI * 2)) % 1);
-      const y = 0.28 + life * 1.05;
-      const swayX = s.offsetX * 0.72 + Math.sin(elapsedSec * 1.1 + s.phase) * 0.12;
-      const swayZ = s.offsetZ * 0.52 + Math.cos(elapsedSec * 0.9 + s.phase) * 0.1;
-      const sc = Math.sin(life * Math.PI) * (0.6 + life * 0.8);
+      const life = (elapsedSec * s.speed + s.phase / (Math.PI * 2)) % 1;
+      const y = 0.46 + life * 1.15;
+      const swayX = s.offsetX + Math.sin(elapsedSec * 0.92 + s.phase) * 0.12;
+      const swayZ = s.offsetZ + Math.cos(elapsedSec * 0.72 + s.phase) * 0.07;
+      const scX = Math.sin(life * Math.PI) * (0.68 + life * 0.55);
+      const scY = Math.sin(life * Math.PI) * (0.85 + life * 0.48);
       _steamDummy.position.set(swayX, y, swayZ);
-      _steamDummy.rotation.set(0, 0, elapsedSec * 0.25 + s.phase);
-      _steamDummy.scale.setScalar(Math.max(0.001, sc));
+      _steamDummy.rotation.set(0, s.yaw, Math.sin(elapsedSec * 0.6 + s.phase) * 0.12);
+      _steamDummy.scale.set(Math.max(0.001, scX), Math.max(0.001, scY), 1);
       _steamDummy.updateMatrix();
       steamMesh.setMatrixAt(i, _steamDummy.matrix);
     }
@@ -2709,13 +2895,15 @@ export function createBengaliBiryaniRig(
     const clamped = Math.max(0, Math.min(1, currentExploded));
     const tableClamp = Math.max(0, Math.min(1, currentTableMode));
 
-    // In Studio View, tilt the plate gently toward viewer to showcase plating; flatten on table coaster
-    plateTiltGroup.rotation.x = THREE.MathUtils.lerp(0.46, 0, tableClamp);
+    // In Studio View, tilt gently toward viewer to showcase plating; flatten flush on table coaster
+    plateTiltGroup.rotation.x = THREE.MathUtils.lerp(0.42, 0, tableClamp);
 
-    riceCluster.position.y = clamped * 0.28;
-    alooMesh.position.y = alooBaseY + clamped * 0.58;
-    eggMesh.position.y = eggBaseY + clamped * 0.72;
-    legGroup.position.y = legY + clamped * 0.64;
+    riceCluster.position.y = clamped * 0.24;
+    garnishGroup.position.y = clamped * 0.48;
+    alooMesh.position.y = alooBaseY + clamped * 0.52;
+    eggMesh.position.y = eggBaseY + clamped * 0.64;
+    legGroup.position.y = legY + clamped * 0.58;
+    backMorsel.position.y = morselY + clamped * 0.46;
   };
 
   const setExplodedAmount = (t: number) => {

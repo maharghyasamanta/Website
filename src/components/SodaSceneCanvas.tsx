@@ -609,7 +609,8 @@ export default function SodaSceneCanvas({
       bengaliChickenMaps,
       goldenAlooMaps,
       steamPuffTex,
-      isSoftwareGl
+      isSoftwareGl,
+      mintMaps
     );
 
     biriyaniRig.setTableModeAmount(initialIsTable ? 1 : 0);
