@@ -89,11 +89,6 @@ function SlideCopyContent({ flavor, interactive, onShopNow, onLearnMore }: CopyB
         <span className="block">{item.heroLines[1]}</span>
       </HeadingTag>
 
-      {/* Two concise lines of editorial body copy */}
-      <p className="mt-4 max-md:mt-3 text-[15px] max-md:text-[13.5px] leading-[1.52] text-white/85 max-w-[540px]">
-        {item.heroDescription}
-      </p>
-
       {/* Two signature Nocturne pill CTA buttons */}
       <div
         className={`mt-6 max-md:mt-5 flex items-center justify-center gap-3.5 ${

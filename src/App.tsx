@@ -132,6 +132,22 @@ export default function App() {
   const [shopOpen, setShopOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [cart, setCart] = useState<Partial<Record<FlavorId, number>>>({});
+  const [sceneMounted, setSceneMounted] = useState(false);
+
+  // Only mount the heavy 3D WebGL scene when showcase view is active (keeps landing & dining instant)
+  useEffect(() => {
+    if (viewMode !== 'showcase' || sceneMounted) return;
+    let cancelled = false;
+    const rafId = window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        if (!cancelled) setSceneMounted(true);
+      }, 0);
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [viewMode, sceneMounted]);
 
   const cartButtonRef = useRef<HTMLButtonElement | null>(null);
   const badgeRef = useRef<HTMLSpanElement | null>(null);
@@ -322,19 +338,21 @@ export default function App() {
     contactOpen;
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden">
-      <SodaSceneCanvas
-        flavor={viewMode === 'dining' ? 'biriyani' : flavor}
-        itemOrder={viewMode === 'dining' ? FLAVOR_ORDER : activeOrder}
-        entranceSignal={entranceSignal}
-        slideDirection={slideDirection}
-        tableView={tableView}
-        autoSpin={viewMode === 'dining' ? false : autoSpin}
-        exploded={viewMode === 'dining' ? false : exploded}
-        resetSignal={resetSignal}
-        calloutUpdaterRef={calloutUpdaterRef}
-        onSwitchingChange={setIsSwitching}
-      />
+    <div className="relative min-h-screen w-full overflow-hidden bg-[#0b0e14]">
+      {sceneMounted && (
+        <SodaSceneCanvas
+          flavor={viewMode === 'dining' ? 'biriyani' : flavor}
+          itemOrder={viewMode === 'dining' ? FLAVOR_ORDER : activeOrder}
+          entranceSignal={entranceSignal}
+          slideDirection={slideDirection}
+          tableView={tableView}
+          autoSpin={viewMode === 'dining' ? false : autoSpin}
+          exploded={viewMode === 'dining' ? false : exploded}
+          resetSignal={resetSignal}
+          calloutUpdaterRef={calloutUpdaterRef}
+          onSwitchingChange={setIsSwitching}
+        />
+      )}
 
       <Header
         activeSection={activeSection}
