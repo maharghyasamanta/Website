@@ -8,6 +8,9 @@ import {
 } from './data/flavors';
 import { filterFlavorIdsByCategory } from './three/sodaPhysics';
 import { computeCartSummary, computeDashDirection } from './utils/sliderMotion';
+import { useDining } from './dining/useDining';
+import DiningPage, { type DiningSubRoute } from './dining/DiningPage';
+import { TABLES } from './dining/config';
 import SodaSceneCanvas from './components/SodaSceneCanvas';
 import Header from './components/Header';
 import LandingView from './components/LandingView';
@@ -18,25 +21,90 @@ import IngredientCalloutOverlay, {
 } from './components/IngredientCalloutOverlay';
 import { SectionDrawer, ShopModal, ContactModal } from './components/SectionDrawer';
 
-function readInitialRoute(): { viewMode: 'landing' | 'showcase'; category: FlavorCategory } {
+type ViewMode = 'landing' | 'showcase' | 'dining';
+
+interface ParsedRoute {
+  viewMode: ViewMode;
+  category: FlavorCategory;
+  dining: DiningSubRoute;
+}
+
+function readInitialRoute(): ParsedRoute {
   if (typeof window === 'undefined') {
-    return { viewMode: 'landing', category: 'all' };
+    return {
+      viewMode: 'landing',
+      category: 'all',
+      dining: { role: 'picker', tableId: null },
+    };
   }
   const hash = window.location.hash.toLowerCase();
   if (hash === '#beverages' || hash === '#drinks') {
-    return { viewMode: 'showcase', category: 'drinks' };
+    return {
+      viewMode: 'showcase',
+      category: 'drinks',
+      dining: { role: 'picker', tableId: null },
+    };
   }
   if (hash === '#food' || hash === '#biryani') {
-    return { viewMode: 'showcase', category: 'biryani' };
+    return {
+      viewMode: 'showcase',
+      category: 'biryani',
+      dining: { role: 'picker', tableId: null },
+    };
   }
-  return { viewMode: 'landing', category: 'all' };
+  if (hash === '#dine' || hash.startsWith('#dine/')) {
+    const parts = hash.replace(/^#dine\/?/, '').split('/').filter(Boolean);
+    if (parts[0] === 'customer') {
+      const candidateTable = parts[1] ?? null;
+      const validTable =
+        candidateTable && TABLES.some((t) => t.id === candidateTable)
+          ? candidateTable
+          : null;
+      return {
+        viewMode: 'dining',
+        category: 'all',
+        dining: { role: 'customer', tableId: validTable },
+      };
+    }
+    if (parts[0] === 'restaurant') {
+      return {
+        viewMode: 'dining',
+        category: 'all',
+        dining: { role: 'restaurant', tableId: null },
+      };
+    }
+    return {
+      viewMode: 'dining',
+      category: 'all',
+      dining: { role: 'picker', tableId: null },
+    };
+  }
+  return {
+    viewMode: 'landing',
+    category: 'all',
+    dining: { role: 'picker', tableId: null },
+  };
+}
+
+function diningRouteToHash(route: DiningSubRoute): string {
+  if (route.role === 'customer') {
+    return route.tableId ? `#dine/customer/${route.tableId}` : '#dine/customer';
+  }
+  if (route.role === 'restaurant') {
+    return '#dine/restaurant';
+  }
+  return '#dine';
 }
 
 function updateUrlHash(nextHash: string) {
   if (typeof window === 'undefined') return;
   try {
     if (window.location.hash !== nextHash) {
-      window.history.pushState(null, '', nextHash || window.location.pathname + window.location.search);
+      window.history.pushState(
+        null,
+        '',
+        nextHash || window.location.pathname + window.location.search
+      );
     }
   } catch {
     // Ignore history restrictions in sandboxed environments
@@ -45,10 +113,13 @@ function updateUrlHash(nextHash: string) {
 
 export default function App() {
   const initialRoute = useMemo(() => readInitialRoute(), []);
-  const [viewMode, setViewMode] = useState<'landing' | 'showcase'>(initialRoute.viewMode);
+  const [viewMode, setViewMode] = useState<ViewMode>(initialRoute.viewMode);
+  const [diningRoute, setDiningRoute] = useState<DiningSubRoute>(initialRoute.dining);
   const [showcaseCategory, setShowcaseCategory] = useState<FlavorCategory>(initialRoute.category);
   const [flavor, setFlavor] = useState<FlavorId>(() =>
-    initialRoute.category === 'biryani' ? 'biriyani' : 'classic'
+    initialRoute.category === 'biryani' || initialRoute.viewMode === 'dining'
+      ? 'biriyani'
+      : 'classic'
   );
   const [entranceSignal, setEntranceSignal] = useState(0);
   const [slideDirection, setSlideDirection] = useState<1 | -1>(1);
@@ -70,6 +141,10 @@ export default function App() {
     calloutUpdaterRef.current = fn;
   }, []);
 
+  const dining = useDining({
+    isRestaurantActive: viewMode === 'dining' && diningRoute.role === 'restaurant',
+  });
+
   const activeOrder = useMemo(
     () => filterFlavorIdsByCategory(FLAVOR_ORDER, FLAVORS, showcaseCategory),
     [showcaseCategory]
@@ -86,17 +161,25 @@ export default function App() {
     document.body.dataset.cartCount = String(cartSummary.totalItems);
   }, [viewMode, showcaseCategory, flavor, exploded, tableView, cartSummary.totalItems]);
 
-  // Keep browser Back/Forward and manual #beverages / #food hash links in sync
+  // Keep browser Back/Forward and manual hash links in sync
   useEffect(() => {
     const onHashOrPop = () => {
       const route = readInitialRoute();
       setShowcaseCategory(route.category);
+      setDiningRoute(route.dining);
       if (route.viewMode === 'showcase') {
         const order = filterFlavorIdsByCategory(FLAVOR_ORDER, FLAVORS, route.category);
         setFlavor(order[0] ?? 'classic');
         setActiveSection('home');
         setExploded(false);
         setEntranceSignal((n) => n + 1);
+      } else if (route.viewMode === 'dining') {
+        setFlavor('biriyani');
+        setAutoSpin(false);
+        setActiveSection('home');
+        setShopOpen(false);
+        setContactOpen(false);
+        setExploded(false);
       } else {
         setActiveSection('home');
         setShopOpen(false);
@@ -112,6 +195,18 @@ export default function App() {
       window.removeEventListener('hashchange', onHashOrPop);
     };
   }, []);
+
+  // Escape closes global modals/drawer
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (shopOpen) setShopOpen(false);
+      else if (contactOpen) setContactOpen(false);
+      else if (activeSection !== 'home') setActiveSection('home');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [shopOpen, contactOpen, activeSection]);
 
   const handleSelectFlavor = useCallback(
     (next: FlavorId, explicitDirection?: 1 | -1) => {
@@ -157,6 +252,28 @@ export default function App() {
     updateUrlHash(category === 'drinks' ? '#beverages' : '#food');
   }, []);
 
+  const handleOpenDining = useCallback(
+    (role: 'picker' | 'customer' | 'restaurant' = 'picker') => {
+      const nextRoute: DiningSubRoute = { role, tableId: null };
+      setDiningRoute(nextRoute);
+      setFlavor('biriyani');
+      setAutoSpin(false);
+      setExploded(false);
+      setActiveSection('home');
+      setShopOpen(false);
+      setContactOpen(false);
+      setViewMode('dining');
+      updateUrlHash(diningRouteToHash(nextRoute));
+    },
+    []
+  );
+
+  const handleNavigateDining = useCallback((next: DiningSubRoute) => {
+    setDiningRoute(next);
+    setViewMode('dining');
+    updateUrlHash(diningRouteToHash(next));
+  }, []);
+
   const handleReturnToLanding = useCallback(() => {
     setActiveSection('home');
     setShopOpen(false);
@@ -197,18 +314,23 @@ export default function App() {
     setCart({});
   }, []);
 
-  const overlayPaused = viewMode === 'landing' || activeSection !== 'home' || shopOpen || contactOpen;
+  const overlayPaused =
+    viewMode === 'landing' ||
+    viewMode === 'dining' ||
+    activeSection !== 'home' ||
+    shopOpen ||
+    contactOpen;
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden">
       <SodaSceneCanvas
-        flavor={flavor}
-        itemOrder={activeOrder}
+        flavor={viewMode === 'dining' ? 'biriyani' : flavor}
+        itemOrder={viewMode === 'dining' ? FLAVOR_ORDER : activeOrder}
         entranceSignal={entranceSignal}
         slideDirection={slideDirection}
         tableView={tableView}
-        autoSpin={autoSpin}
-        exploded={exploded}
+        autoSpin={viewMode === 'dining' ? false : autoSpin}
+        exploded={viewMode === 'dining' ? false : exploded}
         resetSignal={resetSignal}
         calloutUpdaterRef={calloutUpdaterRef}
         onSwitchingChange={setIsSwitching}
@@ -220,6 +342,8 @@ export default function App() {
         cartButtonRef={cartButtonRef}
         badgeRef={badgeRef}
         viewMode={viewMode}
+        diningUnreadCount={dining.unreadCount}
+        onOpenDining={() => handleOpenDining('picker')}
         onBackToLanding={handleReturnToLanding}
         onSelectSection={setActiveSection}
         onOpenContact={() => setContactOpen(true)}
@@ -231,7 +355,18 @@ export default function App() {
           cart={cart}
           onSelectItem={handleEnterShowcaseFromLanding}
           onOpenCategory={handleOpenCategoryShowcase}
+          onOpenDining={handleOpenDining}
           onAddToCart={handleAddToCart}
+        />
+      )}
+
+      {viewMode === 'dining' && (
+        <DiningPage
+          subRoute={diningRoute}
+          dining={dining}
+          siteCart={cart}
+          onNavigateDining={handleNavigateDining}
+          onExitDining={handleReturnToLanding}
         />
       )}
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Check, Plus } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Check, Plus, UtensilsCrossed } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { filterFlavorIdsByCategory, formatInr } from '../three/sodaPhysics';
@@ -10,6 +10,7 @@ interface LandingViewProps {
   cart: Partial<Record<FlavorId, number>>;
   onSelectItem: (id: FlavorId) => void;
   onOpenCategory?: (category: 'drinks' | 'biryani') => void;
+  onOpenDining?: (role?: 'picker' | 'customer' | 'restaurant') => void;
   onAddToCart: (id: FlavorId) => void;
 }
 
@@ -17,6 +18,7 @@ export default function LandingView({
   cart,
   onSelectItem,
   onOpenCategory,
+  onOpenDining,
   onAddToCart,
 }: LandingViewProps) {
   const [activeCategory, setActiveCategory] = useState<LandingCategory>('all');
@@ -435,6 +437,54 @@ export default function LandingView({
             </section>
           )}
         </div>
+
+        {/* Dine-in Ordering Call to Action */}
+        {onOpenDining && (
+          <section
+            aria-labelledby="landing-dining-heading"
+            data-testid="landing-dining-cta"
+            className="mt-8 rounded-3xl bg-[#140c07]/90 border border-[#cf9e61]/30 p-6 sm:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6 shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
+          >
+            <div className="max-w-xl">
+              <div className="flex items-center gap-2.5 mb-2">
+                <span aria-hidden="true" className="w-5 h-px bg-[#cf9e61]/70 shrink-0" />
+                <span className="nocturne-kicker text-[10.5px] leading-none">
+                  03 · Live Table Service
+                </span>
+              </div>
+              <h2
+                id="landing-dining-heading"
+                className="font-archivo text-2xl sm:text-3xl font-black uppercase tracking-[-0.01em] text-white"
+              >
+                Dine-in Ordering
+              </h2>
+              <p className="mt-2 font-editorial text-[17px] sm:text-[18px] text-[#f3cfa5]/90 leading-snug">
+                Seated inside? Pick your table, order straight to the kitchen, and watch every dish move live.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <button
+                type="button"
+                data-testid="landing-order-table-btn"
+                onClick={() => onOpenDining('customer')}
+                className="nocturne-btn-fill inline-flex min-h-[46px] items-center gap-2 rounded-full px-6 py-2.5 text-sm font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                <UtensilsCrossed className="w-4 h-4" aria-hidden="true" />
+                <span>Order at Table</span>
+              </button>
+              <button
+                type="button"
+                data-testid="landing-staff-console-btn"
+                onClick={() => onOpenDining('restaurant')}
+                className="nocturne-btn-line inline-flex min-h-[46px] items-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c]"
+              >
+                <span>Staff Console</span>
+                <ArrowUpRight className="w-4 h-4 text-[#e8be84]" aria-hidden="true" />
+              </button>
+            </div>
+          </section>
+        )}
       </main>
     </div>
   );

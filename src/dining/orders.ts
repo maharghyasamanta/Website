@@ -1,0 +1,956 @@
+import { FLAVORS, type FlavorConfig, type FlavorId } from '../data/flavors';
+import {
+  DINING_FLAGS,
+  ORDER_LIMITS,
+  TABLES,
+  type TableConfig,
+} from './config';
+
+export type OrderStatus = 'new' | 'preparing' | 'ready' | 'served' | 'cancelled';
+
+export type ActorRole = 'customer' | 'staff';
+
+export type TableVisualState =
+  | 'available'
+  | 'occupied'
+  | 'order_active'
+  | 'ready_to_serve';
+
+export type NotificationKind = 'new_order' | 'order_cancelled' | 'order_ready';
+
+export interface OrderLineInput {
+  itemId: string;
+  qty: number;
+  note?: string;
+}
+
+export interface OrderLineSnapshot {
+  itemId: FlavorId;
+  name: string;
+  unitPriceInr: number;
+  qty: number;
+  lineTotalInr: number;
+  note: string;
+}
+
+export interface OrderStatusEvent {
+  status: OrderStatus;
+  at: string;
+  actor: ActorRole;
+}
+
+export interface DiningOrder {
+  id: string;
+  sessionId: string;
+  tableId: string;
+  tableLabel: string;
+  seat: number | null;
+  guestName: string;
+  items: OrderLineSnapshot[];
+  orderNote: string;
+  totalUnits: number;
+  totalInr: number;
+  status: OrderStatus;
+  createdAt: string;
+  updatedAt: string;
+  readyAt: string | null;
+  servedAt: string | null;
+  cancelledAt: string | null;
+  cancelledBy: ActorRole | null;
+  history: OrderStatusEvent[];
+  deviceId: string | null;
+}
+
+export interface TableSession {
+  id: string;
+  tableId: string;
+  openedAt: string;
+  closedAt: string | null;
+  orderIds: string[];
+}
+
+export interface DiningNotification {
+  id: string;
+  kind: NotificationKind;
+  orderId: string;
+  tableId: string;
+  tableLabel: string;
+  seat: number | null;
+  guestName: string;
+  itemsSummary: string;
+  totalInr: number;
+  message: string;
+  createdAt: string;
+  seen: boolean;
+}
+
+export interface DiningCounters {
+  nextOrderNumber: number;
+  nextSessionNumber: number;
+  nextNotificationNumber: number;
+}
+
+export interface DiningState {
+  version: 1;
+  orders: DiningOrder[];
+  sessions: TableSession[];
+  notifications: DiningNotification[];
+  counters: DiningCounters;
+}
+
+export interface DiningPreferences {
+  soundEnabled: boolean;
+  browserNotificationsEnabled: boolean;
+}
+
+export interface DraftLine {
+  itemId: FlavorId;
+  qty: number;
+  note: string;
+}
+
+export interface DeviceDiningState {
+  deviceId: string;
+  selectedTableId: string | null;
+  selectedSeat: number | null;
+  guestName: string;
+  orderNote: string;
+  draft: DraftLine[];
+  lastOrderAt: string | null;
+  /** Map of tableId -> list of order IDs placed from this device (filtered to current session on read). */
+  myOrderIdsByTable: Record<string, string[]>;
+}
+
+export interface DiningRuleOptions {
+  tables?: readonly TableConfig[];
+  menu?: Record<string, Pick<FlavorConfig, 'id' | 'name' | 'price'>>;
+  tableCodeRequired?: boolean;
+  cooldownSeconds?: number;
+  maxNewOrdersPerTable?: number;
+}
+
+export interface PlaceOrderInput {
+  tableId: string;
+  seat?: number | null;
+  guestName?: string;
+  tableCode?: string;
+  orderNote?: string;
+  items: OrderLineInput[];
+  deviceId?: string | null;
+  lastDeviceOrderAt?: string | null;
+}
+
+export interface FieldErrors {
+  tableId?: string;
+  seat?: string;
+  guestName?: string;
+  tableCode?: string;
+  orderNote?: string;
+  items?: string;
+  itemNotes?: Record<string, string>;
+  cooldown?: string;
+}
+
+export type EngineResult<T> =
+  | { ok: true; state: DiningState; value: T }
+  | { ok: false; error: string; fieldErrors?: FieldErrors };
+
+export interface DerivedTableState {
+  table: TableConfig;
+  session: TableSession | null;
+  orders: DiningOrder[];
+  openOrders: DiningOrder[];
+  status: TableVisualState;
+  newOrderCount: number;
+  preparingOrderCount: number;
+  readyOrderCount: number;
+  servedOrderCount: number;
+  openOrderCount: number;
+  sessionTotalInr: number;
+  latestActiveOrder: DiningOrder | null;
+}
+
+export interface RoomKpis {
+  activeOrders: number;
+  tablesOccupied: number;
+  tablesTotal: number;
+  ordersToday: number;
+  revenueTodayInr: number;
+  avgPrepMinutes: number | null;
+}
+
+const GUEST_NAME_REGEX = /^[\p{L} .'-]+$/u;
+
+export const ALLOWED_STAFF_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
+  new: ['preparing', 'cancelled'],
+  preparing: ['ready', 'cancelled'],
+  ready: ['served'],
+  served: [],
+  cancelled: [],
+};
+
+export const ALLOWED_CUSTOMER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
+  new: ['cancelled'],
+  preparing: [],
+  ready: [],
+  served: [],
+  cancelled: [],
+};
+
+export function createEmptyDiningState(): DiningState {
+  return {
+    version: 1,
+    orders: [],
+    sessions: [],
+    notifications: [],
+    counters: {
+      nextOrderNumber: 2001,
+      nextSessionNumber: 1001,
+      nextNotificationNumber: 3001,
+    },
+  };
+}
+
+export function createDefaultPreferences(): DiningPreferences {
+  return {
+    soundEnabled: false,
+    browserNotificationsEnabled: false,
+  };
+}
+
+export function formatRupees(amount: number): string {
+  const safe = Math.round(amount);
+  const formatted = new Intl.NumberFormat('en-IN', {
+    maximumFractionDigits: 0,
+  }).format(safe);
+  return `₹${formatted}`;
+}
+
+export function formatItemsSummary(items: readonly OrderLineSnapshot[]): string {
+  if (items.length === 0) return '';
+  return items.map((line) => `${line.qty}× ${line.name}`).join(', ');
+}
+
+export function formatSeatLabel(seat: number | null): string {
+  return seat === null ? '' : `Seat ${seat}`;
+}
+
+export function formatOrderHeading(tableLabel: string, seat: number | null, guestName: string): string {
+  const parts = [tableLabel];
+  if (seat !== null) parts.push(`Seat ${seat}`);
+  if (guestName && guestName.trim()) parts.push(guestName.trim());
+  return parts.join(' · ');
+}
+
+export function collapseWhitespace(input: string): string {
+  return input.trim().replace(/\s+/g, ' ');
+}
+
+export function validateGuestName(raw: string | undefined): {
+  ok: true;
+  value: string;
+} | {
+  ok: false;
+  error: string;
+} {
+  const collapsed = collapseWhitespace(raw ?? '');
+  if (!collapsed) {
+    return { ok: true, value: 'Guest' };
+  }
+  if (collapsed.length > ORDER_LIMITS.MAX_GUEST_NAME_LEN) {
+    return {
+      ok: false,
+      error: `Name must be ${ORDER_LIMITS.MAX_GUEST_NAME_LEN} characters or fewer.`,
+    };
+  }
+  if (!GUEST_NAME_REGEX.test(collapsed)) {
+    return {
+      ok: false,
+      error: "Name can only contain letters, spaces, ., ' or -.",
+    };
+  }
+  return { ok: true, value: collapsed };
+}
+
+export function getOpenSessionForTable(
+  state: DiningState,
+  tableId: string
+): TableSession | null {
+  for (let i = state.sessions.length - 1; i >= 0; i--) {
+    const s = state.sessions[i];
+    if (s.tableId === tableId && s.closedAt === null) {
+      return s;
+    }
+  }
+  return null;
+}
+
+export function isOpenOrderStatus(status: OrderStatus): boolean {
+  return status === 'new' || status === 'preparing' || status === 'ready';
+}
+
+export function isSameLocalDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+export function placeOrder(
+  state: DiningState,
+  input: PlaceOrderInput,
+  now: Date,
+  options: DiningRuleOptions = {}
+): EngineResult<{ order: DiningOrder; session: TableSession; notification: DiningNotification }> {
+  const tables = options.tables ?? TABLES;
+  const menu: Record<string, Pick<FlavorConfig, 'id' | 'name' | 'price'>> =
+    options.menu ?? FLAVORS;
+  const tableCodeRequired =
+    options.tableCodeRequired ?? DINING_FLAGS.TABLE_CODE_REQUIRED;
+  const cooldownSeconds =
+    options.cooldownSeconds ?? DINING_FLAGS.ORDER_COOLDOWN_SECONDS;
+  const maxNewOrdersPerTable =
+    options.maxNewOrdersPerTable ?? DINING_FLAGS.MAX_NEW_ORDERS_PER_TABLE;
+
+  const fieldErrors: FieldErrors = {};
+
+  // 1. Table validation
+  const table = tables.find((t) => t.id === input.tableId);
+  if (!table) {
+    fieldErrors.tableId = 'Please select a valid table.';
+  }
+
+  // 2. Seat validation
+  let resolvedSeat: number | null = null;
+  if (input.seat !== undefined && input.seat !== null) {
+    if (
+      !Number.isInteger(input.seat) ||
+      input.seat < 1 ||
+      (table && input.seat > table.seats)
+    ) {
+      fieldErrors.seat = table
+        ? `Seat must be a whole number between 1 and ${table.seats}.`
+        : 'Invalid seat selection.';
+    } else {
+      resolvedSeat = input.seat;
+    }
+  }
+
+  // 3. Optional table code validation
+  if (table && tableCodeRequired) {
+    const providedCode = (input.tableCode ?? '').trim();
+    if (!providedCode) {
+      fieldErrors.tableCode = 'Enter the 4-digit code shown on your table.';
+    } else if (!/^\d{4}$/.test(providedCode) || providedCode !== table.tableCode) {
+      fieldErrors.tableCode = 'That table code does not match this table.';
+    }
+  }
+
+  // 4. Guest name validation
+  const nameResult = validateGuestName(input.guestName);
+  if (!nameResult.ok) {
+    fieldErrors.guestName = nameResult.error;
+  }
+
+  // 5. Order-wide note validation
+  const orderNote = (input.orderNote ?? '').trim();
+  if (orderNote.length > ORDER_LIMITS.MAX_ORDER_NOTE_LEN) {
+    fieldErrors.orderNote = `Order note must be ${ORDER_LIMITS.MAX_ORDER_NOTE_LEN} characters or fewer.`;
+  }
+
+  // 6. Line item validation & snapshotting
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    fieldErrors.items = 'Add at least one item before placing your order.';
+  }
+
+  const itemSnapshots: OrderLineSnapshot[] = [];
+  const itemNoteErrors: Record<string, string> = {};
+  let totalUnits = 0;
+  let totalInr = 0;
+
+  if (Array.isArray(input.items) && input.items.length > 0) {
+    for (const line of input.items) {
+      const menuItem = menu[line.itemId];
+      if (!menuItem) {
+        fieldErrors.items = `Unknown menu item "${line.itemId}".`;
+        break;
+      }
+      if (
+        typeof line.qty !== 'number' ||
+        !Number.isFinite(line.qty) ||
+        !Number.isInteger(line.qty) ||
+        line.qty < ORDER_LIMITS.MIN_ITEM_QTY ||
+        line.qty > ORDER_LIMITS.MAX_ITEM_QTY
+      ) {
+        fieldErrors.items = `Quantity for ${menuItem.name} must be a whole number between ${ORDER_LIMITS.MIN_ITEM_QTY} and ${ORDER_LIMITS.MAX_ITEM_QTY}.`;
+        break;
+      }
+      const trimmedNote = (line.note ?? '').trim();
+      if (trimmedNote.length > ORDER_LIMITS.MAX_ITEM_NOTE_LEN) {
+        itemNoteErrors[line.itemId] = `Note for ${menuItem.name} must be ${ORDER_LIMITS.MAX_ITEM_NOTE_LEN} characters or fewer.`;
+      }
+
+      const unitPriceInr = Math.round(menuItem.price);
+      const lineTotalInr = unitPriceInr * line.qty;
+      totalUnits += line.qty;
+      totalInr += lineTotalInr;
+
+      itemSnapshots.push({
+        itemId: menuItem.id,
+        name: menuItem.name,
+        unitPriceInr,
+        qty: line.qty,
+        lineTotalInr,
+        note: trimmedNote,
+      });
+    }
+
+    if (Object.keys(itemNoteErrors).length > 0) {
+      fieldErrors.itemNotes = itemNoteErrors;
+      if (!fieldErrors.items) {
+        fieldErrors.items = 'One or more item notes are too long.';
+      }
+    }
+
+    if (!fieldErrors.items && totalUnits > ORDER_LIMITS.MAX_TOTAL_UNITS) {
+      fieldErrors.items = `Maximum ${ORDER_LIMITS.MAX_TOTAL_UNITS} items per order (currently ${totalUnits}).`;
+    }
+    if (!fieldErrors.items && totalInr > ORDER_LIMITS.MAX_ORDER_AMOUNT_INR) {
+      fieldErrors.items = `Maximum order total is ${formatRupees(ORDER_LIMITS.MAX_ORDER_AMOUNT_INR)}.`;
+    }
+  }
+
+  // 7. Per-device cooldown
+  if (cooldownSeconds > 0 && input.lastDeviceOrderAt) {
+    const lastMs = Date.parse(input.lastDeviceOrderAt);
+    if (Number.isFinite(lastMs)) {
+      const elapsedSec = (now.getTime() - lastMs) / 1000;
+      if (elapsedSec >= 0 && elapsedSec < cooldownSeconds) {
+        const remaining = Math.ceil(cooldownSeconds - elapsedSec);
+        fieldErrors.cooldown = `Please wait ${remaining}s before placing another order.`;
+      }
+    }
+  }
+
+  // 8. Max concurrent "new" orders per table
+  if (table && !fieldErrors.tableId) {
+    const openSession = getOpenSessionForTable(state, table.id);
+    if (openSession) {
+      const openNewCount = state.orders.filter(
+        (o) => o.sessionId === openSession.id && o.status === 'new'
+      ).length;
+      if (openNewCount >= maxNewOrdersPerTable) {
+        fieldErrors.tableId = `${table.label} already has ${maxNewOrdersPerTable} new orders waiting. Please wait for staff to start preparing them.`;
+      }
+    }
+  }
+
+  const firstError =
+    fieldErrors.tableId ??
+    fieldErrors.seat ??
+    fieldErrors.tableCode ??
+    fieldErrors.guestName ??
+    fieldErrors.orderNote ??
+    fieldErrors.items ??
+    fieldErrors.cooldown;
+
+  if (firstError || !table || !nameResult.ok) {
+    return {
+      ok: false,
+      error: firstError ?? 'Could not place order.',
+      fieldErrors,
+    };
+  }
+
+  const nowIso = now.toISOString();
+  const orderNumber = state.counters.nextOrderNumber;
+  const notificationNumber = state.counters.nextNotificationNumber;
+  let sessionNumber = state.counters.nextSessionNumber;
+
+  const orderId = `ORD-${orderNumber}`;
+  const notificationId = `NTF-${notificationNumber}`;
+
+  const existingSession = getOpenSessionForTable(state, table.id);
+  let session: TableSession;
+  let nextSessions: TableSession[];
+
+  if (existingSession) {
+    session = {
+      ...existingSession,
+      orderIds: [...existingSession.orderIds, orderId],
+    };
+    nextSessions = state.sessions.map((s) => (s.id === existingSession.id ? session : s));
+  } else {
+    session = {
+      id: `SES-${sessionNumber}`,
+      tableId: table.id,
+      openedAt: nowIso,
+      closedAt: null,
+      orderIds: [orderId],
+    };
+    sessionNumber += 1;
+    nextSessions = [...state.sessions, session];
+  }
+
+  const order: DiningOrder = {
+    id: orderId,
+    sessionId: session.id,
+    tableId: table.id,
+    tableLabel: table.label,
+    seat: resolvedSeat,
+    guestName: nameResult.value,
+    items: itemSnapshots,
+    orderNote,
+    totalUnits,
+    totalInr,
+    status: 'new',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    readyAt: null,
+    servedAt: null,
+    cancelledAt: null,
+    cancelledBy: null,
+    history: [{ status: 'new', at: nowIso, actor: 'customer' }],
+    deviceId: input.deviceId ?? null,
+  };
+
+  const itemsSummary = formatItemsSummary(itemSnapshots);
+  const heading = formatOrderHeading(table.label, resolvedSeat, nameResult.value);
+  const notification: DiningNotification = {
+    id: notificationId,
+    kind: 'new_order',
+    orderId: order.id,
+    tableId: table.id,
+    tableLabel: table.label,
+    seat: resolvedSeat,
+    guestName: nameResult.value,
+    itemsSummary,
+    totalInr,
+    message: `New order · ${heading} · ${itemsSummary} · ${formatRupees(totalInr)}`,
+    createdAt: nowIso,
+    seen: false,
+  };
+
+  const nextState: DiningState = {
+    version: 1,
+    orders: [...state.orders, order],
+    sessions: nextSessions,
+    notifications: [notification, ...state.notifications],
+    counters: {
+      nextOrderNumber: orderNumber + 1,
+      nextSessionNumber: sessionNumber,
+      nextNotificationNumber: notificationNumber + 1,
+    },
+  };
+
+  return {
+    ok: true,
+    state: nextState,
+    value: { order, session, notification },
+  };
+}
+
+export function canTransitionOrderStatus(
+  from: OrderStatus,
+  to: OrderStatus,
+  actor: ActorRole
+): boolean {
+  const allowed =
+    actor === 'staff'
+      ? ALLOWED_STAFF_TRANSITIONS[from]
+      : ALLOWED_CUSTOMER_TRANSITIONS[from];
+  return allowed.includes(to);
+}
+
+export function transitionOrderStatus(
+  state: DiningState,
+  orderId: string,
+  nextStatus: OrderStatus,
+  actor: ActorRole,
+  now: Date
+): EngineResult<{ order: DiningOrder; notification: DiningNotification | null }> {
+  const existing = state.orders.find((o) => o.id === orderId);
+  if (!existing) {
+    return { ok: false, error: `Order ${orderId} was not found.` };
+  }
+
+  if (!canTransitionOrderStatus(existing.status, nextStatus, actor)) {
+    if (actor === 'customer' && nextStatus === 'cancelled') {
+      return {
+        ok: false,
+        error: 'Orders can only be cancelled while they are still New.',
+      };
+    }
+    return {
+      ok: false,
+      error: `Cannot move order from ${existing.status} to ${nextStatus}.`,
+    };
+  }
+
+  const nowIso = now.toISOString();
+  const updatedOrder: DiningOrder = {
+    ...existing,
+    status: nextStatus,
+    updatedAt: nowIso,
+    readyAt: nextStatus === 'ready' ? nowIso : existing.readyAt,
+    servedAt: nextStatus === 'served' ? nowIso : existing.servedAt,
+    cancelledAt: nextStatus === 'cancelled' ? nowIso : existing.cancelledAt,
+    cancelledBy: nextStatus === 'cancelled' ? actor : existing.cancelledBy,
+    history: [...existing.history, { status: nextStatus, at: nowIso, actor }],
+  };
+
+  let notification: DiningNotification | null = null;
+  let nextNotificationNumber = state.counters.nextNotificationNumber;
+  let nextNotifications = state.notifications;
+
+  if (actor === 'customer' && nextStatus === 'cancelled') {
+    const heading = formatOrderHeading(
+      existing.tableLabel,
+      existing.seat,
+      existing.guestName
+    );
+    notification = {
+      id: `NTF-${nextNotificationNumber}`,
+      kind: 'order_cancelled',
+      orderId: existing.id,
+      tableId: existing.tableId,
+      tableLabel: existing.tableLabel,
+      seat: existing.seat,
+      guestName: existing.guestName,
+      itemsSummary: formatItemsSummary(existing.items),
+      totalInr: existing.totalInr,
+      message: `Cancelled by guest · ${heading} · ${existing.id}`,
+      createdAt: nowIso,
+      seen: false,
+    };
+    nextNotificationNumber += 1;
+    nextNotifications = [notification, ...state.notifications];
+  } else if (nextStatus === 'ready') {
+    const heading = formatOrderHeading(
+      existing.tableLabel,
+      existing.seat,
+      existing.guestName
+    );
+    notification = {
+      id: `NTF-${nextNotificationNumber}`,
+      kind: 'order_ready',
+      orderId: existing.id,
+      tableId: existing.tableId,
+      tableLabel: existing.tableLabel,
+      seat: existing.seat,
+      guestName: existing.guestName,
+      itemsSummary: formatItemsSummary(existing.items),
+      totalInr: existing.totalInr,
+      message: `Ready to serve · ${heading} · ${existing.id}`,
+      createdAt: nowIso,
+      seen: false,
+    };
+    nextNotificationNumber += 1;
+    nextNotifications = [notification, ...state.notifications];
+  }
+
+  const nextState: DiningState = {
+    ...state,
+    orders: state.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
+    notifications: nextNotifications,
+    counters: {
+      ...state.counters,
+      nextNotificationNumber,
+    },
+  };
+
+  return {
+    ok: true,
+    state: nextState,
+    value: { order: updatedOrder, notification },
+  };
+}
+
+export function closeTableSession(
+  state: DiningState,
+  tableId: string,
+  now: Date
+): EngineResult<{ session: TableSession }> {
+  const openSession = getOpenSessionForTable(state, tableId);
+  if (!openSession) {
+    return { ok: false, error: 'This table has no open session.' };
+  }
+
+  const sessionOrders = state.orders.filter((o) => o.sessionId === openSession.id);
+  const openOrders = sessionOrders.filter((o) => isOpenOrderStatus(o.status));
+  if (openOrders.length > 0) {
+    const count = openOrders.length;
+    return {
+      ok: false,
+      error: `Cannot close table while ${count} ${count === 1 ? 'order is' : 'orders are'} still open. Serve or cancel ${count === 1 ? 'it' : 'them'} first.`,
+    };
+  }
+
+  const closedSession: TableSession = {
+    ...openSession,
+    closedAt: now.toISOString(),
+  };
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      sessions: state.sessions.map((s) =>
+        s.id === openSession.id ? closedSession : s
+      ),
+    },
+    value: { session: closedSession },
+  };
+}
+
+export function markNotificationSeen(
+  state: DiningState,
+  notificationId: string
+): DiningState {
+  return {
+    ...state,
+    notifications: state.notifications.map((n) =>
+      n.id === notificationId ? { ...n, seen: true } : n
+    ),
+  };
+}
+
+export function markAllNotificationsSeen(state: DiningState): DiningState {
+  return {
+    ...state,
+    notifications: state.notifications.map((n) =>
+      n.seen ? n : { ...n, seen: true }
+    ),
+  };
+}
+
+export function countUnreadNotifications(state: DiningState): number {
+  let count = 0;
+  for (const n of state.notifications) {
+    if (!n.seen) count += 1;
+  }
+  return count;
+}
+
+export function deriveTableState(
+  state: DiningState,
+  table: TableConfig
+): DerivedTableState {
+  const session = getOpenSessionForTable(state, table.id);
+  if (!session) {
+    return {
+      table,
+      session: null,
+      orders: [],
+      openOrders: [],
+      status: 'available',
+      newOrderCount: 0,
+      preparingOrderCount: 0,
+      readyOrderCount: 0,
+      servedOrderCount: 0,
+      openOrderCount: 0,
+      sessionTotalInr: 0,
+      latestActiveOrder: null,
+    };
+  }
+
+  const orders = state.orders
+    .filter((o) => o.sessionId === session.id)
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+
+  let newOrderCount = 0;
+  let preparingOrderCount = 0;
+  let readyOrderCount = 0;
+  let servedOrderCount = 0;
+  let sessionTotalInr = 0;
+  const openOrders: DiningOrder[] = [];
+
+  for (const order of orders) {
+    if (order.status !== 'cancelled') {
+      sessionTotalInr += order.totalInr;
+    }
+    if (order.status === 'new') {
+      newOrderCount += 1;
+      openOrders.push(order);
+    } else if (order.status === 'preparing') {
+      preparingOrderCount += 1;
+      openOrders.push(order);
+    } else if (order.status === 'ready') {
+      readyOrderCount += 1;
+      openOrders.push(order);
+    } else if (order.status === 'served') {
+      servedOrderCount += 1;
+    }
+  }
+
+  let status: TableVisualState = 'occupied';
+  if (readyOrderCount > 0) {
+    status = 'ready_to_serve';
+  } else if (newOrderCount > 0 || preparingOrderCount > 0) {
+    status = 'order_active';
+  }
+
+  const latestActiveOrder =
+    openOrders.length > 0 ? openOrders[openOrders.length - 1] : null;
+
+  return {
+    table,
+    session,
+    orders,
+    openOrders,
+    status,
+    newOrderCount,
+    preparingOrderCount,
+    readyOrderCount,
+    servedOrderCount,
+    openOrderCount: openOrders.length,
+    sessionTotalInr,
+    latestActiveOrder,
+  };
+}
+
+export function deriveAllTableStates(
+  state: DiningState,
+  tables: readonly TableConfig[] = TABLES
+): DerivedTableState[] {
+  return tables.map((table) => deriveTableState(state, table));
+}
+
+export function computeRoomKpis(
+  state: DiningState,
+  now: Date,
+  tables: readonly TableConfig[] = TABLES
+): RoomKpis {
+  const tableStates = deriveAllTableStates(state, tables);
+  const tablesOccupied = tableStates.filter((t) => t.session !== null).length;
+
+  let activeOrders = 0;
+  let ordersToday = 0;
+  let revenueTodayInr = 0;
+  let prepTotalMs = 0;
+  let prepCount = 0;
+
+  for (const order of state.orders) {
+    if (isOpenOrderStatus(order.status)) {
+      activeOrders += 1;
+    }
+
+    const createdDate = new Date(order.createdAt);
+    if (!Number.isFinite(createdDate.getTime())) continue;
+    if (!isSameLocalDay(createdDate, now)) continue;
+
+    ordersToday += 1;
+
+    if (order.status === 'served') {
+      revenueTodayInr += order.totalInr;
+    }
+
+    const finishIso = order.readyAt ?? order.servedAt;
+    if (finishIso) {
+      const finishMs = Date.parse(finishIso);
+      if (Number.isFinite(finishMs) && finishMs >= createdDate.getTime()) {
+        prepTotalMs += finishMs - createdDate.getTime();
+        prepCount += 1;
+      }
+    }
+  }
+
+  const avgPrepMinutes =
+    prepCount > 0 ? Math.round((prepTotalMs / prepCount / 60_000) * 10) / 10 : null;
+
+  return {
+    activeOrders,
+    tablesOccupied,
+    tablesTotal: tables.length,
+    ordersToday,
+    revenueTodayInr,
+    avgPrepMinutes,
+  };
+}
+
+export function findOrderByIdAndTable(
+  state: DiningState,
+  orderId: string,
+  tableId: string
+): DiningOrder | null {
+  const normalizedId = orderId.trim().toUpperCase();
+  if (!normalizedId) return null;
+  return (
+    state.orders.find(
+      (o) => o.id.toUpperCase() === normalizedId && o.tableId === tableId
+    ) ?? null
+  );
+}
+
+export function getDeviceOrdersForCurrentSession(
+  state: DiningState,
+  tableId: string,
+  deviceOrderIds: readonly string[]
+): DiningOrder[] {
+  const session = getOpenSessionForTable(state, tableId);
+  if (!session) return [];
+  const idSet = new Set(deviceOrderIds);
+  return state.orders
+    .filter((o) => o.sessionId === session.id && idSet.has(o.id))
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
+export function formatTimeAgo(iso: string, now: Date): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return 'just now';
+  const diffSec = Math.max(0, Math.floor((now.getTime() - ms) / 1000));
+  if (diffSec < 45) return 'just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay}d ago`;
+}
+
+export function formatElapsedCompact(iso: string, now: Date): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return '0m';
+  const diffMin = Math.max(0, Math.floor((now.getTime() - ms) / 60_000));
+  if (diffMin < 1) return '<1m';
+  if (diffMin < 60) return `${diffMin}m`;
+  const hr = Math.floor(diffMin / 60);
+  const rem = diffMin % 60;
+  return rem === 0 ? `${hr}h` : `${hr}h ${rem}m`;
+}
+
+export function formatClockTime(iso: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  return date.toLocaleTimeString('en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+export function getNextStaffStatus(status: OrderStatus): OrderStatus | null {
+  switch (status) {
+    case 'new':
+      return 'preparing';
+    case 'preparing':
+      return 'ready';
+    case 'ready':
+      return 'served';
+    default:
+      return null;
+  }
+}
+
+export function getStaffActionLabel(status: OrderStatus): string | null {
+  switch (status) {
+    case 'new':
+      return 'Start preparing';
+    case 'preparing':
+      return 'Mark ready';
+    case 'ready':
+      return 'Mark served';
+    default:
+      return null;
+  }
+}
