@@ -715,14 +715,29 @@ export default function ScrollStoryView({
                     aria-expanded={mobileCardOpen}
                     aria-controls={`story-beat-card-${id}`}
                     onClick={() => setMobileCardOpen((open) => !open)}
-                    className="lg:hidden pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#d0a473]/45 bg-[#0b0e14]/92 hover:border-[#e8be84] hover:bg-[#131823] px-4 py-2 text-[13px] font-bold tracking-[0.04em] text-white shadow-[0_14px_34px_rgba(0,0,0,0.5)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84] motion-reduce:transition-none"
+                    className={`group lg:hidden pointer-events-auto inline-flex min-h-[44px] items-center gap-3 rounded-full border pl-5 pr-2.5 py-1.5 whitespace-nowrap shrink-0 shadow-[inset_0_1px_0_rgba(255,235,205,0.16),0_14px_34px_rgba(0,0,0,0.58)] transition-[transform,border-color,background-color] duration-150 ease-out hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84] motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${
+                      mobileCardOpen
+                        ? 'border-[#e8be84]/75 bg-[linear-gradient(180deg,rgba(42,30,19,0.96)_0%,rgba(16,13,10,0.97)_100%)]'
+                        : 'border-[#d0a473]/45 bg-[linear-gradient(180deg,rgba(26,21,16,0.92)_0%,rgba(11,13,18,0.96)_100%)] hover:border-[#e8be84]/80'
+                    }`}
                   >
-                    <span>Ingredients</span>
-                    {mobileCardOpen ? (
-                      <ChevronDown className="w-4 h-4 text-[#e8be84]" aria-hidden="true" />
-                    ) : (
-                      <ChevronUp className="w-4 h-4 text-[#e8be84]" aria-hidden="true" />
-                    )}
+                    <span className="text-[11.5px] font-semibold uppercase tracking-[0.18em] text-[#f6eee3]">
+                      Ingredients
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors duration-150 motion-reduce:transition-none ${
+                        mobileCardOpen
+                          ? 'border-[#e8be84] bg-[#d0a473] text-[#14100a]'
+                          : 'border-[#d0a473]/40 bg-[#d0a473]/14 text-[#e8be84] group-hover:bg-[#d0a473]/24'
+                      }`}
+                    >
+                      {mobileCardOpen ? (
+                        <ChevronDown className="w-3.5 h-3.5 stroke-[2.3]" />
+                      ) : (
+                        <ChevronUp className="w-3.5 h-3.5 stroke-[2.3]" />
+                      )}
+                    </span>
                   </button>
                 </div>
 
