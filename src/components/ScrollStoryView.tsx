@@ -734,57 +734,96 @@ export default function ScrollStoryView({
                   </div>
                   </div>
 
-                  {/* Mobile & Tablet (<1024px) royal double-bracket toggle button matching reference */}
-                  <button
-                    type="button"
-                    data-testid={`story-ingredients-toggle-${id}`}
-                    aria-expanded={mobileCardOpen}
-                    aria-controls={`story-beat-card-${id}`}
-                    onClick={() => setMobileCardOpen((open) => !open)}
-                    className={`group lg:hidden pointer-events-auto relative inline-flex min-h-[44px] items-center justify-center rounded-none px-7 py-2.5 whitespace-nowrap shrink-0 font-editorial text-[16.5px] font-medium tracking-[0.07em] transition-[color,background,transform,box-shadow] duration-150 ease-out active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e8be84] motion-reduce:transition-none ${
-                      mobileCardOpen
-                        ? 'bg-[linear-gradient(135deg,rgba(62,43,21,0.88)_0%,rgba(18,14,10,0.94)_100%)] text-[#f7dca8] shadow-[inset_0_0_22px_rgba(232,190,132,0.16),0_14px_34px_rgba(0,0,0,0.55)]'
-                        : 'bg-[linear-gradient(135deg,rgba(26,19,12,0.72)_0%,rgba(10,12,17,0.84)_100%)] text-[#fbf2e2] shadow-[inset_0_0_18px_rgba(208,164,115,0.08),0_12px_30px_rgba(0,0,0,0.48)] hover:text-[#f7dca8] hover:shadow-[inset_0_0_22px_rgba(232,190,132,0.14),0_14px_34px_rgba(0,0,0,0.55)]'
-                    }`}
-                  >
-                    {/* Top-right royal outer & inner corner brackets */}
-                    <span
-                      aria-hidden="true"
-                      className={`pointer-events-none absolute top-0 right-0 h-[15px] w-[22px] border-t-[1.5px] border-r-[1.5px] transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
+                  {/* Mobile & Tablet (<1024px) compact action bar: royal Ingredients button + Add to cart + 3D */}
+                  <div className="lg:hidden pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2.5">
+                    <button
+                      type="button"
+                      data-testid={`story-ingredients-toggle-${id}`}
+                      aria-expanded={mobileCardOpen}
+                      aria-controls={`story-beat-card-${id}`}
+                      onClick={() => setMobileCardOpen((open) => !open)}
+                      className={`group relative inline-flex min-h-[36px] sm:min-h-[38px] items-center justify-center rounded-none px-3.5 sm:px-4 py-1.5 whitespace-nowrap shrink-0 font-editorial text-[12.5px] sm:text-[13.5px] font-medium tracking-[0.06em] transition-[color,background,transform,box-shadow] duration-150 ease-out active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e8be84] motion-reduce:transition-none ${
                         mobileCardOpen
-                          ? 'border-[#f5d393]'
-                          : 'border-[#e8be84] group-hover:border-[#f5d393] group-hover:translate-x-[1px] group-hover:-translate-y-[1px]'
+                          ? 'bg-[linear-gradient(135deg,rgba(62,43,21,0.88)_0%,rgba(18,14,10,0.94)_100%)] text-[#f7dca8] shadow-[inset_0_0_20px_rgba(232,190,132,0.16),0_12px_26px_rgba(0,0,0,0.5)]'
+                          : 'bg-[linear-gradient(135deg,rgba(26,19,12,0.72)_0%,rgba(10,12,17,0.84)_100%)] text-[#fbf2e2] shadow-[inset_0_0_16px_rgba(208,164,115,0.08),0_10px_24px_rgba(0,0,0,0.45)] hover:text-[#f7dca8] hover:shadow-[inset_0_0_20px_rgba(232,190,132,0.14),0_12px_26px_rgba(0,0,0,0.5)]'
                       }`}
-                    />
-                    <span
-                      aria-hidden="true"
-                      className={`pointer-events-none absolute top-[3.5px] right-[3.5px] h-[8px] w-[12px] border-t border-r transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
-                        mobileCardOpen
-                          ? 'border-[#f5d393]/75'
-                          : 'border-[#d0a473]/55 group-hover:border-[#f5d393]/75 group-hover:translate-x-[1px] group-hover:-translate-y-[1px]'
-                      }`}
-                    />
+                    >
+                      {/* Top-right royal outer & inner corner brackets */}
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute top-0 right-0 h-[11px] w-[16px] border-t-[1.5px] border-r-[1.5px] transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
+                          mobileCardOpen
+                            ? 'border-[#f5d393]'
+                            : 'border-[#e8be84] group-hover:border-[#f5d393] group-hover:translate-x-[1px] group-hover:-translate-y-[1px]'
+                        }`}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute top-[2.5px] right-[2.5px] h-[6px] w-[9px] border-t border-r transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
+                          mobileCardOpen
+                            ? 'border-[#f5d393]/75'
+                            : 'border-[#d0a473]/55 group-hover:border-[#f5d393]/75 group-hover:translate-x-[1px] group-hover:-translate-y-[1px]'
+                        }`}
+                      />
 
-                    {/* Bottom-left royal outer & inner corner brackets */}
-                    <span
-                      aria-hidden="true"
-                      className={`pointer-events-none absolute bottom-0 left-0 h-[15px] w-[22px] border-b-[1.5px] border-l-[1.5px] transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
-                        mobileCardOpen
-                          ? 'border-[#f5d393]'
-                          : 'border-[#e8be84] group-hover:border-[#f5d393] group-hover:-translate-x-[1px] group-hover:translate-y-[1px]'
-                      }`}
-                    />
-                    <span
-                      aria-hidden="true"
-                      className={`pointer-events-none absolute bottom-[3.5px] left-[3.5px] h-[8px] w-[12px] border-b border-l transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
-                        mobileCardOpen
-                          ? 'border-[#f5d393]/75'
-                          : 'border-[#d0a473]/55 group-hover:border-[#f5d393]/75 group-hover:-translate-x-[1px] group-hover:translate-y-[1px]'
-                      }`}
-                    />
+                      {/* Bottom-left royal outer & inner corner brackets */}
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute bottom-0 left-0 h-[11px] w-[16px] border-b-[1.5px] border-l-[1.5px] transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
+                          mobileCardOpen
+                            ? 'border-[#f5d393]'
+                            : 'border-[#e8be84] group-hover:border-[#f5d393] group-hover:-translate-x-[1px] group-hover:translate-y-[1px]'
+                        }`}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute bottom-[2.5px] left-[2.5px] h-[6px] w-[9px] border-b border-l transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
+                          mobileCardOpen
+                            ? 'border-[#f5d393]/75'
+                            : 'border-[#d0a473]/55 group-hover:border-[#f5d393]/75 group-hover:-translate-x-[1px] group-hover:translate-y-[1px]'
+                        }`}
+                      />
 
-                    <span>Ingredients</span>
-                  </button>
+                      <span>Ingredients</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid={`story-mobile-add-${id}`}
+                      onClick={() => handleAdd(id)}
+                      aria-label={`Add ${item.name} to cart`}
+                      className="inline-flex min-h-[36px] sm:min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-[#d0a473] hover:bg-[#dbb283] px-3.5 sm:px-4 py-1.5 text-[12px] sm:text-[12.5px] font-bold text-[#14100a] whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none"
+                    >
+                      {added ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+                          <span>Added to cart</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+                          <span>Add to cart</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid={`story-mobile-3d-${id}`}
+                      onClick={() => onOpenInShowcase(id)}
+                      aria-label={`Open ${item.name} in 3D studio`}
+                      className="inline-flex min-h-[36px] sm:min-h-[38px] items-center gap-1 rounded-lg border border-white/14 bg-white/[0.05] hover:bg-white/[0.12] px-2.5 sm:px-3 py-1.5 text-[11.5px] sm:text-[12px] font-semibold text-white/90 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84]"
+                    >
+                      <span>3D</span>
+                      <ArrowUpRight className="w-3 h-3 text-[#e8be84]" aria-hidden="true" />
+                    </button>
+
+                    {qty > 0 && (
+                      <span className="text-[11px] font-semibold text-[#e8be84] whitespace-nowrap tabular-nums">
+                        {qty} in bag
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {/* Active starting chapter subtle scroll hint (desktop) */}
