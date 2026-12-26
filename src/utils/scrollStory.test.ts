@@ -42,13 +42,17 @@ test('computeStorySpinDeg rotates 0..360 and freezes under reduced motion', () =
   assert.equal(computeStorySpinDeg(0.75, true), 0);
 });
 
-test('computeStoryExplode opens layers smoothly, holds, and closes cleanly', () => {
+test('computeStoryExplode opens layers smoothly on desktop and stays assembled on mobile/tablet', () => {
   assert.equal(computeStoryExplode(0.05, false), 0);
   assert.ok(computeStoryExplode(0.26, false) > 0.4 && computeStoryExplode(0.26, false) < 0.6);
-  assert.equal(computeStoryExplode(0.55, false), 1);
+  assert.equal(computeStoryExplode(0.55, false, 1440), 1);
+  assert.equal(computeStoryExplode(0.55, false, 1024), 1);
   assert.ok(computeStoryExplode(0.86, false) > 0.4 && computeStoryExplode(0.86, false) < 0.6);
   assert.equal(computeStoryExplode(0.99, false), 0);
   assert.equal(computeStoryExplode(0.55, true), 0);
+  assert.equal(computeStoryExplode(0.55, false, 390), 0);
+  assert.equal(computeStoryExplode(0.45, false, 768), 0);
+  assert.equal(computeStoryExplode(0.55, false, 1023), 0);
 });
 
 test('computeOverallStoryProgress maps chapter index + progress to [0..1]', () => {

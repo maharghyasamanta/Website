@@ -66,11 +66,18 @@ export function computeStorySpinDeg(progress: number, reducedMotion: boolean): n
 }
 
 /**
- * Smoothly explodes layers open across INGREDIENTS -> TASTE, holds them open
- * so internal anatomy is easy to inspect, then gently re-assembles toward PRICE end.
+ * Smoothly explodes layers open across INGREDIENTS -> TASTE on desktop (>= 1024px),
+ * holds them open so internal anatomy is easy to inspect, then gently re-assembles
+ * toward PRICE end. Disabled on mobile & tablet (< 1024px) and under reduced motion
+ * so items remain cleanly assembled while rotating 360°.
  */
-export function computeStoryExplode(progress: number, reducedMotion: boolean): number {
+export function computeStoryExplode(
+  progress: number,
+  reducedMotion: boolean,
+  viewportWidth: number = 1440
+): number {
   if (reducedMotion) return 0;
+  if (Number.isFinite(viewportWidth) && viewportWidth < 1024) return 0;
   const p = clamp01(progress);
   if (p <= 0.1) return 0;
   if (p < 0.42) {

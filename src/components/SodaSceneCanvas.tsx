@@ -1511,7 +1511,13 @@ export default function SodaSceneCanvas({
       bengaliRig.setTableModeAmount(st.tableBlend);
 
       // Smooth exploded-view separation + rising dum steam + inertial cola slosh from table rotation
-      const targetExplode = storyActive ? storyCtrl!.explode : st.exploded ? 1 : 0;
+      const targetExplode = storyActive
+        ? viewW >= 1024
+          ? storyCtrl!.explode
+          : 0
+        : st.exploded
+        ? 1
+        : 0;
       const isReducedMotion =
         typeof window !== 'undefined' &&
         window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;

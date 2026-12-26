@@ -88,7 +88,7 @@ export default function Header({
       {/* Zone 2: Clean unboxed navigation links */}
       <nav
         aria-label="Primary"
-        className="pointer-events-auto hidden md:flex items-center gap-6 lg:gap-8"
+        className="pointer-events-auto hidden lg:flex items-center gap-6 xl:gap-8"
       >
         {NAV_LINKS.map((item) => {
           const isActive = activeSection === item.id;

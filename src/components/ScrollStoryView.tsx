@@ -241,9 +241,10 @@ export default function ScrollStoryView({
                 setActiveBeat(nextBeat);
               }
 
+              const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1440;
               storyControlRef.current.active = true;
               storyControlRef.current.spinDeg = computeStorySpinDeg(p, reducedMotion);
-              storyControlRef.current.explode = computeStoryExplode(p, reducedMotion);
+              storyControlRef.current.explode = computeStoryExplode(p, reducedMotion, viewportWidth);
               storyWakeRef.current?.(650);
 
               if (railFillRef.current) {
@@ -639,9 +640,18 @@ export default function ScrollStoryView({
                         </div>
                       </div>
                       <p className="text-[11.5px] text-white/50 pt-2">
-                        {reducedMotion
-                          ? 'Scroll down to view price and pack options.'
-                          : 'Layers open as you scroll — inspect every note in 360°.'}
+                        {reducedMotion ? (
+                          'Scroll down to view price and pack options.'
+                        ) : (
+                          <>
+                            <span className="lg:hidden">
+                              Rotate as you scroll — inspect every angle in 360°.
+                            </span>
+                            <span className="hidden lg:inline">
+                              Layers open as you scroll — inspect every note in 360°.
+                            </span>
+                          </>
+                        )}
                       </p>
                     </div>
 
