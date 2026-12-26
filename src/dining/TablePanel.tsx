@@ -194,7 +194,7 @@ export default function TablePanel({
             onClick={() => onCloseTable(tableState.table.id)}
             className="w-full min-h-[42px] rounded-full border border-[#cf9e61]/55 bg-white/10 hover:bg-white/18 px-4 py-2 text-xs font-bold uppercase tracking-wider text-white cursor-pointer"
           >
-            Close table
+            Bill out
           </button>
         </div>
       )}

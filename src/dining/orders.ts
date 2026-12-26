@@ -889,7 +889,7 @@ export function closeTableSession(
     const count = openOrders.length;
     return {
       ok: false,
-      error: `Cannot close table while ${count} ${count === 1 ? 'order is' : 'orders are'} still open. Serve or cancel ${count === 1 ? 'it' : 'them'} first.`,
+      error: `Cannot bill out while ${count} ${count === 1 ? 'order is' : 'orders are'} still open. Serve or cancel ${count === 1 ? 'it' : 'them'} first.`,
     };
   }
 

@@ -158,7 +158,7 @@
 │                                                                                 │
 │  Tab 1 (Live Room): [5 KPI Cards] + [Interactive Floor Plan] + [Table Panel]    │
 │  Tab 2 (Kitchen):   [New] | [Preparing] | [Ready] | [Served] Kanban Columns     │
-│  Tab 3 (Tables):    [4 Table Cards w/ ID: T#-XXXX + Close Table] + [QR Print]   │
+│  Tab 3 (Tables):    [4 Table Cards w/ ID: T#-XXXX + Bill Out] + [QR Print]      │
 │  Tab 4 (Prices):    [Menu Pricing Grid w/ ₹ Input, Save, Custom tag, Reset All] │
 │  ────────────────────────────────────────────────────────────────────────────── │
 │  DELIVERED ORDER HISTORY (Always visible at bottom)       [N orders] [₹Revenue] │
@@ -342,7 +342,7 @@ DiningPreferences (`resutoran_v1_dining_prefs`)
 - **Unique Rotating Table ID Generator**:
   - Alphabet: `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (32 ambiguity-free characters).
   - Format: `T<TableNum>-<4-char Knuth multiplicative hash of sequence counter>`.
-  - Guarantee: `allocateNextTableId()` advances sequence tokens until the candidate differs from both the previous table ID and every other active table's ID, triggered automatically on `nextStatus === 'served'` or `closeTableSession()`.
+  - Guarantee: `allocateNextTableId()` advances sequence tokens until the candidate differs from both the previous table ID and every other active table's ID, triggered automatically on `nextStatus === 'served'` or **Bill out** (`closeTableSession()`).
 - **Validation & Anti-Spam Guardrails**:
   - Item quantity: `1`–`20` per line; max `25` units and `₹25,000` per order; guest name `≤40` Unicode-letter/punctuation chars; item note `≤120` chars; order note `≤200` chars; `15s` per-device cooldown; max `3` concurrent `new` orders per table; menu prices `₹1`–`₹9,999` integer INR.
 - **Verification Gates**:
@@ -354,3 +354,5 @@ DiningPreferences (`resutoran_v1_dining_prefs`)
 ## 6. Upcoming Website Upgrades & Feature Log
 
 This file is the living architecture and design blueprint for Resutoran inside the repository. As upcoming features are designed and implemented on the website, this document will be incrementally updated alongside each change.
+
+- **Restaurant View — "Bill out" Table Settlement**: Replaced `"Close table"` with `"Bill out"` across the Live Room `TablePanel` and `Tables` tab session cards, displaying the settled `₹` total in the confirmation notice upon freeing the table and rotating its unique `T#-XXXX` ID (and aligning open-order block messages with `"Cannot bill out while..."`).

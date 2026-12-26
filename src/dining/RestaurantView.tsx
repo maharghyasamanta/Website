@@ -172,13 +172,17 @@ export default function RestaurantView({
   const handleCloseTable = (tableId: string) => {
     setPanelError(null);
     setTableNotice(null);
+    const current = tableStates.find((t) => t.table.id === tableId);
+    const billedTotal = current?.sessionTotalInr ?? 0;
     const res = onCloseTable(tableId);
     if (!res.ok) {
       setPanelError(res.error);
       return;
     }
-    const label = tableStates.find((t) => t.table.id === tableId)?.table.label ?? tableId;
-    setTableNotice(`${label} session closed, table is now free, and its unique ID has been rotated.`);
+    const label = current?.table.label ?? tableId;
+    setTableNotice(
+      `${label} billed out (${formatRupees(billedTotal)}). Table is now free and its unique ID has been rotated.`
+    );
   };
 
   const handleViewTable = (tableId: string, notificationId: string) => {
@@ -339,7 +343,7 @@ export default function RestaurantView({
                         onClick={() => handleCloseTable(ts.table.id)}
                         className="min-h-[34px] rounded-full border border-[#cf9e61]/55 bg-white/10 hover:bg-white/18 px-3.5 py-1 text-xs font-bold text-white cursor-pointer"
                       >
-                        Close table
+                        Bill out
                       </button>
                     )}
                   </div>
