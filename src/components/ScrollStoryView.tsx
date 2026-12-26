@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { ArrowDown, ArrowUpRight, Check, ChevronDown, ChevronUp, Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Check, Plus, X } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { formatInr } from '../three/sodaPhysics';
@@ -708,36 +708,56 @@ export default function ScrollStoryView({
                   </div>
                   </div>
 
-                  {/* Mobile & Tablet (<1024px) toggle button to show/hide Ingredients & chapter beats */}
+                  {/* Mobile & Tablet (<1024px) royal double-bracket toggle button matching reference */}
                   <button
                     type="button"
                     data-testid={`story-ingredients-toggle-${id}`}
                     aria-expanded={mobileCardOpen}
                     aria-controls={`story-beat-card-${id}`}
                     onClick={() => setMobileCardOpen((open) => !open)}
-                    className={`group lg:hidden pointer-events-auto inline-flex min-h-[44px] items-center gap-3 rounded-full border pl-5 pr-2.5 py-1.5 whitespace-nowrap shrink-0 shadow-[inset_0_1px_0_rgba(255,235,205,0.16),0_14px_34px_rgba(0,0,0,0.58)] transition-[transform,border-color,background-color] duration-150 ease-out hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84] motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${
+                    className={`group lg:hidden pointer-events-auto relative inline-flex min-h-[44px] items-center justify-center rounded-none px-7 py-2.5 whitespace-nowrap shrink-0 font-editorial text-[16.5px] font-medium tracking-[0.07em] transition-[color,background,transform,box-shadow] duration-150 ease-out active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e8be84] motion-reduce:transition-none ${
                       mobileCardOpen
-                        ? 'border-[#e8be84]/75 bg-[linear-gradient(180deg,rgba(42,30,19,0.96)_0%,rgba(16,13,10,0.97)_100%)]'
-                        : 'border-[#d0a473]/45 bg-[linear-gradient(180deg,rgba(26,21,16,0.92)_0%,rgba(11,13,18,0.96)_100%)] hover:border-[#e8be84]/80'
+                        ? 'bg-[linear-gradient(135deg,rgba(62,43,21,0.88)_0%,rgba(18,14,10,0.94)_100%)] text-[#f7dca8] shadow-[inset_0_0_22px_rgba(232,190,132,0.16),0_14px_34px_rgba(0,0,0,0.55)]'
+                        : 'bg-[linear-gradient(135deg,rgba(26,19,12,0.72)_0%,rgba(10,12,17,0.84)_100%)] text-[#fbf2e2] shadow-[inset_0_0_18px_rgba(208,164,115,0.08),0_12px_30px_rgba(0,0,0,0.48)] hover:text-[#f7dca8] hover:shadow-[inset_0_0_22px_rgba(232,190,132,0.14),0_14px_34px_rgba(0,0,0,0.55)]'
                     }`}
                   >
-                    <span className="text-[11.5px] font-semibold uppercase tracking-[0.18em] text-[#f6eee3]">
-                      Ingredients
-                    </span>
+                    {/* Top-right royal outer & inner corner brackets */}
                     <span
                       aria-hidden="true"
-                      className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors duration-150 motion-reduce:transition-none ${
+                      className={`pointer-events-none absolute top-0 right-0 h-[15px] w-[22px] border-t-[1.5px] border-r-[1.5px] transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
                         mobileCardOpen
-                          ? 'border-[#e8be84] bg-[#d0a473] text-[#14100a]'
-                          : 'border-[#d0a473]/40 bg-[#d0a473]/14 text-[#e8be84] group-hover:bg-[#d0a473]/24'
+                          ? 'border-[#f5d393]'
+                          : 'border-[#e8be84] group-hover:border-[#f5d393] group-hover:translate-x-[1px] group-hover:-translate-y-[1px]'
                       }`}
-                    >
-                      {mobileCardOpen ? (
-                        <ChevronDown className="w-3.5 h-3.5 stroke-[2.3]" />
-                      ) : (
-                        <ChevronUp className="w-3.5 h-3.5 stroke-[2.3]" />
-                      )}
-                    </span>
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute top-[3.5px] right-[3.5px] h-[8px] w-[12px] border-t border-r transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
+                        mobileCardOpen
+                          ? 'border-[#f5d393]/75'
+                          : 'border-[#d0a473]/55 group-hover:border-[#f5d393]/75 group-hover:translate-x-[1px] group-hover:-translate-y-[1px]'
+                      }`}
+                    />
+
+                    {/* Bottom-left royal outer & inner corner brackets */}
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute bottom-0 left-0 h-[15px] w-[22px] border-b-[1.5px] border-l-[1.5px] transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
+                        mobileCardOpen
+                          ? 'border-[#f5d393]'
+                          : 'border-[#e8be84] group-hover:border-[#f5d393] group-hover:-translate-x-[1px] group-hover:translate-y-[1px]'
+                      }`}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute bottom-[3.5px] left-[3.5px] h-[8px] w-[12px] border-b border-l transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
+                        mobileCardOpen
+                          ? 'border-[#f5d393]/75'
+                          : 'border-[#d0a473]/55 group-hover:border-[#f5d393]/75 group-hover:-translate-x-[1px] group-hover:translate-y-[1px]'
+                      }`}
+                    />
+
+                    <span>Ingredients</span>
                   </button>
                 </div>
 
