@@ -1551,7 +1551,7 @@ export default function SodaSceneCanvas({
       biriyaniRig.setExplodedAmount(activeHero === 'biriyani' ? st.explodedValue : 0);
       bengaliRig.setExplodedAmount(activeHero === 'bengali' ? st.explodedValue : 0);
 
-      const studioPosY = -0.06 + Math.sin(elapsed * 1.05) * 0.08;
+      const studioPosY = -0.08 + Math.sin(elapsed * 1.05) * 0.05;
 
       if (turnState.active) {
         const tSec = (now - turnState.startedAtMs) / 1000;

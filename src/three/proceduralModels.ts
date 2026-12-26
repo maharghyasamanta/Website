@@ -2122,8 +2122,8 @@ export function createBiriyaniHandiRig(
   knobBall.position.y = 0.34;
   lidGroup.add(dumLidMesh, knobStem, knobBall);
 
-  lidGroup.position.set(0.22, 1.24, -0.08);
-  lidGroup.rotation.z = -0.26;
+  lidGroup.position.set(0.22, 0.78, -0.08);
+  lidGroup.rotation.z = -0.22;
   root.add(lidGroup);
 
   // 9. Tall Graceful Wispy Vertical Curling Steam Plumes rising behind the chicken leg quarter
@@ -2155,7 +2155,7 @@ export function createBiriyaniHandiRig(
     for (let i = 0; i < steamCount; i++) {
       const s = steamSeeds[i];
       const life = (elapsedSec * s.speed + s.phase / (Math.PI * 2)) % 1;
-      const y = 0.62 + life * 1.12;
+      const y = 0.52 + life * 0.72;
       const swayX = s.offsetX + Math.sin(elapsedSec * 0.95 + s.phase) * 0.14;
       const swayZ = s.offsetZ + Math.cos(elapsedSec * 0.72 + s.phase) * 0.08;
       const scX = Math.sin(life * Math.PI) * (0.72 + life * 0.65);
@@ -2177,19 +2177,19 @@ export function createBiriyaniHandiRig(
     const tableClamp = Math.max(0, Math.min(1, currentTableMode));
     const lidOpacityScale = Math.max(0.001, 1 - tableClamp * (1 - clamped));
 
-    // Keep lid comfortably below top eyebrow header when exploded while revealing steam & chicken clearly
-    lidGroup.position.y = 1.14 + clamped * 0.32 - tableClamp * (1 - clamped) * 0.18;
-    lidGroup.rotation.z = -0.26 * (1 - clamped);
+    // Keep lid comfortably framed above the chicken leg & steam in both studio and exploded views
+    lidGroup.position.y = 0.8 + clamped * 0.4 - tableClamp * (1 - clamped) * 0.14;
+    lidGroup.rotation.z = -0.22 * (1 - clamped);
     lidGroup.position.x = 0.22 * (1 - clamped);
     lidGroup.scale.setScalar(lidOpacityScale);
     lidGroup.visible = lidOpacityScale > 0.02;
 
-    garnishGroup.position.y = clamped * 0.52;
-    riceCluster.position.y = clamped * 0.28;
+    garnishGroup.position.y = clamped * 0.28;
+    riceCluster.position.y = clamped * 0.16;
     // Rolled rim stays forged onto the copper kadai wall (no floating detached rim ring)
     copperRim.position.y = 0.08;
     innerRim.position.y = 0.056;
-    baseFoot.position.y = -clamped * 0.2;
+    baseFoot.position.y = -clamped * 0.14;
   };
 
   const setExplodedAmount = (t: number) => {
