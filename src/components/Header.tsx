@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { ArrowLeft, LayoutGrid, ShoppingBag, UtensilsCrossed } from 'lucide-react';
+import { ArrowLeft, ShoppingBag, UtensilsCrossed } from 'lucide-react';
 import type { NavSectionId } from '../data/flavors';
 
 interface HeaderProps {
@@ -29,7 +29,7 @@ export default function Header({
   cartCount,
   cartButtonRef,
   badgeRef,
-  viewMode = 'story',
+  viewMode = 'landing',
   diningUnreadCount = 0,
   onOpenDining,
   onOpenStory,
@@ -50,17 +50,16 @@ export default function Header({
 
   return (
     <header className="nocturne-top-veil fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-2 sm:gap-4 px-3.5 sm:px-5 md:px-10 py-4 md:py-6 pointer-events-none">
-      {/* Zone 1: Editorial Newsreader wordmark & Menu hub action */}
+      {/* Zone 1: Editorial Newsreader wordmark & optional back-to-menu action in 3D/Story view */}
       <div className="pointer-events-auto flex items-center gap-2 sm:gap-3 md:gap-4 shrink-0">
         <a
-          href="#story"
-          aria-label="レストラン Resutoran Scroll Story"
+          href="#home"
+          aria-label="レストラン Resutoran Home"
           data-testid="brand-wordmark"
           onClick={(e) => {
             e.preventDefault();
             onSelectSection('home');
-            if (onOpenStory) onOpenStory();
-            else onBackToLanding?.();
+            onBackToLanding?.();
           }}
           className="flex flex-col items-start whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c] rounded-sm"
         >
@@ -77,44 +76,20 @@ export default function Header({
             type="button"
             onClick={onBackToLanding}
             data-testid="back-to-menu-btn"
-            aria-label={viewMode === 'story' ? 'Open full menu and dining views' : 'Back to menu'}
+            aria-label="Back to menu"
             className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-black/55 hover:bg-black/80 border border-white/18 hover:border-[#d9a86c]/70 px-3 py-1.5 text-[12px] font-semibold text-white/90 hover:text-white transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c] motion-reduce:transition-none"
           >
-            {viewMode === 'story' ? (
-              <LayoutGrid className="w-3.5 h-3.5 text-[#e8be84]" aria-hidden="true" />
-            ) : (
-              <ArrowLeft className="w-3.5 h-3.5 text-[#e8be84]" aria-hidden="true" />
-            )}
+            <ArrowLeft className="w-3.5 h-3.5 text-[#e8be84]" aria-hidden="true" />
             <span>Menu</span>
           </button>
         )}
       </div>
 
-      {/* Zone 2: Clean unboxed navigation links with Scroll Story featured first */}
+      {/* Zone 2: Clean unboxed navigation links */}
       <nav
         aria-label="Primary"
         className="pointer-events-auto hidden md:flex items-center gap-6 lg:gap-8"
       >
-        {onOpenStory && (
-          <button
-            type="button"
-            onClick={onOpenStory}
-            aria-current={viewMode === 'story' ? 'page' : undefined}
-            data-testid="header-story-btn"
-            className={`relative py-1 text-[13.5px] font-medium tracking-[0.01em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c] ${
-              viewMode === 'story' ? 'text-[#d9a86c]' : 'text-white/85 hover:text-white'
-            }`}
-          >
-            Scroll story
-            <span
-              aria-hidden="true"
-              className={`absolute left-0 right-0 -bottom-0.5 h-[1.5px] rounded-full bg-[#d9a86c] transition-opacity duration-200 ${
-                viewMode === 'story' ? 'opacity-100' : 'opacity-0'
-              }`}
-            />
-          </button>
-        )}
-
         {NAV_LINKS.map((item) => {
           const isActive = activeSection === item.id;
           return (
@@ -137,6 +112,26 @@ export default function Header({
             </button>
           );
         })}
+
+        {onOpenStory && (
+          <button
+            type="button"
+            onClick={onOpenStory}
+            aria-current={viewMode === 'story' ? 'page' : undefined}
+            data-testid="header-story-btn"
+            className={`relative py-1 text-[13.5px] font-medium tracking-[0.01em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c] ${
+              viewMode === 'story' ? 'text-[#d9a86c]' : 'text-white/85 hover:text-white'
+            }`}
+          >
+            Scroll story
+            <span
+              aria-hidden="true"
+              className={`absolute left-0 right-0 -bottom-0.5 h-[1.5px] rounded-full bg-[#d9a86c] transition-opacity duration-200 ${
+                viewMode === 'story' ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          </button>
+        )}
 
         <button
           type="button"

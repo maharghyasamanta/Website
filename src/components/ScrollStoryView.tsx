@@ -21,6 +21,7 @@ import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_179822383
 gsap.registerPlugin(ScrollTrigger);
 
 interface ScrollStoryViewProps {
+  initialFlavor?: FlavorId;
   cart: Partial<Record<FlavorId, number>>;
   priceOverrides?: Partial<Record<FlavorId, number>>;
   storyControlRef: MutableRefObject<StorySceneControl>;
@@ -38,6 +39,7 @@ const BEAT_LABELS: ReadonlyArray<{ index: StoryBeatIndex; code: string; label: s
 ];
 
 export default function ScrollStoryView({
+  initialFlavor = FLAVOR_ORDER[0],
   cart,
   priceOverrides,
   storyControlRef,
@@ -47,24 +49,27 @@ export default function ScrollStoryView({
   onOpenInShowcase,
   onBackToLanding,
 }: ScrollStoryViewProps) {
+  const initialChapterIdx = Math.max(0, FLAVOR_ORDER.indexOf(initialFlavor));
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const chapterRefs = useRef<Array<HTMLElement | null>>([]);
   const summaryRef = useRef<HTMLElement | null>(null);
   const railFillRef = useRef<HTMLDivElement | null>(null);
   const beatElRefs = useRef<Array<[HTMLDivElement | null, HTMLDivElement | null, HTMLDivElement | null]>>([]);
   const progressBarRefs = useRef<Array<HTMLDivElement | null>>([]);
-  const activeChapterIdxRef = useRef(0);
+  const activeChapterIdxRef = useRef(initialChapterIdx);
   const activeBeatRef = useRef<StoryBeatIndex>(0);
   const inSummaryRef = useRef(false);
-  const lastFlavorRef = useRef<FlavorId>(FLAVOR_ORDER[0]);
+  const lastFlavorRef = useRef<FlavorId>(FLAVOR_ORDER[initialChapterIdx]);
   const addedTimersRef = useRef<Partial<Record<FlavorId, number>>>({});
   const onSelectFlavorRef = useRef(onSelectFlavor);
+  const initialFlavorRef = useRef(initialFlavor);
+  initialFlavorRef.current = initialFlavor;
 
   useEffect(() => {
     onSelectFlavorRef.current = onSelectFlavor;
   }, [onSelectFlavor]);
 
-  const [activeChapterIdx, setActiveChapterIdx] = useState(0);
+  const [activeChapterIdx, setActiveChapterIdx] = useState(initialChapterIdx);
   const [activeBeat, setActiveBeat] = useState<StoryBeatIndex>(0);
   const [inSummary, setInSummary] = useState(false);
   const [hasScrolled, setHasScrolled] = useState(false);
@@ -124,11 +129,17 @@ export default function ScrollStoryView({
     const scroller = scrollRef.current;
     if (!scroller) return;
 
+    const startIdx = Math.max(0, FLAVOR_ORDER.indexOf(initialFlavorRef.current));
+    const startFlavor = FLAVOR_ORDER[startIdx];
+    activeChapterIdxRef.current = startIdx;
+    activeBeatRef.current = 0;
+    inSummaryRef.current = false;
+    lastFlavorRef.current = startFlavor;
+
     storyControlRef.current.active = true;
     storyControlRef.current.spinDeg = 0;
     storyControlRef.current.explode = 0;
-    lastFlavorRef.current = FLAVOR_ORDER[0];
-    storyWakeRef.current?.(1600);
+    storyWakeRef.current?.(1800);
 
     const applyBeatVisuals = (chapterIdx: number, progress: number) => {
       const triple = beatElRefs.current[chapterIdx];
@@ -151,9 +162,26 @@ export default function ScrollStoryView({
       }
     };
 
-    // Seed initial visual beat states so chapter 0 beat 0 is visible immediately
+    // Seed initial visual beat states so target chapter beat 0 is visible immediately
     FLAVOR_ORDER.forEach((_, idx) => applyBeatVisuals(idx, 0));
 
+    // Pre-position scroll container on the tapped item's chapter before ScrollTrigger binds
+    const startSectionEl = chapterRefs.current[startIdx];
+    if (startSectionEl && startIdx > 0) {
+      scroller.scrollTop = startSectionEl.offsetTop + 2;
+    } else {
+      scroller.scrollTop = 0;
+    }
+
+    if (railFillRef.current) {
+      railFillRef.current.style.transform = `scaleY(${computeOverallStoryProgress(
+        startIdx,
+        0,
+        FLAVOR_ORDER.length
+      )})`;
+    }
+
+    let isBinding = true;
     const ctx = gsap.context(() => {
       const chapterCount = FLAVOR_ORDER.length;
 
@@ -168,7 +196,7 @@ export default function ScrollStoryView({
           end: 'bottom bottom',
           scrub: true,
           onToggle: (self) => {
-            if (!self.isActive) return;
+            if (isBinding || !self.isActive) return;
             const prevIdx = activeChapterIdxRef.current;
             const dir: 1 | -1 = idx >= prevIdx ? 1 : -1;
             activeChapterIdxRef.current = idx;
@@ -185,7 +213,8 @@ export default function ScrollStoryView({
             const p = self.progress;
             applyBeatVisuals(idx, p);
 
-            if (p > 0.02 || idx > 0) {
+            if (isBinding) return;
+            if (p > 0.02) {
               setHasScrolled(true);
             }
 
@@ -249,6 +278,7 @@ export default function ScrollStoryView({
     }, scroller);
 
     ScrollTrigger.refresh();
+    isBinding = false;
 
     return () => {
       ctx.revert();
@@ -258,6 +288,25 @@ export default function ScrollStoryView({
       storyWakeRef.current?.(600);
     };
   }, [reducedMotion, storyControlRef, storyWakeRef]);
+
+  // Keep scroll chapter synced when route hash or Header "Scroll story" changes flavor externally
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller || lastFlavorRef.current === initialFlavor) return;
+    const targetIdx = Math.max(0, FLAVOR_ORDER.indexOf(initialFlavor));
+    const el = chapterRefs.current[targetIdx];
+    lastFlavorRef.current = FLAVOR_ORDER[targetIdx];
+    activeChapterIdxRef.current = targetIdx;
+    activeBeatRef.current = 0;
+    inSummaryRef.current = false;
+    setInSummary(false);
+    setActiveChapterIdx(targetIdx);
+    setActiveBeat(0);
+    if (el) {
+      scroller.scrollTop = targetIdx > 0 ? el.offsetTop + 2 : 0;
+    }
+    storyWakeRef.current?.(1600);
+  }, [initialFlavor, storyWakeRef]);
 
   // Keep DOM state attributes synchronized for inspection & accessibility debugging
   useEffect(() => {
@@ -643,8 +692,8 @@ export default function ScrollStoryView({
                   </div>
                 </div>
 
-                {/* First-chapter subtle scroll hint (desktop) */}
-                {idx === 0 && !hasScrolled && (
+                {/* Active starting chapter subtle scroll hint (desktop) */}
+                {idx === activeChapterIdx && !hasScrolled && (
                   <div
                     aria-hidden="true"
                     className="hidden md:flex items-center gap-2 text-[12px] font-medium tracking-[0.08em] uppercase text-white/65"
@@ -689,7 +738,7 @@ export default function ScrollStoryView({
               onClick={onBackToLanding}
               className="inline-flex min-h-[42px] items-center justify-center rounded-lg border border-white/15 bg-[#121620] hover:bg-[#1a202e] px-4 py-2 text-[13px] font-semibold text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84]"
             >
-              Browse Menu &amp; Dining
+              Back to Menu
             </button>
           </div>
 

@@ -48,13 +48,13 @@
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────────────┐
-│ レストラン             [Scroll story] Ingredients  Taste  Eco  Reviews Contact  [Order at Table (N)] [Cart (K)] │
-│ Resutoran  [Menu*]                                                              │
+│ レストラン              Ingredients   Taste   Eco   Reviews   [Scroll story] [Contact]  [Order at Table (N)] [Cart (K)] │
+│ Resutoran  [<- Menu*]                                                           │
 └─────────────────────────────────────────────────────────────────────────────────┘
-  * Clicking Resutoran or [Scroll story] returns to the main Scroll Story view; [Menu] opens #menu.
+  * [<- Menu] appears contextually in Scroll Story & 3D Showcase; stacks cleanly on mobile.
 ```
 
-#### 2. Menu & Walk-In Dining Hub (`#menu` / `#home`) — Unified Role Entry & Menu Grid
+#### 2. Landing Hub (`#home` / `/`) — Unified Entry & Menu Grid (Default View)
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────────────┐
@@ -196,7 +196,7 @@
 ```text
 ┌───────────────────────────────────────────────────────────────────────────────┐
 │                         UI PRESENTATION & VIEW ROUTER                         │
-│   Hash Listener (default / #story -> Scroll Story | #menu/#home | #showcase | #dine/*) │
+│   Hash Listener (#home / '' -> Landing | #story/:id | #showcase | #dine/*)    │
 └──────────┬───────────────────────┬───────────────────────┬────────────────────┘
            │                       │                       │
            ▼                       ▼                       ▼
@@ -356,4 +356,4 @@ DiningPreferences (`resutoran_v1_dining_prefs`)
 This file is the living architecture and design blueprint for Resutoran inside the repository. As upcoming features are designed and implemented on the website, this document will be incrementally updated alongside each change.
 
 - **Restaurant View — "Bill out" Table Settlement**: Replaced `"Close table"` with `"Bill out"` across the Live Room `TablePanel` and `Tables` tab session cards, displaying the settled `₹` total in the confirmation notice upon freeing the table and rotating its unique `T#-XXXX` ID (and aligning open-order block messages with `"Cannot bill out while..."`).
-- **Scroll Story as Primary Home Feature**: Set **Scroll Story (`story` viewMode)** + immediate 3D WebGL `<canvas>` mounting as the default entry experience at `/` and `#story`, placed `Scroll story` first in primary navigation with the `Resutoran` wordmark returning to it, moved the full Menu & Walk-In Dining Hub to `#menu` / `#home` (accessible from the Header `Menu` button and `Browse Menu & Dining` in Menu Summary), and added direct `3D` studio shortcuts on chapter Beat 03 cards.
+- **Scroll Story as Primary Item Tap Animation**: Kept `LandingView` (`Resutoran Table & Menu`) as the default landing page at `/` and `#home`, while wiring every menu item tap (`onSelectItem`) to launch **Scroll Story (`#story/<itemId>`)** pre-scrolled directly to that item's 3D chapter (360° scroll-scrubbed rotation + exploded layer animation + `01 INGREDIENTS` / `02 TASTE` / `03 PRICE` beats), with optional `3D` studio orbit jump inside each chapter.

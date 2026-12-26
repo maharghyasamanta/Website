@@ -256,7 +256,7 @@ export default function AvailableMenuSection({
                       type="button"
                       data-testid={`${idPrefix}-item-${id}`}
                       onClick={() => onSelectItem(id)}
-                      aria-label={`Open ${item.name} in 3D view`}
+                      aria-label={`Open ${item.name} in 3D scroll story`}
                       className="group flex flex-col sm:flex-row sm:items-center gap-4 text-left w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d0a473]"
                     >
                       <div className="relative w-full sm:w-44 h-40 sm:h-32 rounded-xl bg-[#0e1118] border border-white/[0.08] overflow-hidden shrink-0">
@@ -281,7 +281,7 @@ export default function AvailableMenuSection({
                           {item.tagline}
                         </p>
                         <div className="mt-2.5 text-[12px] text-white/48">
-                          {item.volumeLabel} · 3D view
+                          {item.volumeLabel} · Scroll story
                           {qty > 0 && (
                             <span className="ml-2 text-[#e8be84] font-semibold tabular-nums">
                               {qty} in bag
@@ -366,7 +366,7 @@ export default function AvailableMenuSection({
                       type="button"
                       data-testid={`${idPrefix}-item-${id}`}
                       onClick={() => onSelectItem(id)}
-                      aria-label={`Open ${item.name} in 3D view`}
+                      aria-label={`Open ${item.name} in 3D scroll story`}
                       className="group flex flex-col items-start text-left w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d0a473]"
                     >
                       <div className="w-full h-32 flex items-center justify-center rounded-xl bg-[#0c0f16] border border-white/[0.06] mb-3.5 overflow-hidden">
