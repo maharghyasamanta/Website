@@ -14,6 +14,12 @@ import {
   getDeviceOrdersForCurrentSession,
   validateGuestName,
   formatRupees,
+  getActiveTableId,
+  getDeliveredOrderHistory,
+  getEffectivePrice,
+  setMenuPriceOverride,
+  resetMenuPriceOverride,
+  validateMenuPrice,
   type DiningState,
 } from './orders';
 import { parseDiningStateJson } from './storage';
@@ -489,3 +495,128 @@ test('concurrent two-writer sync adapter allocates unique sequential IDs and sto
   assert.equal(parseDiningStateJson(JSON.stringify({ version: 99 })).orders.length, 0);
   assert.equal(parseDiningStateJson(null).counters.nextOrderNumber, 2001);
 });
+
+test('tables have unique IDs and rotate to a new unique ID once an order is completed (served) or table closed', () => {
+  let state = createEmptyDiningState();
+  const initialIds = TABLES.map((t) => getActiveTableId(state, t.id));
+  assert.equal(new Set(initialIds).size, TABLES.length);
+
+  const t1InitialId = getActiveTableId(state, 'table-1');
+  const t2InitialId = getActiveTableId(state, 'table-2');
+
+  const placed = placeOrder(
+    state,
+    { tableId: 'table-1', items: [{ itemId: 'biriyani', qty: 1 }] },
+    BASE_TIME
+  );
+  assert.equal(placed.ok, true);
+  if (!placed.ok) return;
+  state = placed.state;
+  assert.equal(placed.value.order.tableCodeId, t1InitialId);
+
+  const prep = transitionOrderStatus(state, placed.value.order.id, 'preparing', 'staff', afterMinutes(1));
+  assert.equal(prep.ok, true);
+  if (!prep.ok) return;
+  state = prep.state;
+  assert.equal(getActiveTableId(state, 'table-1'), t1InitialId);
+
+  const ready = transitionOrderStatus(state, placed.value.order.id, 'ready', 'staff', afterMinutes(5));
+  assert.equal(ready.ok, true);
+  if (!ready.ok) return;
+  state = ready.state;
+  assert.equal(getActiveTableId(state, 'table-1'), t1InitialId);
+
+  const served = transitionOrderStatus(state, placed.value.order.id, 'served', 'staff', afterMinutes(6));
+  assert.equal(served.ok, true);
+  if (!served.ok) return;
+  state = served.state;
+
+  const t1AfterServe = getActiveTableId(state, 'table-1');
+  assert.notEqual(t1AfterServe, t1InitialId);
+  assert.equal(served.value.rotatedTableCodeId, t1AfterServe);
+  assert.equal(getActiveTableId(state, 'table-2'), t2InitialId);
+  // Historical order retains the table ID used when placed
+  assert.equal(served.value.order.tableCodeId, t1InitialId);
+
+  // Closing the table rotates ID again
+  const closed = closeTableSession(state, 'table-1', afterMinutes(8));
+  assert.equal(closed.ok, true);
+  if (!closed.ok) return;
+  const t1AfterClose = getActiveTableId(closed.state, 'table-1');
+  assert.notEqual(t1AfterClose, t1AfterServe);
+  assert.notEqual(t1AfterClose, t1InitialId);
+});
+
+test('getDeliveredOrderHistory returns only served orders sorted newest-first with table ID and timestamp', () => {
+  let state = createEmptyDiningState();
+
+  const o1 = placeOrder(state, { tableId: 'table-1', items: [{ itemId: 'classic', qty: 1 }] }, BASE_TIME);
+  assert.equal(o1.ok, true);
+  if (!o1.ok) return;
+  state = o1.state;
+
+  const o2 = placeOrder(state, { tableId: 'table-2', items: [{ itemId: 'bengali', qty: 1 }] }, afterMinutes(1));
+  assert.equal(o2.ok, true);
+  if (!o2.ok) return;
+  state = o2.state;
+
+  // Serve o1 at +4m and o2 at +9m
+  state = (transitionOrderStatus(state, o1.value.order.id, 'preparing', 'staff', afterMinutes(2)) as { ok: true; state: DiningState }).state;
+  state = (transitionOrderStatus(state, o1.value.order.id, 'ready', 'staff', afterMinutes(3)) as { ok: true; state: DiningState }).state;
+  state = (transitionOrderStatus(state, o1.value.order.id, 'served', 'staff', afterMinutes(4)) as { ok: true; state: DiningState }).state;
+
+  state = (transitionOrderStatus(state, o2.value.order.id, 'preparing', 'staff', afterMinutes(5)) as { ok: true; state: DiningState }).state;
+  state = (transitionOrderStatus(state, o2.value.order.id, 'ready', 'staff', afterMinutes(7)) as { ok: true; state: DiningState }).state;
+  state = (transitionOrderStatus(state, o2.value.order.id, 'served', 'staff', afterMinutes(9)) as { ok: true; state: DiningState }).state;
+
+  // Place a third open order (should not appear in delivered history)
+  const o3 = placeOrder(state, { tableId: 'table-3', items: [{ itemId: 'blue', qty: 1 }] }, afterMinutes(10));
+  assert.equal(o3.ok, true);
+  if (!o3.ok) return;
+  state = o3.state;
+
+  const delivered = getDeliveredOrderHistory(state);
+  assert.equal(delivered.length, 2);
+  assert.equal(delivered[0].id, o2.value.order.id);
+  assert.equal(delivered[1].id, o1.value.order.id);
+  assert.equal(delivered[0].tableLabel, 'Table 2');
+  assert.ok(delivered[0].servedAt);
+  assert.ok(delivered[0].tableCodeId);
+});
+
+test('menu price overrides validate, persist, affect new orders, leave past snapshots intact, and reset cleanly', () => {
+  assert.equal(validateMenuPrice(0).ok, false);
+  assert.equal(validateMenuPrice(-5).ok, false);
+  assert.equal(validateMenuPrice(12.5).ok, false);
+  assert.equal(validateMenuPrice(10000).ok, false);
+  assert.equal(validateMenuPrice('220').ok, true);
+
+  let state = createEmptyDiningState();
+  const initialOrder = placeOrder(state, { tableId: 'table-1', items: [{ itemId: 'biriyani', qty: 1 }] }, BASE_TIME);
+  assert.equal(initialOrder.ok, true);
+  if (!initialOrder.ok) return;
+  state = initialOrder.state;
+  assert.equal(initialOrder.value.order.totalInr, 150);
+
+  const updated = setMenuPriceOverride(state, 'biriyani', '225');
+  assert.equal(updated.ok, true);
+  if (!updated.ok) return;
+  state = updated.state;
+  assert.equal(getEffectivePrice('biriyani', state.priceOverrides), 225);
+
+  const parsed = parseDiningStateJson(JSON.stringify(state));
+  assert.equal(parsed.priceOverrides?.biriyani, 225);
+  assert.equal(parsed.activeTableIds?.['table-1'], state.activeTableIds?.['table-1']);
+
+  const newOrder = placeOrder(state, { tableId: 'table-2', items: [{ itemId: 'biriyani', qty: 2 }] }, afterMinutes(2));
+  assert.equal(newOrder.ok, true);
+  if (!newOrder.ok) return;
+  assert.equal(newOrder.value.order.totalInr, 450);
+  // Previous order snapshot stays 150
+  assert.equal(newOrder.state.orders[0].totalInr, 150);
+
+  const reset = resetMenuPriceOverride(newOrder.state, 'biriyani');
+  assert.equal(getEffectivePrice('biriyani', reset.priceOverrides), 150);
+  assert.equal(reset.priceOverrides?.biriyani, undefined);
+});
+

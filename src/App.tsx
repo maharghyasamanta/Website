@@ -9,6 +9,7 @@ import {
 import { filterFlavorIdsByCategory } from './three/sodaPhysics';
 import { computeCartSummary, computeDashDirection } from './utils/sliderMotion';
 import { useDining } from './dining/useDining';
+import { buildEffectiveMenu } from './dining/orders';
 import DiningPage, { type DiningSubRoute } from './dining/DiningPage';
 import { TABLES } from './dining/config';
 import SodaSceneCanvas, { type StorySceneControl } from './components/SodaSceneCanvas';
@@ -178,7 +179,15 @@ export default function App() {
     [showcaseCategory]
   );
 
-  const cartSummary = useMemo(() => computeCartSummary(cart, FLAVORS), [cart]);
+  const effectiveMenu = useMemo(
+    () => buildEffectiveMenu(dining.priceOverrides),
+    [dining.priceOverrides]
+  );
+
+  const cartSummary = useMemo(
+    () => computeCartSummary(cart, effectiveMenu),
+    [cart, effectiveMenu]
+  );
 
   useEffect(() => {
     document.body.dataset.viewMode = viewMode;
@@ -409,6 +418,7 @@ export default function App() {
       {viewMode === 'landing' && (
         <LandingView
           cart={cart}
+          priceOverrides={dining.priceOverrides}
           diningUnreadCount={dining.unreadCount}
           diningActiveOrders={dining.kpis.activeOrders}
           onSelectItem={handleEnterShowcaseFromLanding}
@@ -422,6 +432,7 @@ export default function App() {
       {viewMode === 'story' && (
         <ScrollStoryView
           cart={cart}
+          priceOverrides={dining.priceOverrides}
           storyControlRef={storyControlRef}
           storyWakeRef={storyWakeRef}
           onSelectFlavor={handleSelectFlavor}
@@ -456,6 +467,7 @@ export default function App() {
           <HeroOverlay
             flavor={flavor}
             itemOrder={activeOrder}
+            priceOverrides={dining.priceOverrides}
             slideDirection={slideDirection}
             paused={overlayPaused || exploded}
             exploded={exploded}
@@ -472,6 +484,7 @@ export default function App() {
       <SectionDrawer
         activeSection={activeSection}
         flavor={flavor}
+        priceOverrides={dining.priceOverrides}
         onClose={() => setActiveSection('home')}
         onSelectSection={setActiveSection}
         onSelectFlavor={handleSelectFlavor}
@@ -495,6 +508,7 @@ export default function App() {
         open={shopOpen}
         flavor={flavor}
         cart={cart}
+        priceOverrides={dining.priceOverrides}
         onClose={() => setShopOpen(false)}
         onSelectFlavor={handleSelectFlavor}
         onAddToCart={handleAddToCart}

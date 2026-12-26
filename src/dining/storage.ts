@@ -145,12 +145,47 @@ export function parseDiningStateJson(raw: string | null): DiningState {
     ) {
       return createEmptyDiningState();
     }
+    const activeTableIds: Record<string, string> = {};
+    if (isRecord(parsed.activeTableIds)) {
+      for (const [k, v] of Object.entries(parsed.activeTableIds)) {
+        if (typeof v === 'string' && v.trim().length > 0) {
+          activeTableIds[k] = v;
+        }
+      }
+    }
+
+    const priceOverrides: Partial<Record<FlavorId, number>> = {};
+    if (isRecord(parsed.priceOverrides)) {
+      for (const [k, v] of Object.entries(parsed.priceOverrides)) {
+        if (
+          k in FLAVORS &&
+          typeof v === 'number' &&
+          Number.isInteger(v) &&
+          v >= 1 &&
+          v <= 9999
+        ) {
+          priceOverrides[k as FlavorId] = v;
+        }
+      }
+    }
+
+    const nextTableTokenNumber = isPositiveInt(parsed.counters.nextTableTokenNumber)
+      ? Math.max(1, parsed.counters.nextTableTokenNumber)
+      : undefined;
+
     return {
       version: 1,
       orders,
       sessions,
       notifications,
-      counters: parsed.counters,
+      counters: {
+        nextOrderNumber: parsed.counters.nextOrderNumber,
+        nextSessionNumber: parsed.counters.nextSessionNumber,
+        nextNotificationNumber: parsed.counters.nextNotificationNumber,
+        ...(nextTableTokenNumber !== undefined ? { nextTableTokenNumber } : {}),
+      },
+      ...(Object.keys(activeTableIds).length > 0 ? { activeTableIds } : {}),
+      ...(Object.keys(priceOverrides).length > 0 ? { priceOverrides } : {}),
     };
   } catch {
     return createEmptyDiningState();

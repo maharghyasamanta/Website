@@ -57,9 +57,17 @@ export default function TablePanel({
           <p className="nocturne-kicker text-[10.5px] leading-none">
             {tableState.table.area} · {tableState.table.seats} seats
           </p>
-          <h3 className="font-archivo text-2xl font-black uppercase tracking-tight text-white mt-1">
-            {tableState.table.label}
-          </h3>
+          <div className="flex flex-wrap items-center gap-2.5 mt-1">
+            <h3 className="font-archivo text-2xl font-black uppercase tracking-tight text-white">
+              {tableState.table.label}
+            </h3>
+            <span
+              data-testid={`panel-table-id-${tableState.table.id}`}
+              className="rounded-md bg-[#d0a473]/15 border border-[#d0a473]/40 px-2 py-0.5 font-mono text-[11px] font-bold text-[#f3cfa5]"
+            >
+              ID: {tableState.tableCodeId}
+            </span>
+          </div>
         </div>
         <button
           ref={closeBtnRef}

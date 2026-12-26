@@ -4,14 +4,21 @@ import {
   HIGHLIGHT_DURATION_MS,
   TABLES,
 } from './config';
+import type { FlavorId } from '../data/flavors';
 import {
+  buildEffectiveMenu,
   closeTableSession,
   computeRoomKpis,
   countUnreadNotifications,
   deriveAllTableStates,
+  getActiveTableId,
+  getDeliveredOrderHistory,
+  getEffectivePrice,
   markAllNotificationsSeen,
   markNotificationSeen,
   placeOrder,
+  resetMenuPriceOverride,
+  setMenuPriceOverride,
   transitionOrderStatus,
   type ActorRole,
   type DeviceDiningState,
@@ -173,7 +180,8 @@ export function useDining(options: { isRestaurantActive?: boolean } = {}) {
             deviceId: currentDevice.deviceId,
             lastDeviceOrderAt: currentDevice.lastOrderAt,
           },
-          new Date()
+          new Date(),
+          { menu: buildEffectiveMenu(latest.priceOverrides) }
         );
         if (!outcome.ok) {
           return { commit: false, result: outcome };
@@ -254,6 +262,34 @@ export function useDining(options: { isRestaurantActive?: boolean } = {}) {
     [adapter]
   );
 
+  const updateMenuPrice = useCallback(
+    (itemId: FlavorId, rawPrice: number | string) => {
+      return adapter.transact<ReturnType<typeof setMenuPriceOverride>>((latest) => {
+        const outcome = setMenuPriceOverride(latest, itemId, rawPrice);
+        if (!outcome.ok) {
+          return { commit: false, result: outcome };
+        }
+        return {
+          commit: true,
+          state: outcome.state,
+          result: outcome,
+        };
+      });
+    },
+    [adapter]
+  );
+
+  const resetMenuPrice = useCallback(
+    (itemId?: FlavorId) => {
+      adapter.transact((latest) => ({
+        commit: true,
+        state: resetMenuPriceOverride(latest, itemId),
+        result: undefined,
+      }));
+    },
+    [adapter]
+  );
+
   const markSeen = useCallback(
     (notificationId: string) => {
       adapter.transact((latest) => ({
@@ -311,6 +347,16 @@ export function useDining(options: { isRestaurantActive?: boolean } = {}) {
 
   const tableStates = useMemo(() => deriveAllTableStates(state, TABLES), [state]);
   const kpis = useMemo(() => computeRoomKpis(state, now, TABLES), [state, now]);
+  const deliveredOrders = useMemo(() => getDeliveredOrderHistory(state), [state]);
+  const priceOverrides = useMemo(() => state.priceOverrides ?? {}, [state.priceOverrides]);
+  const getPrice = useCallback(
+    (itemId: FlavorId) => getEffectivePrice(itemId, state.priceOverrides),
+    [state.priceOverrides]
+  );
+  const getTableCodeId = useCallback(
+    (tableId: string) => getActiveTableId(state, tableId),
+    [state]
+  );
   const unreadNotifications = useMemo(
     () => state.notifications.filter((n) => !n.seen),
     [state.notifications]
@@ -334,11 +380,17 @@ export function useDining(options: { isRestaurantActive?: boolean } = {}) {
     visibleToasts,
     tableStates,
     kpis,
+    deliveredOrders,
+    priceOverrides,
+    getPrice,
+    getTableCodeId,
     updateDevice,
     updateDraft,
     submitOrder,
     changeOrderStatus,
     closeTable,
+    updateMenuPrice,
+    resetMenuPrice,
     markSeen,
     markAllSeen,
     dismissToast,

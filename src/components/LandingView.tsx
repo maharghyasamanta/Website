@@ -7,6 +7,7 @@ type LandingCategory = 'all' | 'drinks' | 'biryani';
 
 interface LandingViewProps {
   cart: Partial<Record<FlavorId, number>>;
+  priceOverrides?: Partial<Record<FlavorId, number>>;
   diningUnreadCount?: number;
   diningActiveOrders?: number;
   onSelectItem: (id: FlavorId) => void;
@@ -29,6 +30,7 @@ function formatLiveTimestamp(date: Date): string {
 
 export default function LandingView({
   cart,
+  priceOverrides,
   diningUnreadCount = 0,
   diningActiveOrders = 0,
   onSelectItem,
@@ -213,6 +215,7 @@ export default function LandingView({
 
         <AvailableMenuSection
           cart={cart}
+          priceOverrides={priceOverrides}
           idPrefix="landing"
           onSelectItem={onSelectItem}
           onOpenCategory={onOpenCategory}

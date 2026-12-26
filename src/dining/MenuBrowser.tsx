@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { ORDER_LIMITS } from './config';
-import { formatRupees, type DraftLine } from './orders';
+import { formatRupees, getEffectivePrice, type DraftLine } from './orders';
 import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
 import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
 
@@ -12,6 +12,7 @@ type MenuCategoryFilter = 'all' | 'drinks' | 'biryani';
 
 interface MenuBrowserProps {
   draft: DraftLine[];
+  priceOverrides?: Partial<Record<FlavorId, number>>;
   itemNoteErrors?: Record<string, string>;
   onSetQty: (itemId: FlavorId, qty: number) => void;
   onSetNote: (itemId: FlavorId, note: string) => void;
@@ -25,6 +26,7 @@ const FILTER_CHIPS: Array<{ id: MenuCategoryFilter; label: string }> = [
 
 export default function MenuBrowser({
   draft,
+  priceOverrides,
   itemNoteErrors,
   onSetQty,
   onSetNote,
@@ -143,7 +145,7 @@ export default function MenuBrowser({
                   </p>
                   <div className="mt-2 flex items-baseline gap-2 text-xs text-white/60">
                     <span className="text-base font-extrabold text-[#f3cfa5] tabular-nums">
-                      {formatRupees(item.price)}
+                      {formatRupees(getEffectivePrice(id, priceOverrides))}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>{item.volumeLabel}</span>

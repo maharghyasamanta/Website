@@ -3,12 +3,13 @@ import { ChevronDown, ChevronUp, Download, ShoppingBag, Trash2, X } from 'lucide
 import { AnimatePresence, motion } from 'motion/react';
 import { FLAVORS, type FlavorId } from '../data/flavors';
 import { DINING_FLAGS, ORDER_LIMITS, type TableConfig } from './config';
-import { formatRupees, type DraftLine, type FieldErrors } from './orders';
+import { formatRupees, getEffectivePrice, type DraftLine, type FieldErrors } from './orders';
 import StatusBanner from './StatusBanner';
 
 interface OrderCartProps {
   table: TableConfig;
   draft: DraftLine[];
+  priceOverrides?: Partial<Record<FlavorId, number>>;
   seat: number | null;
   guestName: string;
   tableCode: string;
@@ -29,6 +30,7 @@ interface OrderCartProps {
 export default function OrderCart({
   table,
   draft,
+  priceOverrides,
   seat,
   guestName,
   tableCode,
@@ -49,7 +51,7 @@ export default function OrderCart({
 
   const totalUnits = draft.reduce((sum, l) => sum + l.qty, 0);
   const subtotalInr = draft.reduce(
-    (sum, l) => sum + Math.round(FLAVORS[l.itemId].price) * l.qty,
+    (sum, l) => sum + getEffectivePrice(l.itemId, priceOverrides) * l.qty,
     0
   );
 
@@ -200,7 +202,7 @@ export default function OrderCart({
         <ul className="space-y-1.5 max-h-[180px] overflow-y-auto pr-1" aria-label="Order draft items">
           {draft.map((line) => {
             const item = FLAVORS[line.itemId];
-            const lineTotal = Math.round(item.price) * line.qty;
+            const lineTotal = getEffectivePrice(line.itemId, priceOverrides) * line.qty;
             return (
               <li
                 key={line.itemId}

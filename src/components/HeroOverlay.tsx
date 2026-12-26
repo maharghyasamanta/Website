@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { formatInr, getNextFlavorId } from '../three/sodaPhysics';
+import { getEffectivePrice } from '../dining/orders';
 import {
   SLIDER_CONSTANTS,
   computeDashDirection,
@@ -16,6 +17,7 @@ import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_179822383
 interface HeroOverlayProps {
   flavor: FlavorId;
   itemOrder?: readonly FlavorId[];
+  priceOverrides?: Partial<Record<FlavorId, number>>;
   slideDirection: 1 | -1;
   paused: boolean;
   exploded: boolean;
@@ -63,12 +65,13 @@ function prefersReducedMotion(): boolean {
 
 interface CopyBlockProps {
   flavor: FlavorId;
+  priceOverrides?: Partial<Record<FlavorId, number>>;
   interactive: boolean;
   onShopNow?: () => void;
   onLearnMore?: () => void;
 }
 
-function SlideCopyContent({ flavor, interactive, onShopNow, onLearnMore }: CopyBlockProps) {
+function SlideCopyContent({ flavor, priceOverrides, interactive, onShopNow, onLearnMore }: CopyBlockProps) {
   const item = FLAVORS[flavor];
   const HeadingTag = interactive ? 'h1' : 'div';
 
@@ -78,7 +81,7 @@ function SlideCopyContent({ flavor, interactive, onShopNow, onLearnMore }: CopyB
       <div className="flex items-center justify-center gap-3 mb-3.5 max-md:mb-2.5">
         <span aria-hidden="true" className="w-5 sm:w-6 h-px bg-[#cf9e61]/65" />
         <span className="nocturne-kicker text-[11px] sm:text-[12px] leading-none whitespace-nowrap">
-          {item.shortNote} · {item.volumeLabel} · {formatInr(item.price)}
+          {item.shortNote} · {item.volumeLabel} · {formatInr(getEffectivePrice(flavor, priceOverrides))}
         </span>
         <span aria-hidden="true" className="w-5 sm:w-6 h-px bg-[#cf9e61]/65" />
       </div>
@@ -132,6 +135,7 @@ function SlideCopyContent({ flavor, interactive, onShopNow, onLearnMore }: CopyB
 export default function HeroOverlay({
   flavor,
   itemOrder = FLAVOR_ORDER,
+  priceOverrides,
   slideDirection,
   paused,
   exploded,
@@ -622,11 +626,11 @@ export default function HeroOverlay({
                         opacity: ghost.opacity,
                       }}
                     >
-                      <SlideCopyContent flavor={transition.fromFlavor} interactive={false} />
+                      <SlideCopyContent flavor={transition.fromFlavor} priceOverrides={priceOverrides} interactive={false} />
                     </div>
                   ))
                 ) : (
-                  <SlideCopyContent flavor={transition.fromFlavor} interactive={false} />
+                  <SlideCopyContent flavor={transition.fromFlavor} priceOverrides={priceOverrides} interactive={false} />
                 )}
               </div>
             )}
@@ -652,7 +656,7 @@ export default function HeroOverlay({
                         opacity: ghost.opacity * 0.72,
                       }}
                     >
-                      <SlideCopyContent flavor={flavor} interactive={false} />
+                      <SlideCopyContent flavor={flavor} priceOverrides={priceOverrides} interactive={false} />
                     </div>
                   ))}
                 </div>
@@ -660,6 +664,7 @@ export default function HeroOverlay({
 
               <SlideCopyContent
                 flavor={flavor}
+                priceOverrides={priceOverrides}
                 interactive={true}
                 onShopNow={handleShopNow}
                 onLearnMore={onLearnMore}
@@ -709,7 +714,7 @@ export default function HeroOverlay({
               type="button"
               role="tab"
               aria-selected={selected}
-              aria-label={`Show ${item.name} — ${formatInr(item.price)}`}
+              aria-label={`Show ${item.name} — ${formatInr(getEffectivePrice(id, priceOverrides))}`}
               data-testid={`dash-${id}`}
               onClick={() => handleDash(idx)}
               className="nocturne-dash focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c] rounded-sm"

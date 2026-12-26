@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUpRight, Check, Plus } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { formatInr } from '../three/sodaPhysics';
+import { getEffectivePrice } from '../dining/orders';
 import {
   computeBeatOpacity,
   computeOverallStoryProgress,
@@ -21,6 +22,7 @@ gsap.registerPlugin(ScrollTrigger);
 
 interface ScrollStoryViewProps {
   cart: Partial<Record<FlavorId, number>>;
+  priceOverrides?: Partial<Record<FlavorId, number>>;
   storyControlRef: MutableRefObject<StorySceneControl>;
   storyWakeRef: MutableRefObject<((durationMs?: number) => void) | null>;
   onSelectFlavor: (id: FlavorId, dir?: 1 | -1) => void;
@@ -37,6 +39,7 @@ const BEAT_LABELS: ReadonlyArray<{ index: StoryBeatIndex; code: string; label: s
 
 export default function ScrollStoryView({
   cart,
+  priceOverrides,
   storyControlRef,
   storyWakeRef,
   onSelectFlavor,
@@ -578,7 +581,7 @@ export default function ScrollStoryView({
                         </p>
                         <div className="flex items-baseline gap-2.5">
                           <span className="font-display text-[34px] sm:text-[40px] font-bold leading-none text-white tabular-nums">
-                            {formatInr(item.price)}
+                            {formatInr(getEffectivePrice(id, priceOverrides))}
                           </span>
                           <span className="text-[13px] font-medium text-white/60">
                             {item.volumeLabel}
@@ -732,7 +735,7 @@ export default function ScrollStoryView({
 
                   <div className="mt-4 pt-3.5 border-t border-white/[0.07] flex items-center justify-between gap-2.5">
                     <span className="text-[19px] font-bold text-white tabular-nums">
-                      {formatInr(item.price)}
+                      {formatInr(getEffectivePrice(id, priceOverrides))}
                     </span>
                     <div className="flex items-center gap-2">
                       <button

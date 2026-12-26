@@ -44,6 +44,8 @@ export interface DiningOrder {
   sessionId: string;
   tableId: string;
   tableLabel: string;
+  /** Unique rotating table ID active when this order was placed. */
+  tableCodeId?: string;
   seat: number | null;
   guestName: string;
   items: OrderLineSnapshot[];
@@ -64,6 +66,7 @@ export interface DiningOrder {
 export interface TableSession {
   id: string;
   tableId: string;
+  tableCodeId?: string;
   openedAt: string;
   closedAt: string | null;
   orderIds: string[];
@@ -88,6 +91,7 @@ export interface DiningCounters {
   nextOrderNumber: number;
   nextSessionNumber: number;
   nextNotificationNumber: number;
+  nextTableTokenNumber?: number;
 }
 
 export interface DiningState {
@@ -96,6 +100,10 @@ export interface DiningState {
   sessions: TableSession[];
   notifications: DiningNotification[];
   counters: DiningCounters;
+  /** Current unique rotating ID per tableId (e.g., "table-1" -> "T1-7X9K"). */
+  activeTableIds?: Record<string, string>;
+  /** Live menu price overrides configured in Restaurant View (integer INR). */
+  priceOverrides?: Partial<Record<FlavorId, number>>;
 }
 
 export interface DiningPreferences {
@@ -157,6 +165,7 @@ export type EngineResult<T> =
 
 export interface DerivedTableState {
   table: TableConfig;
+  tableCodeId: string;
   session: TableSession | null;
   orders: DiningOrder[];
   openOrders: DiningOrder[];
@@ -197,6 +206,174 @@ export const ALLOWED_CUSTOMER_TRANSITIONS: Record<OrderStatus, readonly OrderSta
   cancelled: [],
 };
 
+const TABLE_ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+function formatTableCodeSuffix(seq: number): string {
+  const safeSeq = Math.max(1, Math.floor(seq));
+  const mixed = ((safeSeq * 2654435761) >>> 0) % (32 * 32 * 32 * 32);
+  let out = '';
+  let n = mixed;
+  for (let i = 0; i < 4; i++) {
+    out = TABLE_ID_ALPHABET[n % 32] + out;
+    n = Math.floor(n / 32);
+  }
+  return out;
+}
+
+export function generateUniqueTableId(tableId: string, seq: number): string {
+  const match = /(\d+)$/.exec(tableId);
+  const prefix = match
+    ? `T${match[1]}`
+    : tableId.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'TBL';
+  return `${prefix}-${formatTableCodeSuffix(seq)}`;
+}
+
+function buildInitialActiveTableIds(tables: readonly TableConfig[] = TABLES): Record<string, string> {
+  const ids: Record<string, string> = {};
+  tables.forEach((t, idx) => {
+    ids[t.id] = generateUniqueTableId(t.id, idx + 1);
+  });
+  return ids;
+}
+
+export function getActiveTableId(state: DiningState, tableId: string): string {
+  const existing = state.activeTableIds?.[tableId];
+  if (existing && existing.trim().length > 0) {
+    return existing;
+  }
+  const idx = TABLES.findIndex((t) => t.id === tableId);
+  return generateUniqueTableId(tableId, idx >= 0 ? idx + 1 : 1);
+}
+
+function allocateNextTableId(
+  state: DiningState,
+  tableId: string
+): { nextTableCodeId: string; nextActiveTableIds: Record<string, string>; nextTokenNumber: number } {
+  const prevId = getActiveTableId(state, tableId);
+  const existingIds = new Set(Object.values(state.activeTableIds ?? {}));
+  let token = Math.max(TABLES.length + 1, state.counters.nextTableTokenNumber ?? TABLES.length + 1);
+  let candidate = generateUniqueTableId(tableId, token);
+  while (candidate === prevId || existingIds.has(candidate)) {
+    token += 1;
+    candidate = generateUniqueTableId(tableId, token);
+  }
+  return {
+    nextTableCodeId: candidate,
+    nextActiveTableIds: {
+      ...buildInitialActiveTableIds(),
+      ...(state.activeTableIds ?? {}),
+      [tableId]: candidate,
+    },
+    nextTokenNumber: token + 1,
+  };
+}
+
+export const MIN_MENU_PRICE_INR = 1;
+export const MAX_MENU_PRICE_INR = 9999;
+
+export function getEffectivePrice(
+  itemId: FlavorId,
+  priceOverrides?: Partial<Record<FlavorId, number>>
+): number {
+  const override = priceOverrides?.[itemId];
+  if (typeof override === 'number' && Number.isFinite(override) && override >= MIN_MENU_PRICE_INR) {
+    return Math.round(override);
+  }
+  return Math.round(FLAVORS[itemId].price);
+}
+
+export function buildEffectiveMenu(
+  priceOverrides?: Partial<Record<FlavorId, number>>
+): Record<FlavorId, Pick<FlavorConfig, 'id' | 'name' | 'price'>> {
+  const menu = {} as Record<FlavorId, Pick<FlavorConfig, 'id' | 'name' | 'price'>>;
+  (Object.keys(FLAVORS) as FlavorId[]).forEach((id) => {
+    const item = FLAVORS[id];
+    menu[id] = {
+      id: item.id,
+      name: item.name,
+      price: getEffectivePrice(id, priceOverrides),
+    };
+  });
+  return menu;
+}
+
+export function validateMenuPrice(
+  raw: number | string
+): { ok: true; value: number } | { ok: false; error: string } {
+  const text = typeof raw === 'number' ? String(raw) : raw.trim();
+  if (!text) {
+    return { ok: false, error: 'Enter a price in ₹.' };
+  }
+  const num = Number(text);
+  if (!Number.isFinite(num) || !Number.isInteger(num)) {
+    return { ok: false, error: 'Price must be a whole number.' };
+  }
+  if (num < MIN_MENU_PRICE_INR || num > MAX_MENU_PRICE_INR) {
+    return {
+      ok: false,
+      error: `Price must be between ₹${MIN_MENU_PRICE_INR} and ₹${MAX_MENU_PRICE_INR}.`,
+    };
+  }
+  return { ok: true, value: num };
+}
+
+export function setMenuPriceOverride(
+  state: DiningState,
+  itemId: FlavorId,
+  rawPrice: number | string
+): EngineResult<{ itemId: FlavorId; price: number }> {
+  if (!(itemId in FLAVORS)) {
+    return { ok: false, error: 'Unknown menu item.' };
+  }
+  const validated = validateMenuPrice(rawPrice);
+  if (!validated.ok) {
+    return { ok: false, error: validated.error };
+  }
+  const defaultPrice = Math.round(FLAVORS[itemId].price);
+  const nextOverrides: Partial<Record<FlavorId, number>> = { ...(state.priceOverrides ?? {}) };
+  if (validated.value === defaultPrice) {
+    delete nextOverrides[itemId];
+  } else {
+    nextOverrides[itemId] = validated.value;
+  }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      priceOverrides: nextOverrides,
+    },
+    value: { itemId, price: validated.value },
+  };
+}
+
+export function resetMenuPriceOverride(
+  state: DiningState,
+  itemId?: FlavorId
+): DiningState {
+  if (!itemId) {
+    return {
+      ...state,
+      priceOverrides: {},
+    };
+  }
+  const nextOverrides: Partial<Record<FlavorId, number>> = { ...(state.priceOverrides ?? {}) };
+  delete nextOverrides[itemId];
+  return {
+    ...state,
+    priceOverrides: nextOverrides,
+  };
+}
+
+export function getDeliveredOrderHistory(state: DiningState): DiningOrder[] {
+  return state.orders
+    .filter((o) => o.status === 'served')
+    .sort((a, b) => {
+      const aTime = Date.parse(a.servedAt ?? a.updatedAt);
+      const bTime = Date.parse(b.servedAt ?? b.updatedAt);
+      return bTime - aTime;
+    });
+}
+
 export function createEmptyDiningState(): DiningState {
   return {
     version: 1,
@@ -207,7 +384,10 @@ export function createEmptyDiningState(): DiningState {
       nextOrderNumber: 2001,
       nextSessionNumber: 1001,
       nextNotificationNumber: 3001,
+      nextTableTokenNumber: TABLES.length + 1,
     },
+    activeTableIds: buildInitialActiveTableIds(),
+    priceOverrides: {},
   };
 }
 
@@ -305,7 +485,7 @@ export function placeOrder(
 ): EngineResult<{ order: DiningOrder; session: TableSession; notification: DiningNotification }> {
   const tables = options.tables ?? TABLES;
   const menu: Record<string, Pick<FlavorConfig, 'id' | 'name' | 'price'>> =
-    options.menu ?? FLAVORS;
+    options.menu ?? buildEffectiveMenu(state.priceOverrides);
   const tableCodeRequired =
     options.tableCodeRequired ?? DINING_FLAGS.TABLE_CODE_REQUIRED;
   const cooldownSeconds =
@@ -475,9 +655,12 @@ export function placeOrder(
   let session: TableSession;
   let nextSessions: TableSession[];
 
+  const activeTableCodeId = getActiveTableId(state, table.id);
+
   if (existingSession) {
     session = {
       ...existingSession,
+      tableCodeId: existingSession.tableCodeId ?? activeTableCodeId,
       orderIds: [...existingSession.orderIds, orderId],
     };
     nextSessions = state.sessions.map((s) => (s.id === existingSession.id ? session : s));
@@ -485,6 +668,7 @@ export function placeOrder(
     session = {
       id: `SES-${sessionNumber}`,
       tableId: table.id,
+      tableCodeId: activeTableCodeId,
       openedAt: nowIso,
       closedAt: null,
       orderIds: [orderId],
@@ -498,6 +682,7 @@ export function placeOrder(
     sessionId: session.id,
     tableId: table.id,
     tableLabel: table.label,
+    tableCodeId: session.tableCodeId ?? activeTableCodeId,
     seat: resolvedSeat,
     guestName: nameResult.value,
     items: itemSnapshots,
@@ -533,14 +718,21 @@ export function placeOrder(
   };
 
   const nextState: DiningState = {
+    ...state,
     version: 1,
     orders: [...state.orders, order],
     sessions: nextSessions,
     notifications: [notification, ...state.notifications],
     counters: {
+      ...state.counters,
       nextOrderNumber: orderNumber + 1,
       nextSessionNumber: sessionNumber,
       nextNotificationNumber: notificationNumber + 1,
+    },
+    activeTableIds: {
+      ...buildInitialActiveTableIds(),
+      ...(state.activeTableIds ?? {}),
+      [table.id]: activeTableCodeId,
     },
   };
 
@@ -569,7 +761,7 @@ export function transitionOrderStatus(
   nextStatus: OrderStatus,
   actor: ActorRole,
   now: Date
-): EngineResult<{ order: DiningOrder; notification: DiningNotification | null }> {
+): EngineResult<{ order: DiningOrder; notification: DiningNotification | null; rotatedTableCodeId: string | null }> {
   const existing = state.orders.find((o) => o.id === orderId);
   if (!existing) {
     return { ok: false, error: `Order ${orderId} was not found.` };
@@ -650,6 +842,18 @@ export function transitionOrderStatus(
     nextNotifications = [notification, ...state.notifications];
   }
 
+  let nextActiveTableIds = state.activeTableIds;
+  let nextTableTokenNumber = state.counters.nextTableTokenNumber;
+  let rotatedTableCodeId: string | null = null;
+
+  // Rotate the table's unique ID once an order is completed (delivered/served)
+  if (nextStatus === 'served') {
+    const allocated = allocateNextTableId(state, existing.tableId);
+    nextActiveTableIds = allocated.nextActiveTableIds;
+    nextTableTokenNumber = allocated.nextTokenNumber;
+    rotatedTableCodeId = allocated.nextTableCodeId;
+  }
+
   const nextState: DiningState = {
     ...state,
     orders: state.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
@@ -657,13 +861,15 @@ export function transitionOrderStatus(
     counters: {
       ...state.counters,
       nextNotificationNumber,
+      ...(nextTableTokenNumber !== undefined ? { nextTableTokenNumber } : {}),
     },
+    ...(nextActiveTableIds ? { activeTableIds: nextActiveTableIds } : {}),
   };
 
   return {
     ok: true,
     state: nextState,
-    value: { order: updatedOrder, notification },
+    value: { order: updatedOrder, notification, rotatedTableCodeId },
   };
 }
 
@@ -692,6 +898,8 @@ export function closeTableSession(
     closedAt: now.toISOString(),
   };
 
+  const allocated = allocateNextTableId(state, tableId);
+
   return {
     ok: true,
     state: {
@@ -699,6 +907,11 @@ export function closeTableSession(
       sessions: state.sessions.map((s) =>
         s.id === openSession.id ? closedSession : s
       ),
+      activeTableIds: allocated.nextActiveTableIds,
+      counters: {
+        ...state.counters,
+        nextTableTokenNumber: allocated.nextTokenNumber,
+      },
     },
     value: { session: closedSession },
   };
@@ -738,9 +951,11 @@ export function deriveTableState(
   table: TableConfig
 ): DerivedTableState {
   const session = getOpenSessionForTable(state, table.id);
+  const tableCodeId = getActiveTableId(state, table.id);
   if (!session) {
     return {
       table,
+      tableCodeId,
       session: null,
       orders: [],
       openOrders: [],
@@ -796,6 +1011,7 @@ export function deriveTableState(
 
   return {
     table,
+    tableCodeId,
     session,
     orders,
     openOrders,

@@ -84,6 +84,7 @@ export default function DiningPage({
             device={dining.device}
             tableStates={dining.tableStates}
             siteCart={siteCart}
+            priceOverrides={dining.priceOverrides}
             now={dining.now}
             onSelectTableRoute={(tableId) =>
               onNavigateDining({ role: 'customer', tableId })
@@ -109,6 +110,8 @@ export default function DiningPage({
             highlight={dining.highlight}
             now={dining.now}
             selectedTableId={selectedRoomTableId}
+            deliveredOrders={dining.deliveredOrders}
+            priceOverrides={dining.priceOverrides}
             onSelectTable={setSelectedRoomTableId}
             onViewTableFromAlert={handleViewTableFromAlert}
             onMarkSeen={dining.markSeen}
@@ -120,6 +123,8 @@ export default function DiningPage({
             }
             onCancelOrder={(orderId) => dining.changeOrderStatus(orderId, 'cancelled', 'staff')}
             onCloseTable={dining.closeTable}
+            onUpdatePrice={dining.updateMenuPrice}
+            onResetPrice={dining.resetMenuPrice}
           />
         )}
       </div>

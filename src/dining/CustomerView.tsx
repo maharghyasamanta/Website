@@ -24,6 +24,7 @@ interface CustomerViewProps {
   device: DeviceDiningState;
   tableStates: DerivedTableState[];
   siteCart: Partial<Record<FlavorId, number>>;
+  priceOverrides?: Partial<Record<FlavorId, number>>;
   now: Date;
   onSelectTableRoute: (tableId: string | null) => void;
   onUpdateDevice: (updater: (prev: DeviceDiningState) => DeviceDiningState) => void;
@@ -53,6 +54,7 @@ export default function CustomerView({
   device,
   tableStates,
   siteCart,
+  priceOverrides,
   now,
   onSelectTableRoute,
   onUpdateDevice,
@@ -88,6 +90,14 @@ export default function CustomerView({
   const activeTable = useMemo(
     () => TABLES.find((t) => t.id === selectedTableId) ?? null,
     [selectedTableId]
+  );
+
+  const activeTableCodeId = useMemo(
+    () =>
+      activeTable
+        ? tableStates.find((ts) => ts.table.id === activeTable.id)?.tableCodeId ?? null
+        : null,
+    [activeTable, tableStates]
   );
 
   const siteCartCount = useMemo(
@@ -296,6 +306,7 @@ export default function CustomerView({
           <div role="tabpanel" id="customer-panel-menu" aria-labelledby="customer-tab-menu">
             <AvailableMenuSection
               cart={siteCart}
+              priceOverrides={priceOverrides}
               idPrefix="customer-menu"
               onSelectItem={(id) => onSelectItem?.(id)}
               onOpenCategory={onOpenCategory}
@@ -336,9 +347,19 @@ export default function CustomerView({
             <span>Change table</span>
           </button>
           <div>
-            <h1 className="font-archivo text-xl sm:text-2xl font-black uppercase tracking-tight text-white leading-none">
-              {activeTable.label}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-archivo text-xl sm:text-2xl font-black uppercase tracking-tight text-white leading-none">
+                {activeTable.label}
+              </h1>
+              {activeTableCodeId && (
+                <span
+                  data-testid="customer-table-code-id"
+                  className="rounded-md bg-[#d0a473]/15 border border-[#d0a473]/40 px-2 py-0.5 font-mono text-[11px] font-bold text-[#f3cfa5]"
+                >
+                  ID: {activeTableCodeId}
+                </span>
+              )}
+            </div>
             <div className="mt-1 flex items-center gap-2 text-xs text-white/75">
               <span className="inline-flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-[#e8be84]" aria-hidden="true" />
@@ -366,6 +387,7 @@ export default function CustomerView({
         <div className="space-y-8 min-w-0">
           <MenuBrowser
             draft={device.draft}
+            priceOverrides={priceOverrides}
             itemNoteErrors={fieldErrors.itemNotes}
             onSetQty={handleSetQty}
             onSetNote={handleSetNote}
@@ -384,6 +406,7 @@ export default function CustomerView({
         <OrderCart
           table={activeTable}
           draft={device.draft}
+          priceOverrides={priceOverrides}
           seat={device.selectedSeat}
           guestName={device.guestName}
           tableCode={tableCode}

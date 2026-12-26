@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Lock } from 'lucide-react';
+import type { FlavorId } from '../data/flavors';
 import { DINING_FLAGS } from './config';
 import { isStaffPinUnlocked, setStaffPinUnlocked } from './storage';
 import {
   formatRupees,
   type DerivedTableState,
+  type DiningOrder,
   type DiningPreferences,
   type DiningState,
   type OrderStatus,
@@ -15,9 +17,11 @@ import NotificationBell from './NotificationBell';
 import RoomOverview from './RoomOverview';
 import KitchenBoard from './KitchenBoard';
 import TableCodesPrint from './TableCodesPrint';
+import DeliveredHistory from './DeliveredHistory';
+import MenuPriceEditor from './MenuPriceEditor';
 import StatusBanner from './StatusBanner';
 
-type RestaurantTab = 'live' | 'kitchen' | 'tables';
+type RestaurantTab = 'live' | 'kitchen' | 'tables' | 'prices';
 
 interface RestaurantViewProps {
   state: DiningState;
@@ -28,15 +32,25 @@ interface RestaurantViewProps {
   highlight: TableHighlightState | null;
   now: Date;
   selectedTableId: string | null;
+  deliveredOrders: DiningOrder[];
+  priceOverrides: Partial<Record<FlavorId, number>>;
   onSelectTable: (tableId: string | null) => void;
   onViewTableFromAlert: (tableId: string, notificationId: string) => void;
   onMarkSeen: (id: string) => void;
   onMarkAllSeen: () => void;
   onToggleSound: () => void;
   onToggleBrowserNotifications: () => void;
-  onAdvanceOrder: (orderId: string, nextStatus: OrderStatus) => { ok: true } | { ok: false; error: string };
+  onAdvanceOrder: (
+    orderId: string,
+    nextStatus: OrderStatus
+  ) => { ok: true; value?: { rotatedTableCodeId?: string | null } } | { ok: false; error: string };
   onCancelOrder: (orderId: string) => { ok: true } | { ok: false; error: string };
   onCloseTable: (tableId: string) => { ok: true } | { ok: false; error: string };
+  onUpdatePrice: (
+    itemId: FlavorId,
+    rawPrice: string
+  ) => { ok: true; value: { itemId: FlavorId; price: number } } | { ok: false; error: string };
+  onResetPrice: (itemId?: FlavorId) => void;
 }
 
 export default function RestaurantView({
@@ -48,6 +62,8 @@ export default function RestaurantView({
   highlight,
   now,
   selectedTableId,
+  deliveredOrders,
+  priceOverrides,
   onSelectTable,
   onViewTableFromAlert,
   onMarkSeen,
@@ -57,6 +73,8 @@ export default function RestaurantView({
   onAdvanceOrder,
   onCancelOrder,
   onCloseTable,
+  onUpdatePrice,
+  onResetPrice,
 }: RestaurantViewProps) {
   const [tab, setTab] = useState<RestaurantTab>('live');
   const [panelError, setPanelError] = useState<string | null>(null);
@@ -130,8 +148,19 @@ export default function RestaurantView({
 
   const handleAdvance = (orderId: string, nextStatus: OrderStatus) => {
     setPanelError(null);
+    setTableNotice(null);
     const res = onAdvanceOrder(orderId, nextStatus);
-    if (!res.ok) setPanelError(res.error);
+    if (!res.ok) {
+      setPanelError(res.error);
+      return;
+    }
+    if (nextStatus === 'served' && res.value?.rotatedTableCodeId) {
+      const order = state.orders.find((o) => o.id === orderId);
+      const label = order?.tableLabel ?? 'Table';
+      setTableNotice(
+        `${orderId} delivered! ${label} unique ID rotated to ${res.value.rotatedTableCodeId}.`
+      );
+    }
   };
 
   const handleCancel = (orderId: string) => {
@@ -149,7 +178,7 @@ export default function RestaurantView({
       return;
     }
     const label = tableStates.find((t) => t.table.id === tableId)?.table.label ?? tableId;
-    setTableNotice(`${label} session closed and table is now free.`);
+    setTableNotice(`${label} session closed, table is now free, and its unique ID has been rotated.`);
   };
 
   const handleViewTable = (tableId: string, notificationId: string) => {
@@ -161,6 +190,7 @@ export default function RestaurantView({
     { id: 'live', label: 'Live Room' },
     { id: 'kitchen', label: 'Kitchen' },
     { id: 'tables', label: 'Tables' },
+    { id: 'prices', label: 'Prices' },
   ];
 
   return (
@@ -276,7 +306,7 @@ export default function RestaurantView({
                         {ts.table.label}
                       </h3>
                       <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize ${
                           isFree
                             ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40'
                             : 'bg-red-900/55 text-red-100 border border-red-400/45'
@@ -288,6 +318,12 @@ export default function RestaurantView({
                     <p className="mt-1 text-xs text-white/65">
                       {ts.table.area} · {ts.table.seats} seats
                     </p>
+                    <span
+                      data-testid={`table-code-id-${ts.table.id}`}
+                      className="mt-2 inline-flex items-center rounded-md bg-[#d0a473]/14 border border-[#d0a473]/35 px-2 py-0.5 font-mono text-[11px] font-bold text-[#f3cfa5]"
+                    >
+                      ID: {ts.tableCodeId}
+                    </span>
                   </div>
 
                   <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
@@ -315,6 +351,16 @@ export default function RestaurantView({
           <TableCodesPrint />
         </div>
       )}
+
+      {tab === 'prices' && (
+        <MenuPriceEditor
+          priceOverrides={priceOverrides}
+          onUpdatePrice={onUpdatePrice}
+          onResetPrice={onResetPrice}
+        />
+      )}
+
+      <DeliveredHistory orders={deliveredOrders} now={now} />
     </div>
   );
 }

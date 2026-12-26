@@ -10,6 +10,7 @@ import {
 } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { validateContactForm, formatInr } from '../three/sodaPhysics';
+import { getEffectivePrice } from '../dining/orders';
 import { computeCartSummary } from '../utils/sliderMotion';
 import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
 import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
@@ -24,6 +25,7 @@ const SECTION_TABS: Array<{ id: Exclude<NavSectionId, 'home'>; label: string }> 
 interface SectionDrawerProps {
   activeSection: NavSectionId;
   flavor: FlavorId;
+  priceOverrides?: Partial<Record<FlavorId, number>>;
   onClose: () => void;
   onSelectSection: (section: NavSectionId) => void;
   onSelectFlavor: (flavor: FlavorId, direction?: 1 | -1) => void;
@@ -34,6 +36,7 @@ interface SectionDrawerProps {
 export function SectionDrawer({
   activeSection,
   flavor,
+  priceOverrides,
   onClose,
   onSelectSection,
   onSelectFlavor,
@@ -55,7 +58,7 @@ export function SectionDrawer({
         <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
           <div>
             <p className="nocturne-kicker text-[11px] leading-none">
-              {current.name} · {current.volumeLabel} · {formatInr(current.price)}
+              {current.name} · {current.volumeLabel} · {formatInr(getEffectivePrice(flavor, priceOverrides))}
             </p>
             <h3 className="font-archivo text-2xl font-extrabold uppercase tracking-tight mt-1.5">
               {activeSection}
@@ -218,7 +221,7 @@ export function SectionDrawer({
             }}
             className="nocturne-btn-fill rounded-full px-5 py-2 text-xs font-bold cursor-pointer"
           >
-            Add {current.name} · {formatInr(current.price)}
+            Add {current.name} · {formatInr(getEffectivePrice(flavor, priceOverrides))}
           </button>
         </div>
       </div>
@@ -230,6 +233,7 @@ interface ShopModalProps {
   open: boolean;
   flavor: FlavorId;
   cart: Partial<Record<FlavorId, number>>;
+  priceOverrides?: Partial<Record<FlavorId, number>>;
   onClose: () => void;
   onSelectFlavor: (flavor: FlavorId) => void;
   onAddToCart: (flavor: FlavorId) => void;
@@ -242,6 +246,7 @@ export function ShopModal({
   open,
   flavor,
   cart,
+  priceOverrides,
   onClose,
   onSelectFlavor,
   onAddToCart,
@@ -269,7 +274,14 @@ export function ShopModal({
   if (!open) return null;
 
   const lineItems = FLAVOR_ORDER.filter((id) => (cart[id] ?? 0) > 0);
-  const summary = computeCartSummary(cart, FLAVORS);
+  const priceLookup = (Object.keys(FLAVORS) as FlavorId[]).reduce(
+    (acc, id) => {
+      acc[id] = { price: getEffectivePrice(id, priceOverrides) };
+      return acc;
+    },
+    {} as Record<FlavorId, { price: number }>
+  );
+  const summary = computeCartSummary(cart, priceLookup);
 
   const handlePlaceOrder = () => {
     if (summary.totalItems === 0) return;
@@ -360,7 +372,7 @@ export function ShopModal({
                             {cfg.name}
                           </div>
                           <div className="text-[11px] sm:text-xs text-white/60 tabular-nums whitespace-nowrap mt-0.5">
-                            {formatInr(cfg.price)} · {cfg.volumeLabel}
+                            {formatInr(getEffectivePrice(id, priceOverrides))} · {cfg.volumeLabel}
                           </div>
                         </div>
                       </div>
@@ -430,7 +442,7 @@ export function ShopModal({
                       <div className="mt-0.5 flex items-baseline justify-between gap-1 text-[11px] text-white/65">
                         <span className="truncate">{FLAVORS[id].volumeLabel}</span>
                         <span className="font-bold text-[#d9a86c] tabular-nums shrink-0">
-                          +{formatInr(FLAVORS[id].price)}
+                          +{formatInr(getEffectivePrice(id, priceOverrides))}
                         </span>
                       </div>
                     </button>
@@ -455,7 +467,7 @@ export function ShopModal({
                       <div className="mt-0.5 flex items-baseline justify-between gap-1 text-[11px] text-white/65">
                         <span className="truncate">{FLAVORS[id].volumeLabel}</span>
                         <span className="font-bold text-[#d9a86c] tabular-nums shrink-0">
-                          +{formatInr(FLAVORS[id].price)}
+                          +{formatInr(getEffectivePrice(id, priceOverrides))}
                         </span>
                       </div>
                     </button>

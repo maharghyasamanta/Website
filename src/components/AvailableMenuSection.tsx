@@ -3,6 +3,7 @@ import { ArrowUpRight, Check, LayoutGrid, MapPin, Plus, ScrollText } from 'lucid
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { filterFlavorIdsByCategory, formatInr } from '../three/sodaPhysics';
+import { getEffectivePrice } from '../dining/orders';
 import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
 import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
 
@@ -10,6 +11,7 @@ type MenuCategory = 'all' | 'drinks' | 'biryani';
 
 export interface AvailableMenuSectionProps {
   cart: Partial<Record<FlavorId, number>>;
+  priceOverrides?: Partial<Record<FlavorId, number>>;
   onSelectItem: (id: FlavorId) => void;
   onOpenCategory?: (category: 'drinks' | 'biryani') => void;
   onOpenStory?: () => void;
@@ -21,6 +23,7 @@ export interface AvailableMenuSectionProps {
 
 export default function AvailableMenuSection({
   cart,
+  priceOverrides,
   onSelectItem,
   onOpenCategory,
   onOpenStory,
@@ -290,7 +293,7 @@ export default function AvailableMenuSection({
 
                     <div className="mt-4 pt-3.5 border-t border-white/[0.07] flex items-center justify-between gap-3">
                       <span className="text-[19px] font-bold text-white tabular-nums">
-                        {formatInr(item.price)}
+                        {formatInr(getEffectivePrice(id, priceOverrides))}
                       </span>
                       <button
                         type="button"
@@ -401,7 +404,7 @@ export default function AvailableMenuSection({
 
                     <div className="mt-3.5 pt-3 border-t border-white/[0.07] flex items-center justify-between gap-2">
                       <span className="text-[17px] font-bold text-white tabular-nums">
-                        {formatInr(item.price)}
+                        {formatInr(getEffectivePrice(id, priceOverrides))}
                       </span>
                       <button
                         type="button"
