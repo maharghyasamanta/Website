@@ -237,7 +237,7 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
     category: 'biryani',
     name: 'Chicken Biriyani',
     shortNote: 'Tandoori Dum',
-    tagline: 'Tandoori Leg Piece Dum & Toasted Whole Spices',
+    tagline: 'Tandoori Chicken Piece Dum & Toasted Whole Spices',
     price: 150,
     volumeLabel: '480g Handi',
     berryLabel: 'Chicken Tangdi, Saffron & Mint',

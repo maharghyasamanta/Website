@@ -384,11 +384,11 @@ export default function ScrollStoryView({
       {/* Subtle non-blocking edge scrims so text stays readable while the 3D scene shines through center */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-10 hidden md:block bg-[linear-gradient(90deg,rgba(8,10,15,0.78)_0%,rgba(8,10,15,0.28)_34%,rgba(8,10,15,0)_56%,rgba(8,10,15,0.34)_100%)]"
+        className="pointer-events-none fixed inset-0 z-10 hidden lg:block bg-[linear-gradient(90deg,rgba(8,10,15,0.78)_0%,rgba(8,10,15,0.28)_34%,rgba(8,10,15,0)_56%,rgba(8,10,15,0.34)_100%)]"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-10 md:hidden bg-[linear-gradient(180deg,rgba(8,10,15,0.7)_0%,rgba(8,10,15,0)_24%,rgba(8,10,15,0)_48%,rgba(8,10,15,0.86)_82%)]"
+        className="pointer-events-none fixed inset-0 z-10 lg:hidden bg-[linear-gradient(180deg,rgba(8,10,15,0.42)_0%,rgba(8,10,15,0)_18%,rgba(8,10,15,0)_54%,rgba(8,10,15,0.88)_86%)]"
       />
 
       {/* Vertical Progress Rail */}
@@ -487,17 +487,33 @@ export default function ScrollStoryView({
               reducedMotion ? 'min-h-[180vh]' : 'min-h-[245vh] md:min-h-[265vh]'
             }`}
           >
-            <div className="sticky top-0 flex h-screen w-full flex-col justify-between px-4 sm:px-7 md:px-10 pt-20 sm:pt-24 pb-5 sm:pb-8 pr-12 sm:pr-16 pointer-events-none">
-              {/* Top-left chapter heading */}
-              <div className="max-w-[440px]">
-                <p className="font-mono text-[11px] sm:text-[12px] font-semibold uppercase tracking-[0.18em] text-[#e8be84] tabular-nums">
+            <div className="sticky top-0 flex h-screen w-full flex-col justify-end lg:justify-between gap-2.5 lg:gap-4 px-4 sm:px-7 lg:px-10 pt-20 lg:pt-24 pb-5 sm:pb-7 lg:pb-8 pr-12 sm:pr-16 pointer-events-none">
+              {/* Chapter heading: docked just above Ingredients button on mobile & tablet (<1024px), top-left on desktop */}
+              <div
+                data-testid={`story-heading-${id}`}
+                className="max-w-[310px] sm:max-w-[420px] lg:max-w-[460px]"
+              >
+                <p className="font-mono text-[10.5px] sm:text-[11.5px] lg:text-[12px] font-semibold uppercase tracking-[0.15em] sm:tracking-[0.18em] text-[#e8be84] tabular-nums">
                   {chapterNum} / {totalNum} · {item.category === 'biryani' ? 'FOOD' : 'BEVERAGE'} ·{' '}
                   {item.shortNote}
                 </p>
-                <h2 className="mt-1.5 font-display text-[clamp(1.75rem,3.6vw,3.1rem)] font-bold uppercase tracking-[-0.025em] leading-[1.02] text-white [text-wrap:balance]">
-                  {item.name}
-                </h2>
-                <p className="mt-1 font-editorial italic text-[15px] sm:text-[17.5px] leading-snug text-white/80">
+                <div className="mt-1 sm:mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <h2 className="font-display text-[clamp(1.5rem,6vw,2.15rem)] lg:text-[clamp(1.75rem,3.6vw,3.1rem)] font-bold uppercase tracking-[-0.025em] leading-[1.02] text-white [text-wrap:balance]">
+                    {item.name}
+                  </h2>
+                  <div className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                    <span
+                      data-testid={`story-heading-price-${id}`}
+                      className="font-display text-[22px] sm:text-[26px] lg:text-[28px] font-bold leading-none text-white tabular-nums"
+                    >
+                      {formatInr(getEffectivePrice(id, priceOverrides))}
+                    </span>
+                    <span className="text-[12.5px] sm:text-[13px] font-medium text-white/60">
+                      {item.volumeLabel}
+                    </span>
+                  </div>
+                </div>
+                <p className="mt-1 font-editorial italic text-[14px] sm:text-[16px] lg:text-[17.5px] leading-snug text-white/80">
                   {item.tagline}
                 </p>
               </div>
@@ -510,7 +526,7 @@ export default function ScrollStoryView({
                     data-testid={`story-beat-card-${id}`}
                     className={`${
                       mobileCardOpen ? 'block' : 'hidden lg:block'
-                    } pointer-events-auto relative -ml-[6px] sm:ml-0 w-[285px] sm:w-full max-w-[420px] h-[223.75px] sm:h-auto max-lg:max-h-[58vh] max-lg:overflow-y-auto lg:max-h-none lg:overflow-visible rounded-2xl bg-[#0b0e14]/90 border border-white/[0.12] p-4 sm:p-5 shadow-[0_24px_60px_rgba(0,0,0,0.52)]`}
+                    } pointer-events-auto relative -ml-[6px] sm:ml-0 w-[285px] sm:w-full max-w-[420px] h-[223.75px] sm:h-auto max-lg:max-h-[42vh] max-lg:overflow-y-auto lg:max-h-none lg:overflow-visible rounded-2xl bg-[#0b0e14]/90 border border-white/[0.12] p-4 sm:p-5 shadow-[0_24px_60px_rgba(0,0,0,0.52)]`}
                   >
                     {/* Beat selector strip + chapter scroll bar */}
                     <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">

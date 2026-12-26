@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import gsap from 'gsap';
 import { FLAVOR_ORDER, FLAVORS, type FlavorId } from '../data/flavors';
+import { computeStoryViewportFraming } from '../utils/scrollStory';
 import type { CalloutFrameUpdater } from './IngredientCalloutOverlay';
 import {
   createCanLabelTexture,
@@ -899,13 +900,31 @@ export default function SodaSceneCanvas({
         TABLE_TURN_CONSTANTS.PIVOT_Z,
         TABLE_TURN_CONSTANTS.SEAT_RADIUS
       );
-      const targetScale = THREE.MathUtils.lerp(studio.scale, placement.scale, tableBlend);
+      const storyFraming = computeStoryViewportFraming(
+        id,
+        viewW,
+        Boolean(storyControlRef?.current?.active) && tableBlend < 0.05
+      );
+      const studioScale = studio.scale * storyFraming.scaleMultiplier;
+      const targetScale = THREE.MathUtils.lerp(studioScale, placement.scale, tableBlend);
       const scaledTablePivotY =
         TABLE_TOP_Y + (placement.pivotY - TABLE_TOP_Y) * transitionScale + 0.002;
-      const targetPosY = THREE.MathUtils.lerp(studioFloatY, scaledTablePivotY, tableBlend);
-      const targetRotZ = THREE.MathUtils.lerp(studio.rotZ, 0, tableBlend);
+      const targetPosY = THREE.MathUtils.lerp(
+        studioFloatY + storyFraming.offsetY,
+        scaledTablePivotY,
+        tableBlend
+      );
+      const targetRotZ = THREE.MathUtils.lerp(
+        studio.rotZ * storyFraming.rotZMultiplier,
+        0,
+        tableBlend
+      );
 
-      pivot.position.set(seat.x, targetPosY, seat.z);
+      pivot.position.set(
+        seat.x + storyFraming.offsetX * (1 - tableBlend),
+        targetPosY,
+        seat.z
+      );
       pivot.rotation.y = THREE.MathUtils.lerp(0, facingYawOverride, tableBlend);
       pivot.rotation.z = targetRotZ;
       pivot.scale.setScalar(Math.max(0.001, targetScale * transitionScale));
@@ -1754,13 +1773,25 @@ export default function SodaSceneCanvas({
           const explodeBerryScale = b.isForeground
             ? THREE.MathUtils.lerp(1, 0.48, st.explodedValue)
             : 1;
-          b.group.scale.setScalar(b.baseScale * b.implodeScale * studioWeight * explodeBerryScale);
+          const storyGarnishScale = computeStoryViewportFraming(
+            st.flavor,
+            viewW,
+            storyActive
+          ).garnishScaleMultiplier;
+          b.group.scale.setScalar(
+            b.baseScale * b.implodeScale * studioWeight * explodeBerryScale * storyGarnishScale
+          );
           b.group.rotation.y = (b.angle * Math.PI) / 180;
           b.group.rotation.z = (harmonic.floatAngleDeg * Math.PI) / 180;
           b.group.rotation.x = Math.sin(elapsed * 0.8 + i) * 0.18;
         }
 
         // Update background leaves
+        const storyLeafScale = computeStoryViewportFraming(
+          st.flavor,
+          viewW,
+          storyActive
+        ).garnishScaleMultiplier;
         for (let i = 0; i < leafStates.length; i++) {
           const l = leafStates[i];
           const dur = 10 + i * 2;
@@ -1770,7 +1801,7 @@ export default function SodaSceneCanvas({
             l.basePos.y + Math.sin(phase) * 0.18,
             l.basePos.z
           );
-          l.group.scale.setScalar(l.baseScale * studioWeight);
+          l.group.scale.setScalar(l.baseScale * studioWeight * storyLeafScale);
           l.group.rotation.z = l.baseRot.z + Math.sin(phase * 0.3) * 0.25;
         }
 

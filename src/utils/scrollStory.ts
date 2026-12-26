@@ -97,3 +97,56 @@ export function computeOverallStoryProgress(
   const clampedIdx = Math.max(0, Math.min(chapterCount - 1, chapterIndex));
   return clamp01((clampedIdx + clamp01(chapterProgress)) / chapterCount);
 }
+
+export interface StoryViewportFraming {
+  scaleMultiplier: number;
+  rotZMultiplier: number;
+  offsetX: number;
+  offsetY: number;
+  garnishScaleMultiplier: number;
+}
+
+const DESKTOP_STORY_FRAMING: StoryViewportFraming = {
+  scaleMultiplier: 1,
+  rotZMultiplier: 1,
+  offsetX: 0,
+  offsetY: 0,
+  garnishScaleMultiplier: 1,
+};
+
+/**
+ * Adjusts 3D item silhouette proportions, posture tilt, and optical center ONLY on
+ * mobile (< 640px) and tablet (640px..1023px) viewports in Scroll Story mode so
+ * the hero sits cleanly above the bottom-docked title + Ingredients button and
+ * wide food dishes never crowd the right-side chapter rail.
+ */
+export function computeStoryViewportFraming(
+  flavorId: string,
+  viewportWidth: number,
+  storyActive: boolean
+): StoryViewportFraming {
+  if (!storyActive || !Number.isFinite(viewportWidth) || viewportWidth >= 1024) {
+    return DESKTOP_STORY_FRAMING;
+  }
+
+  const isWideDish = flavorId === 'biriyani' || flavorId === 'bengali';
+  const isBottle = flavorId === 'campa';
+
+  if (viewportWidth < 640) {
+    return {
+      scaleMultiplier: isWideDish ? 0.78 : isBottle ? 0.96 : 0.92,
+      rotZMultiplier: isWideDish ? 0.65 : 0.65,
+      offsetX: -0.09,
+      offsetY: isWideDish ? -0.22 : -0.16,
+      garnishScaleMultiplier: 0.72,
+    };
+  }
+
+  return {
+    scaleMultiplier: isWideDish ? 0.88 : isBottle ? 0.98 : 0.95,
+    rotZMultiplier: isWideDish ? 0.75 : 0.72,
+    offsetX: -0.05,
+    offsetY: isWideDish ? -0.16 : -0.12,
+    garnishScaleMultiplier: 0.84,
+  };
+}

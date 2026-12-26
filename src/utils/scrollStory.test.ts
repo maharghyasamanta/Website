@@ -6,6 +6,7 @@ import {
   computeOverallStoryProgress,
   computeStoryExplode,
   computeStorySpinDeg,
+  computeStoryViewportFraming,
   getStoryBeatIndex,
 } from './scrollStory.ts';
 
@@ -55,4 +56,29 @@ test('computeOverallStoryProgress maps chapter index + progress to [0..1]', () =
   assert.equal(computeOverallStoryProgress(8, 1, 9), 1);
   assert.ok(Math.abs(computeOverallStoryProgress(4, 0.5, 9) - 0.5) < 1e-6);
   assert.equal(computeOverallStoryProgress(0, 0.5, 0), 0);
+});
+
+test('computeStoryViewportFraming leaves desktop and inactive modes untouched while scaling compact story items cleanly', () => {
+  const desktop = computeStoryViewportFraming('biriyani', 1440, true);
+  assert.deepEqual(desktop, {
+    scaleMultiplier: 1,
+    rotZMultiplier: 1,
+    offsetX: 0,
+    offsetY: 0,
+    garnishScaleMultiplier: 1,
+  });
+
+  const inactive = computeStoryViewportFraming('biriyani', 390, false);
+  assert.deepEqual(inactive, desktop);
+
+  const mobileFood = computeStoryViewportFraming('biriyani', 390, true);
+  const mobileDrink = computeStoryViewportFraming('campa', 390, true);
+  const tabletFood = computeStoryViewportFraming('bengali', 768, true);
+
+  assert.ok(mobileFood.scaleMultiplier < tabletFood.scaleMultiplier);
+  assert.ok(mobileFood.scaleMultiplier < mobileDrink.scaleMultiplier);
+  assert.ok(mobileFood.offsetY < 0);
+  assert.ok(mobileFood.offsetX < 0);
+  assert.ok(tabletFood.scaleMultiplier < 1);
+  assert.ok(mobileFood.garnishScaleMultiplier < tabletFood.garnishScaleMultiplier);
 });
