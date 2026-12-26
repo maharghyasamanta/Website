@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, MapPin, Users, UtensilsCrossed } from 'lucide-react';
+import { Armchair, ArrowLeft, ArrowRight, MapPin, QrCode, Users, UtensilsCrossed } from 'lucide-react';
 import { FLAVORS, type FlavorId } from '../data/flavors';
 import { TABLES } from './config';
 import {
@@ -13,6 +13,7 @@ import {
 } from './orders';
 import AvailableMenuSection from '../components/AvailableMenuSection';
 import TablePicker from './TablePicker';
+import TableScanView from './TableScanView';
 import MenuBrowser from './MenuBrowser';
 import OrderCart from './OrderCart';
 import OrderTracker from './OrderTracker';
@@ -72,7 +73,10 @@ export default function CustomerView({
     }
     return null;
   });
-  const [activeOption, setActiveOption] = useState<'menu' | 'table'>('menu');
+  const [activeOption, setActiveOption] = useState<'scan' | 'table' | 'menu'>('scan');
+  const [draftPickTableId, setDraftPickTableId] = useState<string | null>(
+    () => device.selectedTableId ?? TABLES[0].id
+  );
   const [tableCode, setTableCode] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -86,6 +90,13 @@ export default function CustomerView({
       setSelectedTableId(null);
     }
   }, [preselectedTableId]);
+
+  useEffect(() => {
+    const scroller = document.querySelector('[data-testid="dining-page"]');
+    if (scroller) {
+      scroller.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [activeOption]);
 
   const activeTable = useMemo(
     () => TABLES.find((t) => t.id === selectedTableId) ?? null,
@@ -113,6 +124,7 @@ export default function CustomerView({
 
   const handleSelectTable = (tableId: string) => {
     setSelectedTableId(tableId);
+    setDraftPickTableId(tableId);
     setFieldErrors({});
     setSubmitError(null);
     setTableCode('');
@@ -127,6 +139,30 @@ export default function CustomerView({
     });
     onSelectTableRoute(tableId);
   };
+
+  // Scanning a QR / entering a table code / confirming manual seat lands straight on Available Menu
+  const handleConfirmTableToMenu = (tableId: string, seat: number | null) => {
+    const target = TABLES.find((t) => t.id === tableId);
+    if (!target) return;
+    const safeSeat = seat !== null && seat >= 1 && seat <= target.seats ? seat : null;
+    setDraftPickTableId(tableId);
+    onUpdateDevice((prev) => ({
+      ...prev,
+      selectedTableId: tableId,
+      selectedSeat: safeSeat,
+    }));
+    setStatusFeedback(
+      safeSeat
+        ? `Seated at ${target.label} · Seat ${safeSeat}. Browse the Available Menu below.`
+        : `Seated at ${target.label} (${target.area}). Browse the Available Menu below.`
+    );
+    setActiveOption('menu');
+  };
+
+  const seatedTable = useMemo(
+    () => (device.selectedTableId ? TABLES.find((t) => t.id === device.selectedTableId) ?? null : null),
+    [device.selectedTableId]
+  );
 
   const handleSetQty = (itemId: FlavorId, qty: number) => {
     onUpdateDraft((prev) => {
@@ -216,49 +252,48 @@ export default function CustomerView({
     return (
       <div
         data-testid="customer-hub"
-        className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-4 pb-16 space-y-8"
+        className="mx-auto max-w-[1160px] px-4 sm:px-6 pt-2 pb-16 space-y-5 sm:space-y-6"
       >
         <div
           role="tablist"
           aria-label="Customer options"
-          className="grid grid-cols-1 md:grid-cols-2 gap-4"
+          className="grid grid-cols-3 gap-2 sm:gap-3.5"
         >
           <button
             type="button"
             role="tab"
-            id="customer-tab-menu"
-            aria-selected={activeOption === 'menu'}
-            aria-controls="customer-panel-menu"
-            data-testid="customer-option-menu"
-            onClick={() => setActiveOption('menu')}
-            className={`group flex items-start gap-4 rounded-2xl border p-5 sm:p-6 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d0a473] ${
-              activeOption === 'menu'
+            id="customer-tab-scan"
+            aria-selected={activeOption === 'scan'}
+            aria-controls="customer-panel-scan"
+            data-testid="customer-option-scan"
+            onClick={() => setActiveOption('scan')}
+            className={`group flex flex-col md:flex-row items-center md:items-start gap-1.5 md:gap-3.5 rounded-2xl border p-2.5 sm:p-4 text-center md:text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d0a473] ${
+              activeOption === 'scan'
                 ? 'bg-[#171c28] border-[#d0a473]/70 shadow-[0_14px_34px_rgba(0,0,0,0.38)]'
                 : 'bg-[#121620] border-white/[0.08] hover:border-white/20'
             }`}
           >
             <div
-              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors ${
-                activeOption === 'menu'
+              className={`flex h-9 w-9 md:h-10 md:w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                activeOption === 'scan'
                   ? 'bg-[#d0a473] text-[#14100a]'
                   : 'bg-[#202634] text-[#e8be84] group-hover:bg-[#293142]'
               }`}
             >
-              <UtensilsCrossed className="h-5 w-5 stroke-[2.2]" aria-hidden="true" />
+              <QrCode className="h-4.5 w-4.5 md:h-5 md:w-5 stroke-[2.2]" aria-hidden="true" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-manrope text-[19px] font-bold tracking-[-0.015em] text-white">
-                  Available Menu
+              <div className="flex flex-wrap items-center justify-center md:justify-between gap-1.5">
+                <h2 className="font-manrope text-[12px] sm:text-[14px] md:text-[16.5px] font-bold tracking-[-0.015em] text-white leading-tight">
+                  <span className="md:hidden">Scan</span>
+                  <span className="hidden md:inline">Scan Your Table</span>
                 </h2>
-                {siteCartCount > 0 && (
-                  <span className="rounded-full bg-[#d0a473]/20 border border-[#d0a473]/40 px-2.5 py-0.5 text-[11px] font-semibold text-[#e8be84] tabular-nums">
-                    {siteCartCount} in bag
-                  </span>
-                )}
+                <span className="hidden md:inline font-mono text-[10px] uppercase tracking-[0.06em] text-[#e8be84]">
+                  Step 1
+                </span>
               </div>
-              <p className="mt-1.5 text-[13.5px] leading-[1.5] text-white/65">
-                Browse chilled drinks &amp; dum biryanis, inspect in 3D, or add to bag.
+              <p className="hidden md:block mt-1 text-[12.5px] leading-[1.4] text-white/65">
+                Scan your table QR or enter code to open the menu.
               </p>
             </div>
           </button>
@@ -271,39 +306,185 @@ export default function CustomerView({
             aria-controls="customer-panel-table"
             data-testid="customer-option-table"
             onClick={() => setActiveOption('table')}
-            className={`group flex items-start gap-4 rounded-2xl border p-5 sm:p-6 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d0a473] ${
+            className={`group flex flex-col md:flex-row items-center md:items-start gap-1.5 md:gap-3.5 rounded-2xl border p-2.5 sm:p-4 text-center md:text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d0a473] ${
               activeOption === 'table'
                 ? 'bg-[#171c28] border-[#d0a473]/70 shadow-[0_14px_34px_rgba(0,0,0,0.38)]'
                 : 'bg-[#121620] border-white/[0.08] hover:border-white/20'
             }`}
           >
             <div
-              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors ${
+              className={`flex h-9 w-9 md:h-10 md:w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
                 activeOption === 'table'
                   ? 'bg-[#d0a473] text-[#14100a]'
                   : 'bg-[#202634] text-[#e8be84] group-hover:bg-[#293142]'
               }`}
             >
-              <MapPin className="h-5 w-5 stroke-[2.2]" aria-hidden="true" />
+              <Armchair className="h-4.5 w-4.5 md:h-5 md:w-5 stroke-[2.2]" aria-hidden="true" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-manrope text-[19px] font-bold tracking-[-0.015em] text-white">
-                  Which table are you at?
+              <div className="flex flex-wrap items-center justify-center md:justify-between gap-1.5">
+                <h2 className="font-manrope text-[12px] sm:text-[14px] md:text-[16.5px] font-bold tracking-[-0.015em] text-white leading-tight">
+                  <span className="md:hidden">Seat</span>
+                  <span className="hidden md:inline">Select Seat</span>
                 </h2>
-                <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-white/50 tabular-nums">
+                <span className="hidden md:inline font-mono text-[10px] uppercase tracking-[0.06em] text-white/50 tabular-nums">
                   {activeTablesCount > 0 ? `${activeTablesCount} active` : `${TABLES.length} tables`}
                 </span>
               </div>
-              <p className="mt-1.5 text-[13.5px] leading-[1.5] text-white/65">
-                Choose your table &amp; seat on the floor map to order straight to the kitchen.
+              <p className="hidden md:block mt-1 text-[12.5px] leading-[1.4] text-white/65">
+                Pick your table and seat manually on the floor map.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            id="customer-tab-menu"
+            aria-selected={activeOption === 'menu'}
+            aria-controls="customer-panel-menu"
+            data-testid="customer-option-menu"
+            onClick={() => setActiveOption('menu')}
+            className={`group flex flex-col md:flex-row items-center md:items-start gap-1.5 md:gap-3.5 rounded-2xl border p-2.5 sm:p-4 text-center md:text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d0a473] ${
+              activeOption === 'menu'
+                ? 'bg-[#171c28] border-[#d0a473]/70 shadow-[0_14px_34px_rgba(0,0,0,0.38)]'
+                : 'bg-[#121620] border-white/[0.08] hover:border-white/20'
+            }`}
+          >
+            <div
+              className={`flex h-9 w-9 md:h-10 md:w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                activeOption === 'menu'
+                  ? 'bg-[#d0a473] text-[#14100a]'
+                  : 'bg-[#202634] text-[#e8be84] group-hover:bg-[#293142]'
+              }`}
+            >
+              <UtensilsCrossed className="h-4.5 w-4.5 md:h-5 md:w-5 stroke-[2.2]" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center justify-center md:justify-between gap-1.5">
+                <h2 className="font-manrope text-[12px] sm:text-[14px] md:text-[16.5px] font-bold tracking-[-0.015em] text-white leading-tight">
+                  <span className="md:hidden">Menu</span>
+                  <span className="hidden md:inline">Available Menu</span>
+                </h2>
+                {siteCartCount > 0 && (
+                  <span className="hidden md:inline rounded-full bg-[#d0a473]/20 border border-[#d0a473]/40 px-2 py-0.5 text-[10px] font-semibold text-[#e8be84] tabular-nums">
+                    {siteCartCount} in bag
+                  </span>
+                )}
+              </div>
+              <p className="hidden md:block mt-1 text-[12.5px] leading-[1.4] text-white/65">
+                Browse drinks &amp; dum biryanis, inspect in 3D, or add to bag.
               </p>
             </div>
           </button>
         </div>
 
-        {activeOption === 'menu' ? (
-          <div role="tabpanel" id="customer-panel-menu" aria-labelledby="customer-tab-menu">
+        {activeOption === 'scan' && (
+          <div role="tabpanel" id="customer-panel-scan" aria-labelledby="customer-tab-scan">
+            <TableScanView
+              tableStates={tableStates}
+              activeTableIds={state.activeTableIds}
+              initialTableId={device.selectedTableId}
+              onTableResolved={handleConfirmTableToMenu}
+              onOpenManualSeat={() => setActiveOption('table')}
+              onSkipToMenu={() => setActiveOption('menu')}
+            />
+          </div>
+        )}
+
+        {activeOption === 'table' && (
+          <div role="tabpanel" id="customer-panel-table" aria-labelledby="customer-tab-table">
+            <TablePicker
+              tableStates={tableStates}
+              selectedTableId={draftPickTableId}
+              selectedSeat={device.selectedSeat}
+              onSelectTable={(tableId) => {
+                setDraftPickTableId(tableId);
+                const target = TABLES.find((t) => t.id === tableId);
+                onUpdateDevice((prev) => ({
+                  ...prev,
+                  selectedTableId: tableId,
+                  selectedSeat:
+                    prev.selectedSeat !== null && target && prev.selectedSeat <= target.seats
+                      ? prev.selectedSeat
+                      : null,
+                }));
+              }}
+              onSelectSeat={(seat) =>
+                onUpdateDevice((prev) => ({ ...prev, selectedSeat: seat }))
+              }
+              onConfirmSeat={handleConfirmTableToMenu}
+              onBackToScan={() => setActiveOption('scan')}
+            />
+          </div>
+        )}
+
+        {activeOption === 'menu' && (
+          <div
+            role="tabpanel"
+            id="customer-panel-menu"
+            aria-labelledby="customer-tab-menu"
+            className="space-y-6"
+          >
+            {statusFeedback && !seatedTable && (
+              <StatusBanner
+                tone="success"
+                message={statusFeedback}
+                onDismiss={() => setStatusFeedback(null)}
+              />
+            )}
+
+            {seatedTable && (
+              <div
+                data-testid="seated-table-banner"
+                className="rounded-2xl bg-[#151b27] border border-[#d0a473]/45 px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#d0a473] text-[#14100a] shrink-0">
+                    <MapPin className="h-4.5 w-4.5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-manrope text-[14.5px] font-bold text-white leading-tight">
+                      {seatedTable.label}
+                      {device.selectedSeat ? ` · Seat ${device.selectedSeat}` : ''}
+                      <span className="ml-2 text-xs font-medium text-white/60">
+                        {seatedTable.area}
+                      </span>
+                    </div>
+                    <p className="text-[12px] text-white/60">
+                      Your table is ready. Pick dishes below or open live table ordering.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="open-table-order-btn"
+                    onClick={() => handleSelectTable(seatedTable.id)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#d0a473] hover:bg-[#dbb283] px-3.5 py-1.5 text-xs font-bold text-[#14100a] cursor-pointer transition-colors"
+                  >
+                    <span>Order to kitchen</span>
+                    <ArrowRight className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveOption('table')}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/12 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer transition-colors"
+                  >
+                    <span>Change seat</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveOption('scan')}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/12 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer transition-colors"
+                  >
+                    <QrCode className="h-3.5 w-3.5 text-[#e8be84]" aria-hidden="true" />
+                    <span>Table QR</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             <AvailableMenuSection
               cart={siteCart}
               priceOverrides={priceOverrides}
@@ -313,14 +494,6 @@ export default function CustomerView({
               onOpenStory={onOpenStory}
               onAddToCart={(id) => onAddToCart?.(id)}
               onChooseTable={() => setActiveOption('table')}
-            />
-          </div>
-        ) : (
-          <div role="tabpanel" id="customer-panel-table" aria-labelledby="customer-tab-table">
-            <TablePicker
-              tableStates={tableStates}
-              selectedTableId={selectedTableId}
-              onSelectTable={handleSelectTable}
             />
           </div>
         )}
