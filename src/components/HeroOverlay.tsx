@@ -594,7 +594,7 @@ export default function HeroOverlay({
             onClick={onOpenStory}
             data-testid="showcase-back-to-story-btn"
             aria-label="Return to Scroll Story mode"
-            className="pointer-events-auto inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-black/55 hover:bg-black/80 border border-white/18 hover:border-[#d9a86c]/70 px-3 py-1 text-[11px] font-semibold tracking-[0.04em] text-white/90 hover:text-white transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c] motion-reduce:transition-none"
+            className="pointer-events-auto inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-black/55 hover:bg-black/80 border [border-style:ridge] border-white/18 hover:border-[#d9a86c]/70 px-3 py-1 text-[11px] font-semibold tracking-[0.04em] text-white/90 hover:text-white transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c] motion-reduce:transition-none"
           >
             <ArrowLeft className="w-3 h-3 text-[#e8be84]" aria-hidden="true" />
             <span>Scroll Story</span>
