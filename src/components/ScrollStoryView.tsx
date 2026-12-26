@@ -379,7 +379,7 @@ export default function ScrollStoryView({
       data-testid="scroll-story-view"
       data-active-chapter={currentChapterId}
       data-active-beat={activeBeat}
-      className="fixed inset-0 z-20 overflow-y-auto overflow-x-hidden text-white"
+      className="fixed inset-0 z-20 overflow-y-auto overflow-x-hidden no-scrollbar text-white"
     >
       {/* Subtle non-blocking edge scrims so text stays readable while the 3D scene shines through center */}
       <div

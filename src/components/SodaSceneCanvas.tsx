@@ -249,8 +249,9 @@ export default function SodaSceneCanvas({
       }
     })();
 
-    const width = container.clientWidth || window.innerWidth;
-    const height = container.clientHeight || window.innerHeight;
+    const rectInit = container.getBoundingClientRect();
+    const width = Math.max(1, Math.round(rectInit.width) || container.clientWidth || window.innerWidth);
+    const height = Math.max(1, Math.round(rectInit.height) || container.clientHeight || window.innerHeight);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -268,7 +269,7 @@ export default function SodaSceneCanvas({
     renderer.toneMappingExposure = 1.26;
     renderer.localClippingEnabled = true;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(width, height);
+    renderer.setSize(width, height, false);
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
@@ -827,19 +828,23 @@ export default function SodaSceneCanvas({
 
     const handleResize = () => {
       if (!container) return;
-      viewW = container.clientWidth || window.innerWidth;
-      viewH = container.clientHeight || window.innerHeight;
+      const rect = container.getBoundingClientRect();
+      viewW = Math.max(1, Math.round(rect.width) || container.clientWidth || window.innerWidth);
+      viewH = Math.max(1, Math.round(rect.height) || container.clientHeight || window.innerHeight);
       const asp = viewW / Math.max(1, viewH);
       camera.aspect = asp;
       bgUniforms.uAspect.value = asp;
       camera.position.z = getCamZ(asp, stateRef.current.tableView);
       camera.updateProjectionMatrix();
-      renderer.setSize(viewW, viewH);
+      renderer.setSize(viewW, viewH, false);
       controls.update();
       renderer.render(scene, camera);
       wakeRender(350);
     };
     window.addEventListener('resize', handleResize);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => handleResize()) : null;
+    resizeObserver?.observe(container);
 
     // WebGL context loss safety
     const handleContextLost = (e: Event) => {
@@ -1856,6 +1861,7 @@ export default function SodaSceneCanvas({
       }
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       controls.dispose();
       classicCanRig.dispose();
@@ -1984,7 +1990,7 @@ export default function SodaSceneCanvas({
     <div
       ref={mountRef}
       data-testid="soda-3d-canvas"
-      className="fixed inset-0 z-10 pointer-events-auto"
+      className="fixed inset-0 w-full h-full overflow-hidden z-10 pointer-events-auto"
       aria-label="Interactive 3D レストラン Resutoran Showcase"
     />
   );
