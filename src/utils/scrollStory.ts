@@ -153,23 +153,24 @@ export function computeStoryViewportFraming(
   }
 
   const isWideDish = flavorId === 'biriyani' || flavorId === 'bengali';
-  const isBottle = flavorId === 'campa';
 
   if (viewportWidth < 640) {
     return {
-      scaleMultiplier: isWideDish ? 0.76 : isBottle ? 0.92 : 0.9,
-      rotZMultiplier: isWideDish ? 0.65 : 0.65,
-      offsetX: -0.08,
-      offsetY: isWideDish ? -0.22 : -0.18,
+      // Uniform multiplier preserves real-world beverage-to-food size ratio
+      scaleMultiplier: 0.75,
+      rotZMultiplier: 0.65,
+      offsetX: isWideDish ? -0.22 : -0.08,
+      offsetY: isWideDish ? -0.14 : -0.16,
       garnishScaleMultiplier: 0.48,
     };
   }
 
   return {
-    scaleMultiplier: isWideDish ? 0.86 : isBottle ? 0.96 : 0.94,
+    // Uniform multiplier preserves real-world beverage-to-food size ratio
+    scaleMultiplier: 0.88,
     rotZMultiplier: isWideDish ? 0.75 : 0.72,
-    offsetX: -0.04,
-    offsetY: isWideDish ? -0.18 : -0.14,
+    offsetX: isWideDish ? -0.08 : -0.04,
+    offsetY: isWideDish ? -0.12 : -0.14,
     garnishScaleMultiplier: 0.54,
   };
 }

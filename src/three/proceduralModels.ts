@@ -2895,8 +2895,8 @@ export function createBengaliBiryaniRig(
     const clamped = Math.max(0, Math.min(1, currentExploded));
     const tableClamp = Math.max(0, Math.min(1, currentTableMode));
 
-    // In Studio View, tilt gently toward viewer to showcase plating; flatten flush on table coaster
-    plateTiltGroup.rotation.x = THREE.MathUtils.lerp(0.42, 0, tableClamp);
+    // In Studio View, tilt toward viewer to showcase plating volume; flatten flush on table coaster
+    plateTiltGroup.rotation.x = THREE.MathUtils.lerp(0.58, 0, tableClamp);
 
     riceCluster.position.y = clamped * 0.24;
     garnishGroup.position.y = clamped * 0.48;
@@ -3786,78 +3786,140 @@ export function createTableEnvironmentRig(
   const root = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
 
-  const { PIVOT_Z, SEAT_RADIUS, TABLE_RADIUS } = TABLE_TURN_CONSTANTS;
+  const { PIVOT_Z, SEAT_RADIUS } = TABLE_TURN_CONSTANTS;
 
   // Rotating turntable pivot centered behind the hero seat so active seat sits at exact world (0, tableTopY, 0)
   const turntablePivot = new THREE.Group();
   turntablePivot.position.set(0, 0, PIVOT_Z);
   root.add(turntablePivot);
 
-  // 1. Round Oiled Walnut Dining Table (top face at y = tableTopY) with beveled brass rim & inlay markers
-  const tableThickness = 0.56;
-  const tableGeo = new THREE.CylinderGeometry(
-    TABLE_RADIUS,
-    TABLE_RADIUS - 0.1,
-    tableThickness,
-    72
+  // 1. Rustic Reclaimed Wooden Plank Bar Table (planks run straight toward camera along Z)
+  // Stationary wide tabletop extends edge-to-edge while turntablePivot smoothly carries items across it.
+  const plankDeckGroup = new THREE.Group();
+  root.add(plankDeckGroup);
+
+  const plankThickness = 0.56;
+  const plankDepth = 10.4; // z: -8.0 (rear) to +2.4 (front edge)
+  const plankCenterZ = -2.8;
+  const frontBevelH = 0.04;
+
+  // Slightly varied plank tints & textures drawn from the weathered taupe-walnut reference
+  const plankTints = [0xf6efe6, 0xddd0bf, 0xcab8a2, 0xe8dccb];
+  const plankMats = plankTints.map(
+    (tint) =>
+      new THREE.MeshStandardMaterial({
+        color: tint,
+        map: walnutMaps.map,
+        bumpMap: walnutMaps.bumpMap,
+        bumpScale: 0.088,
+        roughnessMap: walnutMaps.roughnessMap,
+        roughness: 0.88,
+        metalness: 0.02,
+        envMapIntensity: 0.34,
+      })
   );
-  const tableMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+  // Rough dark end-grain / shadowed vertical sides & front faces for thick plank slabs
+  const plankEndGrainMat = new THREE.MeshStandardMaterial({
+    color: 0x3b2f25,
     map: walnutMaps.map,
     bumpMap: walnutMaps.bumpMap,
-    bumpScale: 0.02,
+    bumpScale: 0.11,
     roughnessMap: walnutMaps.roughnessMap,
-    roughness: 0.52,
-    metalness: 0.04,
-    envMapIntensity: 0.62,
+    roughness: 0.94,
+    metalness: 0.01,
+    envMapIntensity: 0.18,
   });
-
-  const rimGeo = new THREE.TorusGeometry(TABLE_RADIUS - 0.015, 0.042, 12, 96);
-  rimGeo.rotateX(Math.PI / 2);
-  const inlayTrackGeo = new THREE.TorusGeometry(SEAT_RADIUS, 0.013, 8, 96);
-  inlayTrackGeo.rotateX(Math.PI / 2);
-  const centerMedallionGeo = new THREE.CylinderGeometry(0.42, 0.44, 0.014, 36);
-  const radialTickGeo = new THREE.BoxGeometry(0.032, 0.008, 0.65);
-
+  // Deep charcoal-shadow sub-apron sitting inside plank seam gaps so seams read as real crevices
+  const subDeckMat = new THREE.MeshStandardMaterial({
+    color: 0x0f0b08,
+    roughness: 0.96,
+    metalness: 0.0,
+    envMapIntensity: 0.05,
+  });
+  // Aged blackened-bronze coaster bezel to complement the rustic weathered timber
   const brassInlayMat = new THREE.MeshStandardMaterial({
-    color: 0xd4a448,
-    metalness: 0.88,
-    roughness: 0.24,
-    envMapIntensity: 1.25,
+    color: 0x62503e,
+    metalness: 0.72,
+    roughness: 0.42,
+    envMapIntensity: 0.72,
   });
-  disposables.push(
-    tableGeo,
-    tableMat,
-    rimGeo,
-    inlayTrackGeo,
-    centerMedallionGeo,
-    radialTickGeo,
-    brassInlayMat
-  );
 
-  const tableSlab = new THREE.Mesh(tableGeo, tableMat);
-  tableSlab.position.set(0, tableTopY - tableThickness * 0.5, 0);
-  tableSlab.receiveShadow = !isSoftwareGl;
+  const subDeckGeo = new THREE.BoxGeometry(18.6, 0.34, plankDepth - 0.18);
+  const subDeckMesh = new THREE.Mesh(subDeckGeo, subDeckMat);
+  subDeckMesh.position.set(0, tableTopY - 0.31, plankCenterZ - 0.06);
+  plankDeckGroup.add(subDeckMesh);
 
-  const rimMesh = new THREE.Mesh(rimGeo, brassInlayMat);
-  rimMesh.position.set(0, tableTopY - 0.02, 0);
+  disposables.push(...plankMats, plankEndGrainMat, subDeckMat, brassInlayMat, subDeckGeo);
 
-  const inlayTrackMesh = new THREE.Mesh(inlayTrackGeo, brassInlayMat);
-  inlayTrackMesh.position.set(0, tableTopY + 0.002, 0);
+  // Build 15 individual wide weathered planks running front-to-back across ~18.4 units
+  const plankWidths = [
+    1.18, 1.06, 1.24, 1.12, 1.22, 1.08, 1.26, 1.16, 1.2, 1.08, 1.24, 1.14, 1.18, 1.06, 1.2,
+  ];
+  const gapSeed = [
+    0.068, 0.052, 0.074, 0.058, 0.066, 0.054, 0.072, 0.062, 0.068, 0.056, 0.07, 0.058, 0.064, 0.052,
+  ];
+  const heightOffsets = [
+    -0.005, -0.001, -0.007, -0.002, -0.006, 0.0, -0.004, -0.001, -0.006, -0.002, -0.005, 0.0,
+    -0.004, -0.002, -0.006,
+  ];
 
-  const centerMedallion = new THREE.Mesh(centerMedallionGeo, brassInlayMat);
-  centerMedallion.position.set(0, tableTopY + 0.005, 0);
+  const totalWidth =
+    plankWidths.reduce((sum, w) => sum + w, 0) + gapSeed.reduce((sum, g) => sum + g, 0);
+  let cursorX = -totalWidth * 0.5;
 
-  turntablePivot.add(tableSlab, rimMesh, inlayTrackMesh, centerMedallion);
+  for (let i = 0; i < plankWidths.length; i++) {
+    const pw = plankWidths[i];
+    const px = cursorX + pw * 0.5;
+    const pyOffset = heightOffsets[i % heightOffsets.length];
+    const pGeo = new THREE.BoxGeometry(pw, plankThickness - frontBevelH, plankDepth);
+    // Flip UV randomly on alternate planks so every single board reads uniquely
+    const uvAttr = pGeo.attributes.uv;
+    const flipU = i % 2 === 1;
+    const flipV = i % 3 === 0;
+    const vShift = ((i * 0.37) % 1) * 0.65;
+    for (let uIdx = 0; uIdx < uvAttr.count; uIdx++) {
+      let u = uvAttr.getX(uIdx);
+      let v = uvAttr.getY(uIdx);
+      if (flipU) u = 1 - u;
+      if (flipV) v = 1 - v;
+      uvAttr.setXY(uIdx, u, v + vShift);
+    }
+    uvAttr.needsUpdate = true;
 
-  // 12 delicate radial brass inlay markers along the outer walnut apron aligned to the 6 seats (60°)
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    const r = TABLE_RADIUS - 0.52;
-    const tick = new THREE.Mesh(radialTickGeo, brassInlayMat);
-    tick.position.set(Math.sin(a) * r, tableTopY + 0.0025, Math.cos(a) * r);
-    tick.rotation.y = a;
-    turntablePivot.add(tick);
+    const topMat = plankMats[(i * 3 + (i % 2)) % plankMats.length];
+    // BoxGeometry material order: +X, -X, +Y (top), -Y (bottom), +Z (front face), -Z (back)
+    const slabMats = [
+      plankEndGrainMat,
+      plankEndGrainMat,
+      topMat,
+      plankEndGrainMat,
+      plankEndGrainMat,
+      plankEndGrainMat,
+    ];
+    const plank = new THREE.Mesh(pGeo, slabMats);
+    plank.position.set(px, tableTopY - frontBevelH - (plankThickness - frontBevelH) * 0.5 + pyOffset, plankCenterZ);
+    plank.receiveShadow = !isSoftwareGl;
+    plankDeckGroup.add(plank);
+    disposables.push(pGeo);
+
+    // Subtle top weathered plank cap so the front chamfer catches overhead light cleanly
+    const capGeo = new THREE.BoxGeometry(pw - 0.04, frontBevelH, plankDepth - 0.03);
+    const capUv = capGeo.attributes.uv;
+    for (let uIdx = 0; uIdx < capUv.count; uIdx++) {
+      let u = capUv.getX(uIdx);
+      let v = capUv.getY(uIdx);
+      if (flipU) u = 1 - u;
+      if (flipV) v = 1 - v;
+      capUv.setXY(uIdx, u, v + vShift);
+    }
+    capUv.needsUpdate = true;
+    const capMesh = new THREE.Mesh(capGeo, slabMats);
+    capMesh.position.set(px, tableTopY - frontBevelH * 0.5 + pyOffset, plankCenterZ - 0.01);
+    capMesh.receiveShadow = !isSoftwareGl;
+    plankDeckGroup.add(capMesh);
+    disposables.push(capGeo);
+
+    cursorX += pw + (gapSeed[i] ?? 0.06);
   }
 
   const shadowMat = new THREE.MeshBasicMaterial({

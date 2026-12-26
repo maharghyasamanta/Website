@@ -2153,7 +2153,9 @@ export function createSteamPuffTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Generates high-resolution seamless oiled walnut dining-table plank albedo, bump, and roughness maps.
+ * Generates high-resolution seamless rustic reclaimed wood plank albedo, bump, and roughness maps
+ * running vertically (along table Z depth toward the camera), with weathered taupe-walnut grain,
+ * dark fissures, knots, cross-saw chatter marks, and deep matte roughness.
  */
 export function createWalnutTableMaps(maxAnisotropy: number = 4): {
   map: THREE.CanvasTexture;
@@ -2176,117 +2178,222 @@ export function createWalnutTableMaps(maxAnisotropy: number = 4): {
   roughCanvas.height = size;
   const rCtx = roughCanvas.getContext('2d')!;
 
-  // Warm rich oiled walnut wood planks (4 horizontal planks across tile height)
-  const plankCount = 4;
-  const plankH = size / plankCount;
-  const plankTones = ['#56341e', '#613c24', '#4d2e1a', '#5a3821'];
-
-  for (let p = 0; p < plankCount; p++) {
-    const py = p * plankH;
-    ctx.fillStyle = plankTones[p];
-    ctx.fillRect(0, py, size, plankH);
-
-    // Subtle tonal depth within each plank
-    const pGrad = ctx.createLinearGradient(0, py, 0, py + plankH);
-    pGrad.addColorStop(0, 'rgba(18, 9, 4, 0.22)');
-    pGrad.addColorStop(0.18, 'rgba(120, 74, 40, 0.08)');
-    pGrad.addColorStop(0.82, 'rgba(120, 74, 40, 0.05)');
-    pGrad.addColorStop(1, 'rgba(16, 8, 3, 0.28)');
-    ctx.fillStyle = pGrad;
-    ctx.fillRect(0, py, size, plankH);
-  }
-
-  bCtx.fillStyle = '#888888';
-  bCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = '#868686';
-  rCtx.fillRect(0, 0, size, size);
-
-  let seed = 919;
+  let seed = 4073;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
     return seed / 4294967296;
   };
 
-  // Organic horizontal walnut grain fibers & cathedral wave streaks
-  for (let p = 0; p < plankCount; p++) {
-    const py = p * plankH;
-    const waveFreq = 0.008 + rand() * 0.008;
-    const waveAmp = 5 + rand() * 9;
+  // Base weathered reclaimed taupe-walnut plank surface (matches rustic pub plank table)
+  const bgGrad = ctx.createLinearGradient(0, 0, size, 0);
+  bgGrad.addColorStop(0, '#4f4033');
+  bgGrad.addColorStop(0.22, '#6b5846');
+  bgGrad.addColorStop(0.5, '#7a6550');
+  bgGrad.addColorStop(0.76, '#5c4a3a');
+  bgGrad.addColorStop(1, '#46382b');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  bCtx.fillStyle = '#8a8a8a';
+  bCtx.fillRect(0, 0, size, size);
+  // Predominantly matte weathered wood (roughness ~0.78-0.96)
+  rCtx.fillStyle = '#c8c8c8';
+  rCtx.fillRect(0, 0, size, size);
+
+  // Subtle plank edge darkening along left/right edges so individual 3D slabs feel naturally beveled
+  const leftBevel = ctx.createLinearGradient(0, 0, 56, 0);
+  leftBevel.addColorStop(0, 'rgba(14, 10, 7, 0.72)');
+  leftBevel.addColorStop(0.45, 'rgba(22, 16, 11, 0.25)');
+  leftBevel.addColorStop(1, 'rgba(22, 16, 11, 0)');
+  ctx.fillStyle = leftBevel;
+  ctx.fillRect(0, 0, 56, size);
+
+  const rightBevel = ctx.createLinearGradient(size - 56, 0, size, 0);
+  rightBevel.addColorStop(0, 'rgba(22, 16, 11, 0)');
+  rightBevel.addColorStop(0.55, 'rgba(22, 16, 11, 0.25)');
+  rightBevel.addColorStop(1, 'rgba(14, 10, 7, 0.75)');
+  ctx.fillStyle = rightBevel;
+  ctx.fillRect(size - 56, 0, 56, size);
+
+  // Soft sunlit ridge streaks down the center of the plank
+  const wornHighlight = ctx.createLinearGradient(0, 0, size, 0);
+  wornHighlight.addColorStop(0, 'rgba(165, 140, 112, 0)');
+  wornHighlight.addColorStop(0.32, 'rgba(165, 140, 112, 0.14)');
+  wornHighlight.addColorStop(0.58, 'rgba(182, 156, 126, 0.18)');
+  wornHighlight.addColorStop(0.85, 'rgba(140, 118, 94, 0.08)');
+  wornHighlight.addColorStop(1, 'rgba(140, 118, 94, 0)');
+  ctx.fillStyle = wornHighlight;
+  ctx.fillRect(0, 0, size, size);
+
+  // Vertical fibrous weathered grain running down the length of the plank
+  for (let i = 0; i < 620; i++) {
+    const x = rand() * size;
+    const isHighlight = rand() > 0.56;
+    const isDeep = !isHighlight && rand() > 0.65;
+    const lw = isDeep ? 1.8 + rand() * 3.8 : 0.8 + rand() * 2.4;
+    const waveFreq = 0.005 + rand() * 0.009;
+    const waveAmp = 4 + rand() * 14;
     const phase = rand() * Math.PI * 2;
 
-    for (let i = 0; i < 220; i++) {
-      const y = py + 4 + rand() * (plankH - 8);
-      const dark = rand() > 0.38;
-      const lw = 0.8 + rand() * 2.2;
-      ctx.strokeStyle = dark
-        ? `rgba(26, 13, 6, ${0.14 + rand() * 0.18})`
-        : `rgba(148, 96, 56, ${0.09 + rand() * 0.12})`;
-      ctx.lineWidth = lw;
-      ctx.beginPath();
-      for (let x = 0; x <= size; x += 32) {
-        const wy = y + Math.sin(x * waveFreq + phase + y * 0.03) * waveAmp;
-        if (x === 0) ctx.moveTo(x, wy);
-        else ctx.lineTo(x, wy);
-      }
-      ctx.stroke();
-
-      bCtx.strokeStyle = dark ? 'rgba(65,65,65,0.28)' : 'rgba(165,165,165,0.22)';
-      bCtx.lineWidth = lw;
-      bCtx.beginPath();
-      for (let x = 0; x <= size; x += 64) {
-        const wy = y + Math.sin(x * waveFreq + phase + y * 0.03) * waveAmp;
-        if (x === 0) bCtx.moveTo(x, wy);
-        else bCtx.lineTo(x, wy);
-      }
-      bCtx.stroke();
-
-      if (dark) {
-        rCtx.strokeStyle = `rgba(195,195,195,${0.18 + rand() * 0.18})`;
-        rCtx.lineWidth = lw;
-        rCtx.beginPath();
-        rCtx.moveTo(0, y);
-        rCtx.lineTo(size, y);
-        rCtx.stroke();
-      }
+    if (isDeep) {
+      ctx.strokeStyle = `rgba(18, 13, 9, ${0.32 + rand() * 0.34})`;
+      bCtx.strokeStyle = `rgba(28, 28, 28, ${0.42 + rand() * 0.3})`;
+      rCtx.strokeStyle = `rgba(240, 240, 240, ${0.38 + rand() * 0.3})`;
+    } else if (isHighlight) {
+      ctx.strokeStyle = `rgba(168, 142, 112, ${0.14 + rand() * 0.22})`;
+      bCtx.strokeStyle = `rgba(205, 205, 205, ${0.26 + rand() * 0.24})`;
+      rCtx.strokeStyle = `rgba(155, 155, 155, ${0.22 + rand() * 0.18})`;
+    } else {
+      ctx.strokeStyle = `rgba(38, 28, 20, ${0.18 + rand() * 0.24})`;
+      bCtx.strokeStyle = `rgba(72, 72, 72, ${0.28 + rand() * 0.2})`;
+      rCtx.strokeStyle = `rgba(218, 218, 218, ${0.25 + rand() * 0.2})`;
     }
 
-    // Crisp plank bevel seam groove
-    ctx.fillStyle = 'rgba(12, 5, 2, 0.72)';
-    ctx.fillRect(0, py, size, 3);
-    bCtx.fillStyle = '#202020';
-    bCtx.fillRect(0, py, size, 4);
-    rCtx.fillStyle = '#e5e5e5';
-    rCtx.fillRect(0, py, size, 4);
+    ctx.lineWidth = lw;
+    bCtx.lineWidth = lw;
+    rCtx.lineWidth = lw;
+
+    ctx.beginPath();
+    bCtx.beginPath();
+    rCtx.beginPath();
+    for (let y = 0; y <= size; y += 32) {
+      const wx = x + Math.sin(y * waveFreq + phase) * waveAmp;
+      if (y === 0) {
+        ctx.moveTo(wx, y);
+        bCtx.moveTo(wx, y);
+        rCtx.moveTo(wx, y);
+      } else {
+        ctx.lineTo(wx, y);
+        bCtx.lineTo(wx, y);
+        rCtx.lineTo(wx, y);
+      }
+    }
+    ctx.stroke();
+    bCtx.stroke();
+    rCtx.stroke();
   }
 
-  // Fine wood vessel pores
-  for (let i = 0; i < 1600; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const len = 6 + rand() * 16;
-    ctx.fillStyle = 'rgba(20, 9, 4, 0.25)';
-    ctx.fillRect(x, y, len, 1);
-    bCtx.fillStyle = 'rgba(40,40,40,0.35)';
-    bCtx.fillRect(x, y, len, 1);
+  // Organic weathered wood knots with concentric bark rings
+  for (let k = 0; k < 3; k++) {
+    const kx = 160 + rand() * (size - 320);
+    const ky = 120 + rand() * (size - 240);
+    const rx = 20 + rand() * 24;
+    const ry = 46 + rand() * 54;
+
+    for (let ring = 4; ring >= 0; ring--) {
+      const scale = 1 + ring * 0.42;
+      ctx.save();
+      ctx.translate(kx, ky);
+      ctx.scale(1, ry / rx);
+      ctx.beginPath();
+      ctx.arc(0, 0, rx * scale, 0, Math.PI * 2);
+      ctx.strokeStyle =
+        ring === 0
+          ? 'rgba(18, 12, 8, 0.72)'
+          : `rgba(34, 24, 16, ${0.32 - ring * 0.05})`;
+      ctx.lineWidth = ring === 0 ? 5 : 2.5;
+      ctx.stroke();
+      if (ring === 0) {
+        ctx.fillStyle = 'rgba(26, 18, 12, 0.65)';
+        ctx.fill();
+      }
+      ctx.restore();
+
+      bCtx.save();
+      bCtx.translate(kx, ky);
+      bCtx.scale(1, ry / rx);
+      bCtx.beginPath();
+      bCtx.arc(0, 0, rx * scale, 0, Math.PI * 2);
+      bCtx.strokeStyle = ring === 0 ? 'rgba(15,15,15,0.8)' : 'rgba(55,55,55,0.45)';
+      bCtx.lineWidth = 3;
+      bCtx.stroke();
+      bCtx.restore();
+    }
   }
+
+  // Reclaimed plank longitudinal seasoning splits / cracks
+  for (let c = 0; c < 18; c++) {
+    const cx = 42 + rand() * (size - 84);
+    const cy = rand() * size;
+    const len = 110 + rand() * 340;
+    const lw = 1.6 + rand() * 3.4;
+
+    ctx.strokeStyle = `rgba(12, 8, 5, ${0.58 + rand() * 0.34})`;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    bCtx.strokeStyle = '#0c0c0c';
+    bCtx.lineWidth = lw * 1.4;
+    bCtx.beginPath();
+    rCtx.strokeStyle = '#f2f2f2';
+    rCtx.lineWidth = lw * 1.5;
+    rCtx.beginPath();
+
+    let curX = cx;
+    for (let y = cy; y <= Math.min(size, cy + len); y += 24) {
+      curX += (rand() - 0.5) * 4.2;
+      if (y === cy) {
+        ctx.moveTo(curX, y);
+        bCtx.moveTo(curX, y);
+        rCtx.moveTo(curX, y);
+      } else {
+        ctx.lineTo(curX, y);
+        bCtx.lineTo(curX, y);
+        rCtx.lineTo(curX, y);
+      }
+    }
+    ctx.stroke();
+    bCtx.stroke();
+    rCtx.stroke();
+  }
+
+  // Rough-sawn cross-grain chatter & distress marks
+  for (let s = 0; s < 130; s++) {
+    const sy = rand() * size;
+    const sx = rand() * size * 0.7;
+    const sw = 40 + rand() * 240;
+    const isLight = rand() > 0.62;
+    ctx.fillStyle = isLight
+      ? `rgba(176, 152, 122, ${0.06 + rand() * 0.08})`
+      : `rgba(22, 15, 10, ${0.12 + rand() * 0.16})`;
+    ctx.fillRect(sx, sy, sw, 1 + rand() * 2.2);
+    bCtx.fillStyle = isLight ? 'rgba(190,190,190,0.22)' : 'rgba(35,35,35,0.3)';
+    bCtx.fillRect(sx, sy, sw, 1.5);
+  }
+
+  // Fine open-pore wood stipple
+  for (let i = 0; i < 2400; i++) {
+    const px = rand() * size;
+    const py = rand() * size;
+    const plen = 8 + rand() * 22;
+    ctx.fillStyle = `rgba(18, 12, 8, ${0.16 + rand() * 0.24})`;
+    ctx.fillRect(px, py, 1.2, plen);
+    bCtx.fillStyle = 'rgba(32,32,32,0.36)';
+    bCtx.fillRect(px, py, 1.4, plen);
+  }
+
+  // Subtle horizontal plank bevel seam tint at top/bottom edge for clean vertical tiling
+  ctx.fillStyle = 'rgba(12, 8, 5, 0.35)';
+  ctx.fillRect(0, 0, size, 3);
+  ctx.fillRect(0, size - 3, size, 3);
 
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(3, 2);
+  map.repeat.set(1, 2);
   map.anisotropy = maxAnisotropy;
 
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(3, 2);
+  bumpMap.repeat.set(1, 2);
   bumpMap.anisotropy = maxAnisotropy;
 
   const roughnessMap = new THREE.CanvasTexture(roughCanvas);
   roughnessMap.wrapS = THREE.RepeatWrapping;
   roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(3, 2);
+  roughnessMap.repeat.set(1, 2);
+  roughnessMap.anisotropy = maxAnisotropy;
 
   return { map, bumpMap, roughnessMap };
 }

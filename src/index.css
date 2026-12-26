@@ -136,6 +136,21 @@ body.coffee-theme {
   background-size: 100% 100%, 100% 100%, 32px 32px;
 }
 
+@keyframes storySwapIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.story-swap-in {
+  animation: storySwapIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 .nocturne-kicker {
   font-family: var(--font-display);
   font-weight: 760;

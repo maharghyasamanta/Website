@@ -507,14 +507,9 @@ export default function ScrollStoryView({
         </div>
       </nav>
 
-      {/* One full-screen pinned chapter per item in FLAVOR_ORDER */}
+      {/* Lightweight scroll-trigger chapters (no scrolling text colliding with the 3D hero or header) */}
       {FLAVOR_ORDER.map((id, idx) => {
         const item = FLAVORS[id];
-        const qty = cart[id] ?? 0;
-        const added = Boolean(justAdded[id]);
-        const chapterNum = String(idx + 1).padStart(2, '0');
-        const totalNum = String(FLAVOR_ORDER.length).padStart(2, '0');
-
         return (
           <section
             key={id}
@@ -524,364 +519,269 @@ export default function ScrollStoryView({
               chapterRefs.current[idx] = el;
             }}
             aria-label={`Chapter ${idx + 1}: ${item.name}`}
-            className={`relative z-20 ${
-              reducedMotion ? 'min-h-[180vh]' : 'min-h-[245vh] md:min-h-[265vh]'
+            className={`relative z-10 pointer-events-none ${
+              reducedMotion ? 'min-h-[160vh]' : 'min-h-[210vh] md:min-h-[230vh]'
+            }`}
+          />
+        );
+      })}
+
+      {/* Single fixed bottom Editorial Dock: stays locked in place and crossfades item info smoothly */}
+      {(() => {
+        const activeId = FLAVOR_ORDER[activeChapterIdx] ?? FLAVOR_ORDER[0];
+        const activeItem = FLAVORS[activeId];
+        const activeQty = cart[activeId] ?? 0;
+        const activeAdded = Boolean(justAdded[activeId]);
+        const activeChapterNum = String(activeChapterIdx + 1).padStart(2, '0');
+        const totalNum = String(FLAVOR_ORDER.length).padStart(2, '0');
+
+        return (
+          <div
+            data-testid="story-fixed-dock"
+            aria-hidden={inSummary}
+            className={`fixed inset-x-0 bottom-0 z-30 pointer-events-none px-4 sm:px-7 lg:px-10 pb-5 sm:pb-7 lg:pb-8 pr-12 sm:pr-16 transition-[opacity,transform] duration-250 ease-out motion-reduce:transition-none ${
+              inSummary ? 'opacity-0 translate-y-4' : 'opacity-100 translate-y-0'
             }`}
           >
-            <div className="sticky top-0 flex h-screen w-full flex-col justify-end lg:justify-between gap-2.5 lg:gap-4 px-4 sm:px-7 lg:px-10 pt-20 lg:pt-24 pb-5 sm:pb-7 lg:pb-8 pr-12 sm:pr-16 pointer-events-none">
-              {/* Chapter heading: docked just above Ingredients button on mobile & tablet (<1024px), top-left on desktop */}
-              <div
-                data-testid={`story-heading-${id}`}
-                className="max-w-[310px] sm:max-w-[420px] lg:max-w-[460px]"
-              >
-                <p className="font-mono text-[10.5px] sm:text-[11.5px] lg:text-[12px] font-medium uppercase tracking-[0.16em] text-[#e5b378] tabular-nums">
-                  {chapterNum} / {totalNum} · {item.category === 'biryani' ? 'FOOD' : 'BEVERAGE'} ·{' '}
-                  {item.shortNote}
-                </p>
-                <div className="mt-1 sm:mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <h2 className="font-editorial text-[clamp(2rem,8.5vw,2.85rem)] font-bold tracking-[-0.025em] leading-[0.98] text-[#f5f4ef] [text-wrap:balance]">
-                    {item.name}
-                  </h2>
-                  <div className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-                    <span
-                      data-testid={`story-heading-price-${id}`}
-                      className="font-editorial text-[26px] sm:text-[30px] font-semibold leading-none text-[#e5b378] tabular-nums"
-                    >
-                      {formatInr(getEffectivePrice(id, priceOverrides))}
-                    </span>
-                    <span className="text-[12.5px] sm:text-[13px] font-medium text-white/60">
-                      {item.volumeLabel}
-                    </span>
-                  </div>
-                </div>
-                <p className="mt-1 font-editorial italic text-[14px] sm:text-[16px] lg:text-[17.5px] leading-snug text-white/80">
-                  {item.tagline}
-                </p>
-              </div>
-
-              {/* Left (desktop) / Bottom-docked (mobile & tablet) Beat Card inside Ingredients button */}
-              <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
-                <div className="flex flex-col items-start gap-2.5 w-full lg:w-auto">
+            <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
+              <div className="flex flex-col items-start gap-2.5 w-full lg:w-auto">
+                {/* Toggleable Ingredients / Taste / Price panel anchored cleanly above the buttons */}
+                {mobileCardOpen && !inSummary && (
                   <div
-                    id={`story-beat-card-${id}`}
-                    data-testid={`story-beat-card-${id}`}
-                    className={`${
-                      mobileCardOpen ? 'block' : 'hidden lg:block'
-                    } pointer-events-auto relative -ml-[6px] sm:ml-0 w-[285px] sm:w-full max-w-[420px] h-[223.75px] sm:h-auto max-lg:max-h-[42vh] max-lg:overflow-y-auto lg:max-h-none lg:overflow-visible rounded-2xl bg-[#0b0e14]/90 border border-white/[0.12] p-4 sm:p-5 shadow-[0_24px_60px_rgba(0,0,0,0.52)]`}
+                    id={`story-beat-card-${activeId}`}
+                    data-testid={`story-beat-card-${activeId}`}
+                    className="story-swap-in pointer-events-auto relative w-[290px] sm:w-[390px] max-w-[calc(100vw-4rem)] max-h-[42vh] overflow-y-auto rounded-2xl bg-[#090b10]/94 border border-[#f5f4ef]/14 p-4 sm:p-5 shadow-[0_24px_60px_rgba(0,0,0,0.58)]"
                   >
-                    {/* Beat selector strip + chapter scroll bar */}
-                    <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
-                      {BEAT_LABELS.map((b) => {
-                        const isCurrentBeat = activeChapterIdx === idx && activeBeat === b.index;
-                        return (
-                          <button
-                            key={b.code}
-                            type="button"
-                            onClick={() => scrollToBeatInChapter(idx, b.index)}
-                            className={`text-left text-[10.5px] sm:text-[11px] font-bold tracking-[0.12em] uppercase transition-colors cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84] ${
-                              isCurrentBeat ? 'text-[#e8be84]' : 'text-white/45 hover:text-white/80'
-                            }`}
-                          >
-                            <span className="font-mono tabular-nums mr-1">{b.code}</span>
-                            <span className="hidden xs:inline sm:inline">{b.label}</span>
-                          </button>
-                        );
-                      })}
+                    <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#f5f4ef]/10">
+                      <div className="flex items-center gap-3">
+                        {BEAT_LABELS.map((b) => {
+                          const isCurrentBeat = activeBeat === b.index;
+                          return (
+                            <button
+                              key={b.code}
+                              type="button"
+                              onClick={() => scrollToBeatInChapter(activeChapterIdx, b.index)}
+                              className={`text-left text-[10.5px] sm:text-[11px] font-bold tracking-[0.12em] uppercase transition-colors cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e5b378] ${
+                                isCurrentBeat
+                                  ? 'text-[#e5b378]'
+                                  : 'text-[#f5f4ef]/45 hover:text-[#f5f4ef]/80'
+                              }`}
+                            >
+                              <span className="font-mono tabular-nums mr-1">{b.code}</span>
+                              <span>{b.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
                       <button
                         type="button"
                         onClick={() => setMobileCardOpen(false)}
                         aria-label="Close ingredients panel"
-                        className="lg:hidden inline-flex h-6 w-6 items-center justify-center rounded-md text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84]"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[#f5f4ef]/60 hover:text-[#f5f4ef] hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e5b378]"
                       >
                         <X className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </div>
-                  <div aria-hidden="true" className="h-[2px] w-full bg-white/10 overflow-hidden mb-3.5">
-                    <div
-                      ref={(el) => {
-                        progressBarRefs.current[idx] = el;
-                      }}
-                      className="h-full w-full origin-left bg-[#d0a473]"
-                      style={{ transform: 'scaleX(0.02)' }}
-                    />
-                  </div>
 
-                  {/* Beat panels stacked cleanly in a CSS Grid cell so the card grows to fit the tallest beat with zero clipping */}
-                  <div className="grid">
-                    {/* Beat 01: INGREDIENTS */}
-                    <div
-                      ref={(el) => {
-                        if (!beatElRefs.current[idx]) beatElRefs.current[idx] = [null, null, null];
-                        beatElRefs.current[idx][0] = el;
-                      }}
-                      data-testid={`story-beat-${id}-0`}
-                      className="col-start-1 row-start-1 flex flex-col justify-between transition-opacity duration-75 motion-reduce:transition-none"
-                      style={{ opacity: 1 }}
-                    >
-                      <div>
-                        <p className="font-mono text-[11px] font-semibold tracking-[0.16em] uppercase text-[#e8be84] mb-2.5">
-                          01 · INGREDIENTS
-                        </p>
-                        <ul className="space-y-2 sm:space-y-2.5">
-                          {item.ingredients.slice(0, 4).map((ing) => (
-                            <li
-                              key={ing.name}
-                              className="flex items-start justify-between gap-3 border-b border-white/[0.06] pb-1.5 last:border-b-0 last:pb-0"
-                            >
-                              <div className="min-w-0">
-                                <div className="text-[12.5px] sm:text-[13px] font-semibold text-white leading-tight">
-                                  {ing.name}
-                                </div>
-                                <div className="hidden sm:block text-[11.5px] text-white/58 leading-snug mt-0.5 line-clamp-2">
-                                  {ing.detail}
-                                </div>
+                    {activeBeat === 0 && (
+                      <ul className="mt-3 space-y-2">
+                        {activeItem.ingredients.slice(0, 4).map((ing) => (
+                          <li
+                            key={ing.name}
+                            className="flex items-start justify-between gap-3 border-b border-dashed border-[#f5f4ef]/10 pb-1.5 last:border-b-0 last:pb-0"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-[12.5px] font-semibold text-[#f5f4ef] leading-tight">
+                                {ing.name}
                               </div>
-                              <span className="font-mono text-[11.5px] font-semibold text-[#e8be84] whitespace-nowrap shrink-0 tabular-nums">
-                                {ing.amount}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-
-                    {/* Beat 02: TASTE */}
-                    <div
-                      ref={(el) => {
-                        if (!beatElRefs.current[idx]) beatElRefs.current[idx] = [null, null, null];
-                        beatElRefs.current[idx][1] = el;
-                      }}
-                      data-testid={`story-beat-${id}-1`}
-                      className="col-start-1 row-start-1 flex flex-col justify-between transition-opacity duration-75 motion-reduce:transition-none"
-                      style={{ opacity: 0, pointerEvents: 'none' }}
-                      aria-hidden="true"
-                    >
-                      <div>
-                        <p className="font-mono text-[11px] font-semibold tracking-[0.16em] uppercase text-[#e8be84] mb-3">
-                          02 · TASTE
-                        </p>
-                        <div className="space-y-3 sm:space-y-3.5">
-                          {item.tasteProfile.map((metric) => (
-                            <div key={metric.label}>
-                              <div className="flex items-baseline justify-between text-[12.5px] sm:text-[13px] mb-1">
-                                <span className="font-medium text-white/90">{metric.label}</span>
-                                <span className="font-mono text-[12px] font-semibold text-[#e8be84] tabular-nums">
-                                  {metric.score} / 100
-                                </span>
-                              </div>
-                              <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-                                <div
-                                  className="h-full rounded-full bg-[linear-gradient(90deg,#b7844c_0%,#e8be84_100%)]"
-                                  style={{ width: `${Math.max(8, Math.min(100, metric.score))}%` }}
-                                />
+                              <div className="hidden sm:block text-[11px] text-[#f5f4ef]/58 leading-snug mt-0.5 line-clamp-2">
+                                {ing.detail}
                               </div>
                             </div>
-                          ))}
-                        </div>
-                      </div>
-                      <p className="text-[11.5px] text-white/50 pt-2">
-                        {reducedMotion ? (
-                          'Scroll down to view price and pack options.'
-                        ) : (
-                          <>
-                            <span className="lg:hidden">
-                              Rotate as you scroll — inspect every angle in 360°.
+                            <span className="font-mono text-[11.5px] font-semibold text-[#e5b378] whitespace-nowrap shrink-0 tabular-nums">
+                              {ing.amount}
                             </span>
-                            <span className="hidden lg:inline">
-                              Layers open as you scroll — inspect every note in 360°.
-                            </span>
-                          </>
-                        )}
-                      </p>
-                    </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
 
-                    {/* Beat 03: PRICE */}
-                    <div
-                      ref={(el) => {
-                        if (!beatElRefs.current[idx]) beatElRefs.current[idx] = [null, null, null];
-                        beatElRefs.current[idx][2] = el;
-                      }}
-                      data-testid={`story-beat-${id}-2`}
-                      className="col-start-1 row-start-1 flex flex-col justify-between transition-opacity duration-75 motion-reduce:transition-none"
-                      style={{ opacity: 0, pointerEvents: 'none' }}
-                      aria-hidden="true"
-                    >
-                      <div>
-                        <p className="font-mono text-[11px] font-semibold tracking-[0.16em] uppercase text-[#e8be84] mb-2">
-                          03 · PRICE
-                        </p>
+                    {activeBeat === 1 && (
+                      <div className="mt-3 space-y-2.5">
+                        {activeItem.tasteProfile.map((metric) => (
+                          <div key={metric.label}>
+                            <div className="flex items-baseline justify-between text-[12.5px] mb-1">
+                              <span className="font-medium text-[#f5f4ef]/90">{metric.label}</span>
+                              <span className="font-mono text-[11.5px] font-semibold text-[#e5b378] tabular-nums">
+                                {metric.score} / 100
+                              </span>
+                            </div>
+                            <div className="h-[3px] w-full rounded-full bg-[#f5f4ef]/12 overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#e5b378]"
+                                style={{ width: `${Math.max(8, Math.min(100, metric.score))}%` }}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {activeBeat === 2 && (
+                      <div className="mt-3">
                         <div className="flex items-baseline gap-2.5">
-                          <span className="font-display text-[34px] sm:text-[40px] font-bold leading-none text-white tabular-nums">
-                            {formatInr(getEffectivePrice(id, priceOverrides))}
+                          <span className="font-editorial text-[32px] font-semibold leading-none text-[#e5b378] tabular-nums">
+                            {formatInr(getEffectivePrice(activeId, priceOverrides))}
                           </span>
-                          <span className="text-[13px] font-medium text-white/60">
-                            {item.volumeLabel}
+                          <span className="text-[12.5px] font-medium text-[#f5f4ef]/60">
+                            {activeItem.volumeLabel}
                           </span>
                         </div>
-                        <p className="mt-1.5 text-[12px] text-white/55">
-                          Packs available: {item.packSizes.join(' · ')}
+                        <p className="mt-1.5 font-mono text-[11px] text-[#f5f4ef]/60">
+                          Packs available: {activeItem.packSizes.join(' · ')}
                         </p>
-                        <ul className="mt-2.5 space-y-1 text-[12px] text-white/75">
-                          {item.notes.slice(0, 2).map((note) => (
-                            <li key={note} className="flex items-start gap-2">
-                              <span
-                                aria-hidden="true"
-                                className="mt-1.5 h-1 w-1 rounded-full bg-[#e8be84] shrink-0"
-                              />
-                              <span className="line-clamp-1">{note}</span>
+                        <ul className="mt-2.5 space-y-1 text-[12px] text-[#f5f4ef]/75">
+                          {activeItem.notes.slice(0, 2).map((note) => (
+                            <li key={note} className="line-clamp-1">
+                              {note}
                             </li>
                           ))}
                         </ul>
                       </div>
-
-                      <div className="mt-3 flex items-center gap-2.5">
-                        <button
-                          type="button"
-                          data-testid={`story-add-${id}`}
-                          onClick={() => handleAdd(id)}
-                          aria-label={`Add ${item.name} to cart`}
-                          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#d0a473] hover:bg-[#dbb283] px-4 py-2 text-[13px] font-bold text-[#14100a] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none"
-                        >
-                          {added ? (
-                            <>
-                              <Check className="w-4 h-4 stroke-[2.6]" aria-hidden="true" />
-                              <span>Added to cart</span>
-                            </>
-                          ) : (
-                            <>
-                              <Plus className="w-4 h-4 stroke-[2.6]" aria-hidden="true" />
-                              <span>Add to cart</span>
-                            </>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          data-testid={`story-3d-${id}`}
-                          onClick={() => onOpenInShowcase(id)}
-                          aria-label={`Open ${item.name} in 3D studio`}
-                          className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-white/14 bg-white/[0.05] hover:bg-white/[0.12] px-3 py-2 text-[12px] font-semibold text-white/90 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84]"
-                        >
-                          <span>3D</span>
-                          <ArrowUpRight className="w-3.5 h-3.5 text-[#e8be84]" aria-hidden="true" />
-                        </button>
-                        {qty > 0 && (
-                          <span className="text-[12px] font-semibold text-[#e8be84] whitespace-nowrap tabular-nums">
-                            {qty} in bag
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  </div>
-
-                  {/* Mobile & Tablet (<1024px) compact action bar: royal Ingredients button + Add to cart + 3D */}
-                  <div className="lg:hidden pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2.5">
-                    <button
-                      type="button"
-                      data-testid={`story-ingredients-toggle-${id}`}
-                      aria-expanded={mobileCardOpen}
-                      aria-controls={`story-beat-card-${id}`}
-                      onClick={() => setMobileCardOpen((open) => !open)}
-                      className={`group relative inline-flex min-h-[36px] sm:min-h-[38px] items-center justify-center rounded-none px-3.5 sm:px-4 py-1.5 whitespace-nowrap shrink-0 font-editorial text-[12.5px] sm:text-[13.5px] font-medium tracking-[0.06em] transition-[color,background,transform,box-shadow] duration-150 ease-out active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e8be84] motion-reduce:transition-none ${
-                        mobileCardOpen
-                          ? 'bg-[linear-gradient(135deg,rgba(62,43,21,0.88)_0%,rgba(18,14,10,0.94)_100%)] text-[#f7dca8] shadow-[inset_0_0_20px_rgba(232,190,132,0.16),0_12px_26px_rgba(0,0,0,0.5)]'
-                          : 'bg-[linear-gradient(135deg,rgba(26,19,12,0.72)_0%,rgba(10,12,17,0.84)_100%)] text-[#fbf2e2] shadow-[inset_0_0_16px_rgba(208,164,115,0.08),0_10px_24px_rgba(0,0,0,0.45)] hover:text-[#f7dca8] hover:shadow-[inset_0_0_20px_rgba(232,190,132,0.14),0_12px_26px_rgba(0,0,0,0.5)]'
-                      }`}
-                    >
-                      {/* Top-right royal outer & inner corner brackets */}
-                      <span
-                        aria-hidden="true"
-                        className={`pointer-events-none absolute top-0 right-0 h-[11px] w-[16px] border-t-[1.5px] border-r-[1.5px] transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
-                          mobileCardOpen
-                            ? 'border-[#f5d393]'
-                            : 'border-[#e8be84] group-hover:border-[#f5d393] group-hover:translate-x-[1px] group-hover:-translate-y-[1px]'
-                        }`}
-                      />
-                      <span
-                        aria-hidden="true"
-                        className={`pointer-events-none absolute top-[2.5px] right-[2.5px] h-[6px] w-[9px] border-t border-r transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
-                          mobileCardOpen
-                            ? 'border-[#f5d393]/75'
-                            : 'border-[#d0a473]/55 group-hover:border-[#f5d393]/75 group-hover:translate-x-[1px] group-hover:-translate-y-[1px]'
-                        }`}
-                      />
-
-                      {/* Bottom-left royal outer & inner corner brackets */}
-                      <span
-                        aria-hidden="true"
-                        className={`pointer-events-none absolute bottom-0 left-0 h-[11px] w-[16px] border-b-[1.5px] border-l-[1.5px] transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
-                          mobileCardOpen
-                            ? 'border-[#f5d393]'
-                            : 'border-[#e8be84] group-hover:border-[#f5d393] group-hover:-translate-x-[1px] group-hover:translate-y-[1px]'
-                        }`}
-                      />
-                      <span
-                        aria-hidden="true"
-                        className={`pointer-events-none absolute bottom-[2.5px] left-[2.5px] h-[6px] w-[9px] border-b border-l transition-[border-color,transform] duration-150 ease-out motion-reduce:transition-none ${
-                          mobileCardOpen
-                            ? 'border-[#f5d393]/75'
-                            : 'border-[#d0a473]/55 group-hover:border-[#f5d393]/75 group-hover:-translate-x-[1px] group-hover:translate-y-[1px]'
-                        }`}
-                      />
-
-                      <span>Ingredients</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid={`story-mobile-add-${id}`}
-                      onClick={() => handleAdd(id)}
-                      aria-label={`Add ${item.name} to cart`}
-                      className="inline-flex min-h-[36px] sm:min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-[#d0a473] hover:bg-[#dbb283] px-3.5 sm:px-4 py-1.5 text-[12px] sm:text-[12.5px] font-bold text-[#14100a] whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none"
-                    >
-                      {added ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
-                          <span>Added to cart</span>
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
-                          <span>Add to cart</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      data-testid={`story-mobile-3d-${id}`}
-                      onClick={() => onOpenInShowcase(id)}
-                      aria-label={`Open ${item.name} in 3D studio`}
-                      className="inline-flex min-h-[36px] sm:min-h-[38px] items-center gap-1 rounded-lg border border-white/14 bg-white/[0.05] hover:bg-white/[0.12] px-2.5 sm:px-3 py-1.5 text-[11.5px] sm:text-[12px] font-semibold text-white/90 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84]"
-                    >
-                      <span>3D</span>
-                      <ArrowUpRight className="w-3 h-3 text-[#e8be84]" aria-hidden="true" />
-                    </button>
-
-                    {qty > 0 && (
-                      <span className="text-[11px] font-semibold text-[#e8be84] whitespace-nowrap tabular-nums">
-                        {qty} in bag
-                      </span>
                     )}
                   </div>
+                )}
+
+                {/* Heading block: crossfades cleanly in place on chapter change instead of sliding upward */}
+                <div
+                  key={activeId}
+                  data-testid={`story-heading-${activeId}`}
+                  className="story-swap-in max-w-[315px] sm:max-w-[430px] lg:max-w-[480px]"
+                >
+                  <p className="font-mono text-[10.5px] sm:text-[11.5px] font-medium uppercase tracking-[0.16em] text-[#e5b378] tabular-nums">
+                    {activeChapterNum} / {totalNum} ·{' '}
+                    {activeItem.category === 'biryani' ? 'FOOD' : 'BEVERAGE'} ·{' '}
+                    {activeItem.shortNote}
+                  </p>
+                  <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                    <h2 className="font-editorial text-[clamp(2rem,8.5vw,2.85rem)] font-bold tracking-[-0.025em] leading-[0.98] text-[#f5f4ef] [text-wrap:balance]">
+                      {activeItem.name}
+                    </h2>
+                    <div className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                      <span
+                        data-testid={`story-heading-price-${activeId}`}
+                        className="font-editorial text-[26px] sm:text-[30px] font-semibold leading-none text-[#e5b378] tabular-nums"
+                      >
+                        {formatInr(getEffectivePrice(activeId, priceOverrides))}
+                      </span>
+                      <span className="text-[12.5px] sm:text-[13px] font-medium text-[#f5f4ef]/60">
+                        {activeItem.volumeLabel}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="mt-1 font-editorial italic text-[14.5px] sm:text-[16px] leading-snug text-[#f5f4ef]/80">
+                    {activeItem.tagline}
+                  </p>
                 </div>
 
-                {/* Active starting chapter subtle scroll hint (desktop) */}
-                {idx === activeChapterIdx && !hasScrolled && (
-                  <div
-                    aria-hidden="true"
-                    className="hidden md:flex items-center gap-2 text-[12px] font-medium tracking-[0.08em] uppercase text-white/65"
+                {/* Locked action bar: Ingredients | + Add to cart | 3D ↗ */}
+                <div
+                  className={`flex flex-wrap items-center gap-1.5 sm:gap-2.5 ${
+                    inSummary ? 'pointer-events-none' : 'pointer-events-auto'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    data-testid={`story-ingredients-toggle-${activeId}`}
+                    aria-expanded={mobileCardOpen}
+                    aria-controls={`story-beat-card-${activeId}`}
+                    onClick={() => setMobileCardOpen((open) => !open)}
+                    className={`group relative inline-flex min-h-[36px] sm:min-h-[38px] items-center justify-center rounded-none px-3.5 sm:px-4 py-1.5 whitespace-nowrap shrink-0 font-editorial text-[12.5px] sm:text-[13.5px] font-medium tracking-[0.06em] transition-[color,background,transform,box-shadow] duration-150 ease-out active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e5b378] motion-reduce:transition-none ${
+                      mobileCardOpen
+                        ? 'bg-[linear-gradient(135deg,rgba(62,43,21,0.9)_0%,rgba(18,14,10,0.95)_100%)] text-[#f7dca8]'
+                        : 'bg-[linear-gradient(135deg,rgba(26,19,12,0.78)_0%,rgba(10,12,17,0.88)_100%)] text-[#fbf2e2] hover:text-[#f7dca8]'
+                    }`}
                   >
-                    <ArrowDown className="w-3.5 h-3.5 text-[#e8be84] animate-bounce motion-reduce:animate-none" />
-                    <span className="lg:hidden">Scroll to rotate in 360°</span>
-                    <span className="hidden lg:inline">Scroll to rotate &amp; explore layers</span>
-                  </div>
-                )}
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute top-0 right-0 h-[11px] w-[16px] border-t-[1.5px] border-r-[1.5px] ${
+                        mobileCardOpen ? 'border-[#f5d393]' : 'border-[#e5b378]'
+                      }`}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute top-[2.5px] right-[2.5px] h-[6px] w-[9px] border-t border-r ${
+                        mobileCardOpen ? 'border-[#f5d393]/75' : 'border-[#d0a473]/55'
+                      }`}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute bottom-0 left-0 h-[11px] w-[16px] border-b-[1.5px] border-l-[1.5px] ${
+                        mobileCardOpen ? 'border-[#f5d393]' : 'border-[#e5b378]'
+                      }`}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute bottom-[2.5px] left-[2.5px] h-[6px] w-[9px] border-b border-l ${
+                        mobileCardOpen ? 'border-[#f5d393]/75' : 'border-[#d0a473]/55'
+                      }`}
+                    />
+                    <span>Ingredients</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid={`story-mobile-add-${activeId}`}
+                    onClick={() => handleAdd(activeId)}
+                    aria-label={`Add ${activeItem.name} to cart`}
+                    className="inline-flex min-h-[36px] sm:min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-[#e5b378] hover:bg-[#ecc28f] px-3.5 sm:px-4 py-1.5 text-[12px] sm:text-[12.5px] font-bold text-[#14100a] whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f4ef] motion-reduce:transition-none"
+                  >
+                    {activeAdded ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+                        <span>Added to cart</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+                        <span>Add to cart</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid={`story-mobile-3d-${activeId}`}
+                    onClick={() => onOpenInShowcase(activeId)}
+                    aria-label={`Open ${activeItem.name} in 3D studio`}
+                    className="inline-flex min-h-[36px] sm:min-h-[38px] items-center gap-1 rounded-lg border border-[#f5f4ef]/15 bg-white/[0.06] hover:bg-white/[0.12] px-2.5 sm:px-3 py-1.5 text-[11.5px] sm:text-[12px] font-semibold text-[#f5f4ef]/90 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e5b378]"
+                  >
+                    <span>3D</span>
+                    <ArrowUpRight className="w-3 h-3 text-[#e5b378]" aria-hidden="true" />
+                  </button>
+
+                  {activeQty > 0 && (
+                    <span className="text-[11px] font-semibold text-[#e5b378] whitespace-nowrap tabular-nums">
+                      {activeQty} in bag
+                    </span>
+                  )}
+                </div>
               </div>
+
+              {!hasScrolled && (
+                <div
+                  aria-hidden="true"
+                  className="hidden md:flex items-center gap-2 text-[11.5px] font-mono tracking-[0.08em] uppercase text-[#f5f4ef]/65 shrink-0"
+                >
+                  <ArrowDown className="w-3.5 h-3.5 text-[#e5b378] animate-bounce motion-reduce:animate-none" />
+                  <span className="lg:hidden">Scroll to rotate in 360°</span>
+                  <span className="hidden lg:inline">Scroll to rotate &amp; explore layers</span>
+                </div>
+              )}
             </div>
-          </section>
+          </div>
         );
-      })}
+      })()}
 
       {/* Final Full Menu Summary */}
       <section

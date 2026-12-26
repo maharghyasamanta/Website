@@ -635,17 +635,17 @@ export default function SodaSceneCanvas({
           : -0.32,
       scale:
         id === 'bengali'
-          ? 1.02
+          ? 1.26
           : id === 'biriyani'
-          ? 1.06
+          ? 1.24
           : id === 'campa'
-          ? 0.86
+          ? 0.74
           : id === 'coffee' ||
             id === 'campaLemon' ||
             id === 'campaColaCan' ||
             id === 'campaOrange'
-          ? 0.9
-          : 0.98,
+          ? 0.75
+          : 0.8,
     });
 
     const itemRoots: Record<FlavorId, THREE.Group> = {

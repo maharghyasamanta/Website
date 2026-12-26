@@ -81,9 +81,9 @@ test('computeStoryViewportFraming leaves desktop and inactive modes untouched wh
   const tabletFood = computeStoryViewportFraming('bengali', 768, true);
 
   assert.ok(mobileFood.scaleMultiplier < tabletFood.scaleMultiplier);
-  assert.ok(mobileFood.scaleMultiplier < mobileDrink.scaleMultiplier);
+  assert.equal(mobileFood.scaleMultiplier, mobileDrink.scaleMultiplier);
   assert.ok(mobileFood.offsetY < 0);
-  assert.ok(mobileFood.offsetX < 0);
+  assert.ok(mobileFood.offsetX < mobileDrink.offsetX);
   assert.ok(tabletFood.scaleMultiplier < 1);
   assert.ok(mobileFood.garnishScaleMultiplier < tabletFood.garnishScaleMultiplier);
   assert.ok(tabletFood.garnishScaleMultiplier <= 0.6);
