@@ -893,7 +893,8 @@ export default function SodaSceneCanvas({
       transitionScale: number,
       facingYawOverride: number,
       tableBlend: number,
-      studioFloatY: number
+      studioFloatY: number,
+      stepAngleRad: number = TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD
     ) => {
       const pivot = itemPivots[id];
       const placement = computeTablePlacement(id, TABLE_TOP_Y);
@@ -902,7 +903,8 @@ export default function SodaSceneCanvas({
         seatLocalAngle,
         tableAngle,
         TABLE_TURN_CONSTANTS.PIVOT_Z,
-        TABLE_TURN_CONSTANTS.SEAT_RADIUS
+        TABLE_TURN_CONSTANTS.SEAT_RADIUS,
+        stepAngleRad
       );
       const viewportW = typeof window !== 'undefined' ? window.innerWidth : viewW;
       const storyFraming = computeStoryViewportFraming(
@@ -943,7 +945,7 @@ export default function SodaSceneCanvas({
       studioFloatY: number,
       turnProgress: number,
       turnActive: boolean,
-      turnDirSign: number
+      _turnDirSign: number
     ) => {
       tableRig.setTurntableAngle(tableAngle);
       const seatPoses: Array<{
@@ -951,11 +953,8 @@ export default function SodaSceneCanvas({
         localAngle: number;
         scale: number;
         visible: boolean;
+        stepAngleRad: number;
       }> = [];
-
-      const spinFlourish = turnActive
-        ? Math.sin(Math.min(1, Math.max(0, turnProgress)) * Math.PI) * 0.1 * turnDirSign
-        : 0;
 
       const activeOrder = stateRef.current.activeOrder;
       const carousel = stateRef.current.carousel;
@@ -982,9 +981,24 @@ export default function SodaSceneCanvas({
         if (tableBlend < 0.04) {
           pivot.visible = isHero;
           if (isHero) {
-            positionPivotOnTable(id, -tableAngle, tableAngle, 1, 0, tableBlend, studioFloatY);
+            positionPivotOnTable(
+              id,
+              -tableAngle,
+              tableAngle,
+              1,
+              0,
+              tableBlend,
+              studioFloatY,
+              carousel.stepAngleRad
+            );
           }
-          seatPoses.push({ id, localAngle, scale: 0, visible: false });
+          seatPoses.push({
+            id,
+            localAngle,
+            scale: 0,
+            visible: false,
+            stepAngleRad: carousel.stepAngleRad,
+          });
           continue;
         }
 
@@ -1001,9 +1015,10 @@ export default function SodaSceneCanvas({
             localAngle,
             tableAngle,
             effectiveScale,
-            visual.facingYaw + spinFlourish,
+            0,
             tableBlend,
-            studioFloatY + liftBoost
+            studioFloatY + liftBoost,
+            carousel.stepAngleRad
           );
         }
 
@@ -1012,6 +1027,7 @@ export default function SodaSceneCanvas({
           localAngle,
           scale: effectiveScale,
           visible,
+          stepAngleRad: carousel.stepAngleRad,
         });
       }
 
@@ -1251,6 +1267,12 @@ export default function SodaSceneCanvas({
       turnState.bgToInner.copy(targetBg.inner);
       turnState.bgToMid.copy(targetBg.mid);
       turnState.bgToOuter.copy(targetBg.outer);
+
+      if (!getPosterTexForFlavor(nextFlavor)) {
+        bgUniforms.uPosterOpacity.value = 0;
+        bgUniforms.uRayIntensity.value = 0;
+        bgUniforms.uMistStrength.value = 0;
+      }
 
       stateRef.current.isSwitching = true;
       document.body.dataset.switching = 'true';
@@ -1646,16 +1668,17 @@ export default function SodaSceneCanvas({
         6,
         dt
       );
+      const rayLambda = activePosterTex ? 4.5 : 10;
       bgUniforms.uRayIntensity.value = expDamp(
         bgUniforms.uRayIntensity.value,
         activePosterCfg.intensity,
-        4.5,
+        rayLambda,
         dt
       );
       bgUniforms.uRayMode.value = expDamp(
         bgUniforms.uRayMode.value,
         activePosterCfg.mode,
-        4.5,
+        rayLambda,
         dt
       );
       bgUniforms.uRayColor.value.lerp(activePosterCfg.rayColor, 1 - Math.exp(-4.5 * dt));
@@ -1663,15 +1686,17 @@ export default function SodaSceneCanvas({
       bgUniforms.uMistStrength.value = expDamp(
         bgUniforms.uMistStrength.value,
         activePosterCfg.mistStrength,
-        4.5,
+        rayLambda,
         dt
       );
-      bgUniforms.uPosterOpacity.value = expDamp(
-        bgUniforms.uPosterOpacity.value,
-        activePosterCfg.wordOpacity * (st.tableBlend > 0.5 ? 0.92 : 1.0),
-        5,
-        dt
-      );
+      bgUniforms.uPosterOpacity.value = activePosterTex
+        ? expDamp(
+            bgUniforms.uPosterOpacity.value,
+            activePosterCfg.wordOpacity * (st.tableBlend > 0.5 ? 0.92 : 1.0),
+            5,
+            dt
+          )
+        : 0;
       bgUniforms.uPosterParallax.value.set(-currentMouse.x * 0.025, currentMouse.y * 0.02);
 
       // Smooth horizon fog & particle atmosphere transition

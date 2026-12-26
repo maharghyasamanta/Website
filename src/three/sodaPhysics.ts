@@ -330,9 +330,10 @@ export const TABLE_TURN_CONSTANTS = {
   PIVOT_Z: -4.0,
   SEAT_RADIUS: 4.0,
   TABLE_RADIUS: 6.45,
-  STEP_ANGLE_RAD: (Math.PI * 2) / 6, // 60 deg per item on a 6-seat round dining table
-  DURATION_SEC: 0.92,
-  MULTI_STEP_DURATION_SEC: 1.18,
+  SLIDE_STEP_X: 3.85, // Horizontal spacing between adjacent items sliding across the plank bar table
+  STEP_ANGLE_RAD: (Math.PI * 2) / 6, // 60 deg per item logical slot step
+  DURATION_SEC: 0.62,
+  MULTI_STEP_DURATION_SEC: 0.85,
   FLANK_SCALE: 0.68,
   VISIBLE_HALF_ARC_RAD: (106 * Math.PI) / 180,
 } as const;
@@ -471,27 +472,29 @@ export function computeCarouselSeatVisuals(
   return {
     visible: scale > 0.015,
     scale,
-    facingYaw: signedAngleRad * 0.42,
+    facingYaw: 0,
     signedAngleRad,
   };
 }
 
 /**
- * Computes world-space horizontal position and yaw for an item seated on the
- * rotating circular walnut dining table.
+ * Computes world-space horizontal position and yaw for an item sliding straight
+ * sideways along the rustic plank bar table.
  * When `tableAngle + seatLocalAngle === 0`, the seat lands at exact world (0, 0) facing 0.
  */
 export function computeSeatWorldTransform(
   seatLocalAngle: number,
   tableAngle: number,
-  pivotZ: number = TABLE_TURN_CONSTANTS.PIVOT_Z,
-  seatRadius: number = TABLE_TURN_CONSTANTS.SEAT_RADIUS
+  _pivotZ: number = TABLE_TURN_CONSTANTS.PIVOT_Z,
+  _seatRadius: number = TABLE_TURN_CONSTANTS.SEAT_RADIUS,
+  stepAngleRad: number = TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD
 ): SeatWorldTransform {
-  const worldAngle = tableAngle + seatLocalAngle;
+  const signedWorldAngle = normalizeSignedAngleRad(tableAngle + seatLocalAngle);
+  const stepOffset = stepAngleRad > 0 ? signedWorldAngle / stepAngleRad : 0;
   return {
-    x: Math.sin(worldAngle) * seatRadius,
-    z: pivotZ + Math.cos(worldAngle) * seatRadius,
-    facingYaw: worldAngle,
+    x: stepOffset * TABLE_TURN_CONSTANTS.SLIDE_STEP_X,
+    z: 0,
+    facingYaw: 0,
   };
 }
 

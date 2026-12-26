@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { FlavorId } from '../data/flavors';
 import {
+  computeSeatWorldTransform,
   computeTablePlacement,
   stepLiquidSlosh,
   TABLE_TURN_CONSTANTS,
@@ -3749,6 +3750,7 @@ export interface CarouselSeatPose {
   localAngle: number;
   scale: number;
   visible: boolean;
+  stepAngleRad?: number;
 }
 
 export interface TableEnvironmentRig {
@@ -4275,15 +4277,23 @@ export function createTableEnvironmentRig(
     addContactShadow(bengaliProps, cp.x, tableTopY + 0.0015, cp.z, 0.22, 0.15);
   }
 
-  const positionSeat = (seat: THREE.Group, angle: number, scale: number) => {
+  const positionSeat = (
+    seat: THREE.Group,
+    localAngle: number,
+    scale: number,
+    stepAngleRad: number = TABLE_TURN_CONSTANTS.STEP_ANGLE_RAD
+  ) => {
     const safeScale = Math.max(0.001, scale);
-    // Keep seat children (authored around local y = tableTopY) anchored flush on the walnut tabletop at every scale
-    seat.position.set(
-      Math.sin(angle) * SEAT_RADIUS,
-      tableTopY * (1 - safeScale),
-      Math.cos(angle) * SEAT_RADIUS
+    const world = computeSeatWorldTransform(
+      localAngle,
+      currentTurntableAngle,
+      PIVOT_Z,
+      SEAT_RADIUS,
+      stepAngleRad
     );
-    seat.rotation.y = angle;
+    // Keep seat children (authored around local y = tableTopY) anchored flush on the plank tabletop at every scale
+    seat.position.set(world.x, tableTopY * (1 - safeScale), -PIVOT_Z + world.z);
+    seat.rotation.y = 0;
     seat.scale.setScalar(safeScale);
   };
 
@@ -4291,7 +4301,8 @@ export function createTableEnvironmentRig(
 
   const setTurntableAngle = (angleRad: number) => {
     currentTurntableAngle = angleRad;
-    turntablePivot.rotation.y = angleRad;
+    // Keep table mount stationary; seats slide cleanly straight sideways along X
+    turntablePivot.rotation.y = 0;
   };
 
   const configureSeats = (
@@ -4323,7 +4334,7 @@ export function createTableEnvironmentRig(
       const spec = map.get(id);
       if (spec && spec.visible && spec.scale > 0.015) {
         seat.visible = true;
-        positionSeat(seat, spec.localAngle, spec.scale);
+        positionSeat(seat, spec.localAngle, spec.scale, spec.stepAngleRad);
       } else {
         seat.visible = false;
       }

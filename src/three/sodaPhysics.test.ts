@@ -218,22 +218,23 @@ test('stepLiquidSlosh stays frozen on dt <= 0 and sloshes toward target gravity 
   assert.ok(Math.abs(slosh.velZ) > 0.5);
 });
 
-test('computeSeatWorldTransform places active seat at origin and adjacent seats along curved table arc', () => {
-  const { PIVOT_Z, SEAT_RADIUS, STEP_ANGLE_RAD } = TABLE_TURN_CONSTANTS;
+test('computeSeatWorldTransform places active seat at origin and adjacent seats sliding straight horizontally', () => {
+  const { PIVOT_Z, SEAT_RADIUS, STEP_ANGLE_RAD, SLIDE_STEP_X } = TABLE_TURN_CONSTANTS;
 
-  const front = computeSeatWorldTransform(-0.8, 0.8, PIVOT_Z, SEAT_RADIUS);
+  const front = computeSeatWorldTransform(-0.8, 0.8, PIVOT_Z, SEAT_RADIUS, STEP_ANGLE_RAD);
   assert.ok(Math.abs(front.x) < 1e-6);
   assert.ok(Math.abs(front.z) < 1e-6);
   assert.ok(Math.abs(front.facingYaw) < 1e-6);
 
-  const rightSeat = computeSeatWorldTransform(STEP_ANGLE_RAD, 0, PIVOT_Z, SEAT_RADIUS);
-  assert.ok(rightSeat.x > 3.2);
-  assert.ok(rightSeat.z < -1.8);
-  assert.ok(Math.abs(rightSeat.facingYaw - STEP_ANGLE_RAD) < 1e-6);
+  const rightSeat = computeSeatWorldTransform(STEP_ANGLE_RAD, 0, PIVOT_Z, SEAT_RADIUS, STEP_ANGLE_RAD);
+  assert.ok(Math.abs(rightSeat.x - SLIDE_STEP_X) < 1e-6);
+  assert.equal(rightSeat.z, 0);
+  assert.equal(rightSeat.facingYaw, 0);
 
-  const leftSeat = computeSeatWorldTransform(-STEP_ANGLE_RAD, 0, PIVOT_Z, SEAT_RADIUS);
-  assert.ok(leftSeat.x < -3.2);
-  assert.ok(Math.abs(leftSeat.z - rightSeat.z) < 1e-6);
+  const leftSeat = computeSeatWorldTransform(-STEP_ANGLE_RAD, 0, PIVOT_Z, SEAT_RADIUS, STEP_ANGLE_RAD);
+  assert.ok(Math.abs(leftSeat.x + SLIDE_STEP_X) < 1e-6);
+  assert.equal(leftSeat.z, 0);
+  assert.equal(leftSeat.facingYaw, 0);
 });
 
 test('evaluateTableTurnFrame eases monotonically from start angle to target angle and finishes cleanly', () => {
