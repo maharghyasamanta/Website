@@ -34,12 +34,26 @@ interface ParsedRoute {
 function readInitialRoute(): ParsedRoute {
   if (typeof window === 'undefined') {
     return {
-      viewMode: 'landing',
+      viewMode: 'story',
       category: 'all',
       dining: { role: 'customer', tableId: null },
     };
   }
   const hash = window.location.hash.toLowerCase();
+  if (hash === '#menu' || hash === '#home') {
+    return {
+      viewMode: 'landing',
+      category: 'all',
+      dining: { role: 'customer', tableId: null },
+    };
+  }
+  if (hash === '#showcase') {
+    return {
+      viewMode: 'showcase',
+      category: 'all',
+      dining: { role: 'customer', tableId: null },
+    };
+  }
   if (hash === '#beverages' || hash === '#drinks') {
     return {
       viewMode: 'showcase',
@@ -51,13 +65,6 @@ function readInitialRoute(): ParsedRoute {
     return {
       viewMode: 'showcase',
       category: 'biryani',
-      dining: { role: 'customer', tableId: null },
-    };
-  }
-  if (hash === '#story') {
-    return {
-      viewMode: 'story',
-      category: 'all',
       dining: { role: 'customer', tableId: null },
     };
   }
@@ -84,7 +91,7 @@ function readInitialRoute(): ParsedRoute {
     }
   }
   return {
-    viewMode: 'landing',
+    viewMode: 'story',
     category: 'all',
     dining: { role: 'customer', tableId: null },
   };
@@ -135,7 +142,7 @@ export default function App() {
   const [cart, setCart] = useState<Partial<Record<FlavorId, number>>>({});
   const [sceneMounted, setSceneMounted] = useState(false);
 
-  // Only mount the heavy 3D WebGL scene when showcase or scroll story view is active (keeps landing & dining instant)
+  // Only mount the heavy 3D WebGL scene when showcase or scroll story view is active (keeps menu & dining instant)
   useEffect(() => {
     if ((viewMode !== 'showcase' && viewMode !== 'story') || sceneMounted) return;
     let cancelled = false;
@@ -153,7 +160,11 @@ export default function App() {
   const cartButtonRef = useRef<HTMLButtonElement | null>(null);
   const badgeRef = useRef<HTMLSpanElement | null>(null);
   const calloutUpdaterRef = useRef<CalloutFrameUpdater | null>(null);
-  const storyControlRef = useRef<StorySceneControl>({ active: false, spinDeg: 0, explode: 0 });
+  const storyControlRef = useRef<StorySceneControl>({
+    active: initialRoute.viewMode === 'story',
+    spinDeg: 0,
+    explode: 0,
+  });
   const storyWakeRef = useRef<((durationMs?: number) => void) | null>(null);
 
   useEffect(() => {
@@ -339,7 +350,7 @@ export default function App() {
     setContactOpen(false);
     setExploded(false);
     setViewMode('landing');
-    updateUrlHash('');
+    updateUrlHash('#menu');
   }, []);
 
   const handleAddToCart = useCallback((id: FlavorId) => {

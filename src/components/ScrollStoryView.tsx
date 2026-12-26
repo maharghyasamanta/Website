@@ -623,6 +623,16 @@ export default function ScrollStoryView({
                             </>
                           )}
                         </button>
+                        <button
+                          type="button"
+                          data-testid={`story-3d-${id}`}
+                          onClick={() => onOpenInShowcase(id)}
+                          aria-label={`Open ${item.name} in 3D studio`}
+                          className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-white/14 bg-white/[0.05] hover:bg-white/[0.12] px-3 py-2 text-[12px] font-semibold text-white/90 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84]"
+                        >
+                          <span>3D</span>
+                          <ArrowUpRight className="w-3.5 h-3.5 text-[#e8be84]" aria-hidden="true" />
+                        </button>
                         {qty > 0 && (
                           <span className="text-[12px] font-semibold text-[#e8be84] whitespace-nowrap tabular-nums">
                             {qty} in bag
@@ -679,7 +689,7 @@ export default function ScrollStoryView({
               onClick={onBackToLanding}
               className="inline-flex min-h-[42px] items-center justify-center rounded-lg border border-white/15 bg-[#121620] hover:bg-[#1a202e] px-4 py-2 text-[13px] font-semibold text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84]"
             >
-              Back to Menu
+              Browse Menu &amp; Dining
             </button>
           </div>
 
