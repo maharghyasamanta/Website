@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { formatInr, getNextFlavorId } from '../three/sodaPhysics';
@@ -27,6 +27,7 @@ interface HeroOverlayProps {
   onAddToCart: (flavor: FlavorId) => void;
   onToggleExploded: () => void;
   onLearnMore: () => void;
+  onOpenStory?: () => void;
 }
 
 interface TransitionVisualState {
@@ -145,6 +146,7 @@ export default function HeroOverlay({
   onAddToCart,
   onToggleExploded,
   onLearnMore,
+  onOpenStory,
 }: HeroOverlayProps) {
   const thumbnails = useMemo<Record<FlavorId, string>>(
     () => ({
@@ -561,14 +563,14 @@ export default function HeroOverlay({
         className="nocturne-scrim fixed inset-x-0 bottom-0 h-[58vh] max-md:h-[63vh] z-20 pointer-events-none"
       />
 
-      {/* Top-center editorial hairline trigger for Exploded Anatomy Mode ("The Ingredient Ballet") */}
-      <div className="fixed top-[58px] sm:top-[60px] left-1/2 -translate-x-1/2 z-40 pointer-events-auto max-w-[calc(100vw-2rem)]">
+      {/* Top-center editorial hairline trigger for Exploded Anatomy Mode + Return to Scroll Story */}
+      <div className="fixed top-[58px] sm:top-[62px] inset-x-0 z-40 pointer-events-none flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-5 px-4">
         <button
           type="button"
           onClick={onToggleExploded}
           data-testid="ingredient-ballet-btn"
           aria-pressed={exploded}
-          className="group inline-flex items-center gap-2 sm:gap-2.5 border-b border-[#cf9e61]/55 pb-1 text-[9.5px] sm:text-[10.5px] font-archivo font-bold tracking-[0.15em] sm:tracking-[0.22em] uppercase text-white/85 hover:text-white hover:border-[#e8be84] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c]"
+          className="pointer-events-auto group inline-flex items-center gap-2 sm:gap-2.5 border-b border-[#cf9e61]/55 pb-1 text-[9.5px] sm:text-[10.5px] font-archivo font-bold tracking-[0.15em] sm:tracking-[0.22em] uppercase text-white/85 hover:text-white hover:border-[#e8be84] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c]"
         >
           <span className="text-[#e8be84]">
             {String(currentIndex + 1).padStart(2, '0')}
@@ -582,6 +584,19 @@ export default function HeroOverlay({
             {exploded ? 'Assemble' : 'Explode Layers'}
           </span>
         </button>
+
+        {onOpenStory && (
+          <button
+            type="button"
+            onClick={onOpenStory}
+            data-testid="showcase-back-to-story-btn"
+            aria-label="Return to Scroll Story mode"
+            className="pointer-events-auto inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-black/55 hover:bg-black/80 border border-white/18 hover:border-[#d9a86c]/70 px-3 py-1 text-[11px] font-semibold tracking-[0.04em] text-white/90 hover:text-white transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c] motion-reduce:transition-none"
+          >
+            <ArrowLeft className="w-3 h-3 text-[#e8be84]" aria-hidden="true" />
+            <span>Scroll Story</span>
+          </button>
+        )}
       </div>
 
       {/* Left-edge editorial index rail matching luxury menu craftsmanship */}

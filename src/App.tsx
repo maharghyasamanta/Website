@@ -528,6 +528,7 @@ export default function App() {
             onAddToCart={handleAddToCart}
             onToggleExploded={() => setExploded((v) => !v)}
             onLearnMore={() => setActiveSection('ingredients')}
+            onOpenStory={() => handleOpenItemStory(flavor)}
           />
         </>
       )}
