@@ -68,11 +68,21 @@ interface CopyBlockProps {
   flavor: FlavorId;
   priceOverrides?: Partial<Record<FlavorId, number>>;
   interactive: boolean;
+  hasStoryAction?: boolean;
   onShopNow?: () => void;
   onLearnMore?: () => void;
+  onOpenStory?: () => void;
 }
 
-function SlideCopyContent({ flavor, priceOverrides, interactive, onShopNow, onLearnMore }: CopyBlockProps) {
+function SlideCopyContent({
+  flavor,
+  priceOverrides,
+  interactive,
+  hasStoryAction = false,
+  onShopNow,
+  onLearnMore,
+  onOpenStory,
+}: CopyBlockProps) {
   const item = FLAVORS[flavor];
   const HeadingTag = interactive ? 'h1' : 'div';
 
@@ -93,9 +103,34 @@ function SlideCopyContent({ flavor, priceOverrides, interactive, onShopNow, onLe
         <span className="block">{item.heroLines[1]}</span>
       </HeadingTag>
 
+      {/* Return to Scroll Story action centered between item name and Add to cart row */}
+      {hasStoryAction &&
+        (interactive ? (
+          <button
+            type="button"
+            onClick={onOpenStory}
+            data-testid="showcase-back-to-story-btn"
+            aria-label="Return to Scroll Story mode"
+            className="pointer-events-auto mt-3 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-black/55 hover:bg-black/80 border [border-style:ridge] border-white/18 hover:border-[#d9a86c]/70 px-3 py-1 text-[11px] font-semibold tracking-[0.04em] text-white/90 hover:text-white transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c] motion-reduce:transition-none"
+          >
+            <ArrowLeft className="w-3 h-3 text-[#e8be84]" aria-hidden="true" />
+            <span>Scroll Story</span>
+          </button>
+        ) : (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none mt-3 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-black/55 border [border-style:ridge] border-white/18 px-3 py-1 text-[11px] font-semibold tracking-[0.04em] text-white/90"
+          >
+            <ArrowLeft className="w-3 h-3 text-[#e8be84]" aria-hidden="true" />
+            <span>Scroll Story</span>
+          </span>
+        ))}
+
       {/* Two signature Nocturne pill CTA buttons */}
       <div
-        className={`mt-6 max-md:mt-5 flex items-center justify-center gap-3.5 ${
+        className={`${
+          hasStoryAction ? 'mt-3' : 'mt-[43px]'
+        } h-[33.9167px] w-[293.875px] flex items-center justify-center gap-3.5 ${
           interactive ? 'pointer-events-auto' : 'pointer-events-none'
         }`}
       >
@@ -566,8 +601,8 @@ export default function HeroOverlay({
         className="nocturne-scrim fixed inset-x-0 bottom-0 h-[58vh] max-md:h-[63vh] z-20 pointer-events-none"
       />
 
-      {/* Top-center editorial hairline trigger for Exploded Anatomy Mode + Return to Scroll Story */}
-      <div className="fixed top-[58px] sm:top-[62px] inset-x-0 z-40 pointer-events-none flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-5 px-4">
+      {/* Top-center editorial hairline trigger for Exploded Anatomy Mode */}
+      <div className="fixed top-[58px] sm:top-[62px] inset-x-0 z-40 pointer-events-none flex items-center justify-center px-4">
         <button
           type="button"
           onClick={onToggleExploded}
@@ -587,19 +622,6 @@ export default function HeroOverlay({
             {exploded ? 'Assemble' : 'Explode Layers'}
           </span>
         </button>
-
-        {onOpenStory && (
-          <button
-            type="button"
-            onClick={onOpenStory}
-            data-testid="showcase-back-to-story-btn"
-            aria-label="Return to Scroll Story mode"
-            className="pointer-events-auto inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-black/55 hover:bg-black/80 border [border-style:ridge] border-white/18 hover:border-[#d9a86c]/70 px-3 py-1 text-[11px] font-semibold tracking-[0.04em] text-white/90 hover:text-white transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c] motion-reduce:transition-none"
-          >
-            <ArrowLeft className="w-3 h-3 text-[#e8be84]" aria-hidden="true" />
-            <span>Scroll Story</span>
-          </button>
-        )}
       </div>
 
       {/* Left-edge editorial index rail matching luxury menu craftsmanship */}
@@ -644,11 +666,11 @@ export default function HeroOverlay({
                         opacity: ghost.opacity,
                       }}
                     >
-                      <SlideCopyContent flavor={transition.fromFlavor} priceOverrides={priceOverrides} interactive={false} />
+                      <SlideCopyContent flavor={transition.fromFlavor} priceOverrides={priceOverrides} interactive={false} hasStoryAction={Boolean(onOpenStory)} />
                     </div>
                   ))
                 ) : (
-                  <SlideCopyContent flavor={transition.fromFlavor} priceOverrides={priceOverrides} interactive={false} />
+                  <SlideCopyContent flavor={transition.fromFlavor} priceOverrides={priceOverrides} interactive={false} hasStoryAction={Boolean(onOpenStory)} />
                 )}
               </div>
             )}
@@ -674,7 +696,7 @@ export default function HeroOverlay({
                         opacity: ghost.opacity * 0.72,
                       }}
                     >
-                      <SlideCopyContent flavor={flavor} priceOverrides={priceOverrides} interactive={false} />
+                      <SlideCopyContent flavor={flavor} priceOverrides={priceOverrides} interactive={false} hasStoryAction={Boolean(onOpenStory)} />
                     </div>
                   ))}
                 </div>
@@ -684,8 +706,10 @@ export default function HeroOverlay({
                 flavor={flavor}
                 priceOverrides={priceOverrides}
                 interactive={true}
+                hasStoryAction={Boolean(onOpenStory)}
                 onShopNow={handleShopNow}
                 onLearnMore={onLearnMore}
+                onOpenStory={onOpenStory}
               />
             </div>
           </div>
