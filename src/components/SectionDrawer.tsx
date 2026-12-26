@@ -414,7 +414,7 @@ export function ShopModal({
               <div className="rounded-2xl bg-white/5 border border-white/10 px-4 py-6 text-center">
                 <p className="text-sm font-medium text-white/85">Your bag is empty</p>
                 <p className="text-xs text-white/60 mt-1">
-                  Tap Shop Now on any slide or quick-add from the full collection below.
+                  Tap Add to cart on any slide or quick-add from the full collection below.
                 </p>
               </div>
             )}

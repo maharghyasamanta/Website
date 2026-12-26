@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { formatInr, getNextFlavorId } from '../three/sodaPhysics';
@@ -105,9 +105,11 @@ function SlideCopyContent({ flavor, priceOverrides, interactive, onShopNow, onLe
               type="button"
               onClick={onShopNow}
               data-testid="shop-now-btn"
-              className="nocturne-btn-fill rounded-full px-7 sm:px-8 py-3 text-[13.5px] font-bold tracking-[0.01em] whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-white"
+              aria-label={`Add ${item.name} to cart`}
+              className="nocturne-btn-fill inline-flex items-center justify-center gap-1.5 rounded-full px-7 sm:px-8 py-3 text-[13.5px] font-bold tracking-[0.01em] whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-white"
             >
-              Shop Now
+              <Plus className="w-4 h-4 stroke-[2.6]" aria-hidden="true" />
+              <span>Add to cart</span>
             </button>
             <button
               type="button"
@@ -120,8 +122,9 @@ function SlideCopyContent({ flavor, priceOverrides, interactive, onShopNow, onLe
           </>
         ) : (
           <>
-            <span className="nocturne-btn-fill rounded-full px-7 sm:px-8 py-3 text-[13.5px] font-bold tracking-[0.01em] whitespace-nowrap">
-              Shop Now
+            <span className="nocturne-btn-fill inline-flex items-center justify-center gap-1.5 rounded-full px-7 sm:px-8 py-3 text-[13.5px] font-bold tracking-[0.01em] whitespace-nowrap">
+              <Plus className="w-4 h-4 stroke-[2.6]" aria-hidden="true" />
+              <span>Add to cart</span>
             </span>
             <span className="nocturne-btn-line rounded-full px-7 sm:px-8 py-3 text-[13.5px] font-semibold tracking-[0.01em] whitespace-nowrap">
               Learn More
