@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { ArrowDown, ArrowUpRight, Check, Plus } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Check, ChevronDown, ChevronUp, Plus, X } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { formatInr } from '../three/sodaPhysics';
@@ -73,6 +73,7 @@ export default function ScrollStoryView({
   const [activeBeat, setActiveBeat] = useState<StoryBeatIndex>(0);
   const [inSummary, setInSummary] = useState(false);
   const [hasScrolled, setHasScrolled] = useState(false);
+  const [mobileCardOpen, setMobileCardOpen] = useState(false);
   const [justAdded, setJustAdded] = useState<Partial<Record<FlavorId, boolean>>>({});
   const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
@@ -501,28 +502,43 @@ export default function ScrollStoryView({
                 </p>
               </div>
 
-              {/* Left (desktop) / Bottom-docked (mobile) Beat Card */}
+              {/* Left (desktop) / Bottom-docked (mobile & tablet) Beat Card inside Ingredients button */}
               <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
-                <div className="pointer-events-auto relative w-full max-w-[420px] rounded-2xl bg-[#0b0e14]/90 border border-white/[0.12] p-4 sm:p-5 shadow-[0_24px_60px_rgba(0,0,0,0.52)]">
-                  {/* Beat selector strip + chapter scroll bar */}
-                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
-                    {BEAT_LABELS.map((b) => {
-                      const isCurrentBeat = activeChapterIdx === idx && activeBeat === b.index;
-                      return (
-                        <button
-                          key={b.code}
-                          type="button"
-                          onClick={() => scrollToBeatInChapter(idx, b.index)}
-                          className={`text-left text-[10.5px] sm:text-[11px] font-bold tracking-[0.12em] uppercase transition-colors cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84] ${
-                            isCurrentBeat ? 'text-[#e8be84]' : 'text-white/45 hover:text-white/80'
-                          }`}
-                        >
-                          <span className="font-mono tabular-nums mr-1">{b.code}</span>
-                          <span className="hidden xs:inline sm:inline">{b.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                <div className="flex flex-col items-start gap-2.5 w-full lg:w-auto">
+                  <div
+                    id={`story-beat-card-${id}`}
+                    data-testid={`story-beat-card-${id}`}
+                    className={`${
+                      mobileCardOpen ? 'block' : 'hidden lg:block'
+                    } pointer-events-auto relative -ml-[6px] sm:ml-0 w-[285px] sm:w-full max-w-[420px] h-[223.75px] sm:h-auto max-lg:max-h-[58vh] max-lg:overflow-y-auto lg:max-h-none lg:overflow-visible rounded-2xl bg-[#0b0e14]/90 border border-white/[0.12] p-4 sm:p-5 shadow-[0_24px_60px_rgba(0,0,0,0.52)]`}
+                  >
+                    {/* Beat selector strip + chapter scroll bar */}
+                    <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
+                      {BEAT_LABELS.map((b) => {
+                        const isCurrentBeat = activeChapterIdx === idx && activeBeat === b.index;
+                        return (
+                          <button
+                            key={b.code}
+                            type="button"
+                            onClick={() => scrollToBeatInChapter(idx, b.index)}
+                            className={`text-left text-[10.5px] sm:text-[11px] font-bold tracking-[0.12em] uppercase transition-colors cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84] ${
+                              isCurrentBeat ? 'text-[#e8be84]' : 'text-white/45 hover:text-white/80'
+                            }`}
+                          >
+                            <span className="font-mono tabular-nums mr-1">{b.code}</span>
+                            <span className="hidden xs:inline sm:inline">{b.label}</span>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => setMobileCardOpen(false)}
+                        aria-label="Close ingredients panel"
+                        className="lg:hidden inline-flex h-6 w-6 items-center justify-center rounded-md text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84]"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   <div aria-hidden="true" className="h-[2px] w-full bg-white/10 overflow-hidden mb-3.5">
                     <div
                       ref={(el) => {
@@ -690,6 +706,24 @@ export default function ScrollStoryView({
                       </div>
                     </div>
                   </div>
+                  </div>
+
+                  {/* Mobile & Tablet (<1024px) toggle button to show/hide Ingredients & chapter beats */}
+                  <button
+                    type="button"
+                    data-testid={`story-ingredients-toggle-${id}`}
+                    aria-expanded={mobileCardOpen}
+                    aria-controls={`story-beat-card-${id}`}
+                    onClick={() => setMobileCardOpen((open) => !open)}
+                    className="lg:hidden pointer-events-auto inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#d0a473]/45 bg-[#0b0e14]/92 hover:border-[#e8be84] hover:bg-[#131823] px-4 py-2 text-[13px] font-bold tracking-[0.04em] text-white shadow-[0_14px_34px_rgba(0,0,0,0.5)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84] motion-reduce:transition-none"
+                  >
+                    <span>Ingredients</span>
+                    {mobileCardOpen ? (
+                      <ChevronDown className="w-4 h-4 text-[#e8be84]" aria-hidden="true" />
+                    ) : (
+                      <ChevronUp className="w-4 h-4 text-[#e8be84]" aria-hidden="true" />
+                    )}
+                  </button>
                 </div>
 
                 {/* Active starting chapter subtle scroll hint (desktop) */}
