@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import gsap from 'gsap';
 import { FLAVOR_ORDER, FLAVORS, type FlavorId } from '../data/flavors';
-import { computeStoryViewportFraming } from '../utils/scrollStory';
+import { computeResponsiveCamZ, computeStoryViewportFraming } from '../utils/scrollStory';
 import type { CalloutFrameUpdater } from './IngredientCalloutOverlay';
 import {
   createCanLabelTexture,
@@ -97,6 +97,7 @@ export interface SodaSceneProps {
   calloutUpdaterRef?: MutableRefObject<CalloutFrameUpdater | null>;
   storyControlRef?: MutableRefObject<StorySceneControl>;
   storyWakeRef?: MutableRefObject<((durationMs?: number) => void) | null>;
+  containerClassName?: string;
   onSwitchingChange?: (switching: boolean) => void;
 }
 
@@ -186,6 +187,7 @@ export default function SodaSceneCanvas({
   calloutUpdaterRef,
   storyControlRef,
   storyWakeRef,
+  containerClassName,
   onSwitchingChange,
 }: SodaSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -480,8 +482,7 @@ export default function SodaSceneCanvas({
     scene.add(bgMesh);
 
     const aspect = width / height;
-    const getCamZ = (asp: number, isTable: boolean) =>
-      isTable ? (asp < 0.85 ? 14.4 : 10.2) : asp < 0.85 ? 14.8 : 11.0;
+    const getCamZ = (asp: number, isTable: boolean) => computeResponsiveCamZ(asp, isTable);
     const getCamTarget = (isTable: boolean) =>
       isTable ? new THREE.Vector3(0, -1.08, 0) : new THREE.Vector3(0, -0.95, 0);
     const getCamPos = (asp: number, isTable: boolean) =>
@@ -539,7 +540,7 @@ export default function SodaSceneCanvas({
     scene.add(pinkAccentLight);
 
     // 4. Procedural Textures & Composite Models
-    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = isSoftwareGl ? 1 : Math.min(16, renderer.capabilities.getMaxAnisotropy());
     const classicTex = createCanLabelTexture('classic', maxAniso);
     const blueTex = createCanLabelTexture('blue', maxAniso);
     const campaLabelTex = createCampaLabelTexture(maxAniso);
@@ -837,9 +838,12 @@ export default function SodaSceneCanvas({
       bgUniforms.uAspect.value = asp;
       camera.position.z = getCamZ(asp, stateRef.current.tableView);
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(viewW, viewH, false);
       controls.update();
-      renderer.render(scene, camera);
+      if (isSoftwareGl) {
+        renderer.render(scene, camera);
+      }
       wakeRender(350);
     };
     window.addEventListener('resize', handleResize);
@@ -900,9 +904,10 @@ export default function SodaSceneCanvas({
         TABLE_TURN_CONSTANTS.PIVOT_Z,
         TABLE_TURN_CONSTANTS.SEAT_RADIUS
       );
+      const viewportW = typeof window !== 'undefined' ? window.innerWidth : viewW;
       const storyFraming = computeStoryViewportFraming(
         id,
-        viewW,
+        viewportW,
         Boolean(storyControlRef?.current?.active) && tableBlend < 0.05
       );
       const studioScale = studio.scale * storyFraming.scaleMultiplier;
@@ -1371,6 +1376,8 @@ export default function SodaSceneCanvas({
     let frameId = 0;
     let disposed = false;
     let lastTime = performance.now();
+    let smoothedStorySpinDeg = 0;
+    let wasStoryActive = false;
     let softwareRunning = false;
     let softwareActiveUntil = performance.now() + 600;
 
@@ -1474,13 +1481,25 @@ export default function SodaSceneCanvas({
       orbitVel.x = expDamp(orbitVel.x, rawOrbitVx, 14, dt);
       orbitVel.z = expDamp(orbitVel.z, rawOrbitVz, 14, dt);
 
-      // Auto-spin / scroll-story spin + cursor tilt on hero item (upright and grounded on coaster in Table Mode)
+      // Auto-spin / damped scroll-story spin + cursor tilt on hero item (upright and grounded on coaster in Table Mode)
       const storyCtrl = storyControlRef?.current;
       const storyActive = Boolean(storyCtrl?.active);
+      const isReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       if (st.autoSpin && !turnState.active && !storyActive) {
         st.autoSpinAngle = (st.autoSpinAngle + dt * 36) % 360;
       }
-      const effectiveSpinDeg = storyActive ? storyCtrl!.spinDeg : st.autoSpinAngle;
+      if (storyActive) {
+        const targetSpin = storyCtrl!.spinDeg;
+        if (!wasStoryActive || isReducedMotion || Math.abs(targetSpin - smoothedStorySpinDeg) > 120) {
+          smoothedStorySpinDeg = targetSpin;
+        } else {
+          smoothedStorySpinDeg = expDamp(smoothedStorySpinDeg, targetSpin, 12, dt);
+        }
+      }
+      wasStoryActive = storyActive;
+      const effectiveSpinDeg = storyActive ? smoothedStorySpinDeg : st.autoSpinAngle;
       const studioWeight = 1 - st.tableBlend;
       const tilt = computeCursorTilt(
         storyActive ? 0 : currentMouse.x * studioWeight,
@@ -1511,16 +1530,14 @@ export default function SodaSceneCanvas({
       bengaliRig.setTableModeAmount(st.tableBlend);
 
       // Smooth exploded-view separation + rising dum steam + inertial cola slosh from table rotation
+      const winW = typeof window !== 'undefined' ? window.innerWidth : viewW;
       const targetExplode = storyActive
-        ? viewW >= 1024
+        ? winW >= 1024
           ? storyCtrl!.explode
           : 0
         : st.exploded
         ? 1
         : 0;
-      const isReducedMotion =
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       st.explodedValue = isReducedMotion
         ? targetExplode
         : expDamp(st.explodedValue, targetExplode, storyActive ? 14 : 7, dt);
@@ -1779,11 +1796,12 @@ export default function SodaSceneCanvas({
           const explodeBerryScale = b.isForeground
             ? THREE.MathUtils.lerp(1, 0.48, st.explodedValue)
             : 1;
-          const storyGarnishScale = computeStoryViewportFraming(
-            st.flavor,
-            viewW,
-            storyActive
-          ).garnishScaleMultiplier;
+          const winWForGarnish = typeof window !== 'undefined' ? window.innerWidth : viewW;
+          const storyGarnishScale =
+            storyActive && winWForGarnish >= 1280
+              ? 0.56
+              : computeStoryViewportFraming(st.flavor, winWForGarnish, storyActive)
+                  .garnishScaleMultiplier;
           b.group.scale.setScalar(
             b.baseScale * b.implodeScale * studioWeight * explodeBerryScale * storyGarnishScale
           );
@@ -1793,11 +1811,12 @@ export default function SodaSceneCanvas({
         }
 
         // Update background leaves
-        const storyLeafScale = computeStoryViewportFraming(
-          st.flavor,
-          viewW,
-          storyActive
-        ).garnishScaleMultiplier;
+        const winWForLeaves = typeof window !== 'undefined' ? window.innerWidth : viewW;
+        const storyLeafScale =
+          storyActive && winWForLeaves >= 1280
+            ? 0.65
+            : computeStoryViewportFraming(st.flavor, winWForLeaves, storyActive)
+                .garnishScaleMultiplier;
         for (let i = 0; i < leafStates.length; i++) {
           const l = leafStates[i];
           const dur = 10 + i * 2;
@@ -2027,7 +2046,10 @@ export default function SodaSceneCanvas({
     <div
       ref={mountRef}
       data-testid="soda-3d-canvas"
-      className="fixed inset-0 w-full h-full overflow-hidden z-10 pointer-events-auto"
+      className={
+        containerClassName ??
+        'fixed inset-0 w-full h-full overflow-hidden z-10 pointer-events-auto'
+      }
       aria-label="Interactive 3D レストラン Resutoran Showcase"
     />
   );

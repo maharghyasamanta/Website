@@ -2,15 +2,20 @@
 
 :root {
   color-scheme: dark;
-  --bg-color: #070b12;
-  --text-color: #ffffff;
-  --accent-caramel: #d0a473;
+  --bg-color: #090b10;
+  --bg-panel: #11141c;
+  --bg-card: rgba(22, 27, 38, 0.78);
+  --text-color: #f5f4ef;
+  --ink-dim: rgba(245, 244, 239, 0.65);
+  --ink-faint: rgba(245, 244, 239, 0.12);
+  --accent-caramel: #e5b378;
   --accent-caramel-line: #cf9e61;
-  --accent-caramel-soft: #d9a86c;
-  --muted-color: rgba(255, 255, 255, 0.8);
-  --font-main: 'Manrope', 'Inter', system-ui, -apple-system, sans-serif;
-  --font-display: 'Archivo', 'Manrope', sans-serif;
-  --font-editorial: 'Newsreader', Georgia, serif;
+  --accent-caramel-soft: rgba(229, 179, 120, 0.15);
+  --muted-color: rgba(245, 244, 239, 0.72);
+  --font-main: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-display: 'Archivo', 'Plus Jakarta Sans', sans-serif;
+  --font-editorial: 'Cormorant Garamond', Georgia, serif;
+  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, monospace;
 
   /* Dynamic Nocturne Studio Stage - Diet Classic */
   --bg-inner: #0d7a64;
@@ -30,7 +35,7 @@ body,
   width: 100%;
   margin: 0;
   padding: 0;
-  background-color: #0b0e14;
+  background-color: #090b10;
 }
 
 body {
@@ -116,6 +121,19 @@ body.coffee-theme {
 
 .font-archivo {
   font-family: var(--font-display);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+.v2-workspace-bg {
+  background-color: #090b10;
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba(150, 50, 220, 0.16) 0%, transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(229, 179, 120, 0.1) 0%, transparent 50%),
+    radial-gradient(rgba(245, 244, 239, 0.11) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 32px 32px;
 }
 
 .nocturne-kicker {

@@ -432,7 +432,7 @@ export default function App() {
     contactOpen;
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-[#0b0e14]">
+    <div className="relative min-h-screen w-full overflow-hidden bg-[#090b10]">
       {sceneMounted && (
         <SodaSceneCanvas
           flavor={viewMode === 'dining' ? 'biriyani' : flavor}
@@ -446,6 +446,11 @@ export default function App() {
           calloutUpdaterRef={calloutUpdaterRef}
           storyControlRef={storyControlRef}
           storyWakeRef={storyWakeRef}
+          containerClassName={
+            viewMode === 'story'
+              ? 'fixed inset-0 xl:inset-auto xl:top-[72px] xl:bottom-[48px] xl:left-[462px] xl:right-[290px] min-[1400px]:left-[548px] min-[1400px]:right-[340px] overflow-hidden z-20 pointer-events-auto'
+              : undefined
+          }
           onSwitchingChange={setIsSwitching}
         />
       )}

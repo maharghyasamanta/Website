@@ -48,10 +48,18 @@ export default function Header({
       ? `Order at Table, ${diningUnreadCount} unread`
       : 'Order at Table';
 
+  const isBarMode = viewMode === 'story' || viewMode === 'landing' || viewMode === 'dining';
+
   return (
-    <header className="nocturne-top-veil fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-2 sm:gap-4 px-3.5 sm:px-5 md:px-10 py-4 md:py-6 pointer-events-none">
-      {/* Zone 1: Editorial Newsreader wordmark & optional back-to-menu action in 3D/Story view */}
-      <div className="pointer-events-auto flex items-center gap-2 sm:gap-3 md:gap-4 shrink-0">
+    <header
+      className={`fixed top-0 left-0 right-0 z-50 h-[72px] flex items-center justify-between gap-2 sm:gap-4 px-3.5 sm:px-5 md:px-10 pointer-events-none transition-colors duration-200 ${
+        isBarMode
+          ? 'bg-[#090b10]/95 border-b border-[#f5f4ef]/12'
+          : 'nocturne-top-veil'
+      }`}
+    >
+      {/* Zone 1: Editorial Cormorant Garamond wordmark & optional back-to-menu action in 3D/Story view */}
+      <div className="pointer-events-auto flex items-center gap-2 sm:gap-3 md:gap-5 shrink-0">
         <a
           href="#home"
           aria-label="レストラン Resutoran Home"
@@ -61,12 +69,12 @@ export default function Header({
             onSelectSection('home');
             onBackToLanding?.();
           }}
-          className="flex flex-col items-start whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c] rounded-sm"
+          className="flex flex-col items-start whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e5b378] rounded-sm"
         >
-          <span className="text-[10px] md:text-[11px] font-medium tracking-[0.22em] text-[#e8be84] leading-none mb-1">
+          <span className="font-mono text-[10px] font-medium tracking-[0.28em] text-[#e5b378] uppercase leading-none mb-0.5">
             レストラン
           </span>
-          <span className="font-editorial text-[21px] sm:text-[24px] md:text-[28px] font-semibold tracking-[-0.02em] leading-none text-white">
+          <span className="font-editorial text-[24px] sm:text-[27px] md:text-[30px] font-bold tracking-[-0.02em] leading-none text-[#f5f4ef]">
             Resutoran
           </span>
         </a>
@@ -77,15 +85,15 @@ export default function Header({
             onClick={onBackToLanding}
             data-testid="back-to-menu-btn"
             aria-label="Back to menu"
-            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-black/55 hover:bg-black/80 border border-white/18 hover:border-[#d9a86c]/70 px-3 py-1.5 text-[12px] font-semibold text-white/90 hover:text-white transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c] motion-reduce:transition-none"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-[#f5f4ef]/12 hover:border-[#e5b378]/60 px-3 sm:px-3.5 py-1.5 font-mono text-[11.5px] font-medium text-[#f5f4ef]/75 hover:text-[#f5f4ef] transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e5b378] motion-reduce:transition-none"
           >
-            <ArrowLeft className="w-3.5 h-3.5 text-[#e8be84]" aria-hidden="true" />
+            <ArrowLeft className="w-3.5 h-3.5 text-[#e5b378]" aria-hidden="true" />
             <span>Menu</span>
           </button>
         )}
       </div>
 
-      {/* Zone 2: Clean unboxed navigation links */}
+      {/* Zone 2: Clean Geist Mono uppercase navigation links */}
       <nav
         aria-label="Primary"
         className="pointer-events-auto hidden lg:flex items-center gap-6 xl:gap-8"
@@ -98,14 +106,14 @@ export default function Header({
               type="button"
               onClick={() => onSelectSection(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative py-1 text-[13.5px] font-medium tracking-[0.01em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c] ${
-                isActive ? 'text-[#d9a86c]' : 'text-white/85 hover:text-white'
+              className={`relative py-1 font-mono text-[11.5px] uppercase tracking-[0.12em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e5b378] ${
+                isActive ? 'text-[#e5b378]' : 'text-[#f5f4ef]/65 hover:text-[#f5f4ef]'
               }`}
             >
               {item.label}
               <span
                 aria-hidden="true"
-                className={`absolute left-0 right-0 -bottom-0.5 h-[1.5px] rounded-full bg-[#d9a86c] transition-opacity duration-200 ${
+                className={`absolute left-0 right-0 -bottom-0.5 h-[1.5px] bg-[#e5b378] transition-opacity duration-200 ${
                   isActive ? 'opacity-100' : 'opacity-0'
                 }`}
               />
@@ -119,14 +127,14 @@ export default function Header({
             onClick={onOpenStory}
             aria-current={viewMode === 'story' ? 'page' : undefined}
             data-testid="header-story-btn"
-            className={`relative py-1 text-[13.5px] font-medium tracking-[0.01em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c] ${
-              viewMode === 'story' ? 'text-[#d9a86c]' : 'text-white/85 hover:text-white'
+            className={`relative py-1 font-mono text-[11.5px] uppercase tracking-[0.12em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e5b378] ${
+              viewMode === 'story' ? 'text-[#e5b378]' : 'text-[#f5f4ef]/65 hover:text-[#f5f4ef]'
             }`}
           >
             Scroll story
             <span
               aria-hidden="true"
-              className={`absolute left-0 right-0 -bottom-0.5 h-[1.5px] rounded-full bg-[#d9a86c] transition-opacity duration-200 ${
+              className={`absolute left-0 right-0 -bottom-0.5 h-[1.5px] bg-[#e5b378] transition-opacity duration-200 ${
                 viewMode === 'story' ? 'opacity-100' : 'opacity-0'
               }`}
             />
@@ -136,13 +144,13 @@ export default function Header({
         <button
           type="button"
           onClick={onOpenContact}
-          className="relative py-1 text-[13.5px] font-medium tracking-[0.01em] text-white/85 hover:text-white whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c]"
+          className="relative py-1 font-mono text-[11.5px] uppercase tracking-[0.12em] text-[#f5f4ef]/65 hover:text-[#f5f4ef] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e5b378]"
         >
           Contact
         </button>
       </nav>
 
-      {/* Zone 3: Order at Table CTA + Cart CTA */}
+      {/* Zone 3: Outline Table CTA + Accent Cart CTA */}
       <div className="pointer-events-auto flex items-center gap-2 sm:gap-2.5 shrink-0">
         {onOpenDining && (
           <button
@@ -151,17 +159,17 @@ export default function Header({
             aria-label={diningAriaLabel}
             aria-current={viewMode === 'dining' ? 'page' : undefined}
             data-testid="header-dining-btn"
-            className={`relative overflow-visible flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-full bg-[#d0a473] hover:bg-[#dbb283] text-[#15100a] px-3 sm:px-4 py-2 sm:py-2.5 text-[12px] sm:text-[13px] font-bold tracking-[0.01em] shadow-[0_8px_22px_rgba(0,0,0,0.3)] transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-white ${
-              viewMode === 'dining' ? 'ring-2 ring-white/85 ring-offset-2 ring-offset-[#120905]' : ''
+            className={`relative overflow-visible flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-full border border-[#f5f4ef]/18 hover:border-[#e5b378]/70 bg-transparent hover:bg-white/[0.06] text-[#f5f4ef] px-3 sm:px-4 py-1.5 sm:py-2 text-[12px] sm:text-[12.5px] font-semibold tracking-[0.01em] transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e5b378] ${
+              viewMode === 'dining' ? 'border-[#e5b378] bg-[#e5b378]/15 text-[#e5b378]' : ''
             }`}
           >
-            <UtensilsCrossed className="w-3.5 h-3.5 stroke-[2.4]" aria-hidden="true" />
-            <span className="hidden sm:inline">Order at Table</span>
+            <UtensilsCrossed className="w-3.5 h-3.5 stroke-[2]" aria-hidden="true" />
+            <span className="hidden sm:inline">Table</span>
             <span className="sm:hidden">Table</span>
             {diningUnreadCount > 0 && (
               <span
                 data-testid="header-dining-badge"
-                className="absolute -top-1.5 -right-1.5 flex min-w-[20px] h-[20px] items-center justify-center rounded-full bg-[#B91C1C] text-white px-1 text-[11px] font-extrabold leading-none tabular-nums shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
+                className="absolute -top-1.5 -right-1.5 flex min-w-[19px] h-[19px] items-center justify-center rounded-full bg-[#B91C1C] text-white px-1 text-[10.5px] font-extrabold leading-none tabular-nums shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
               >
                 {diningUnreadCount}
               </span>
@@ -175,15 +183,15 @@ export default function Header({
           onClick={onOpenCart}
           aria-label={cartAriaLabel}
           data-testid="cart-button"
-          className="relative overflow-visible flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-full bg-[#cd9f6e] hover:bg-[#d8ad7d] text-[#16100a] px-3.5 sm:px-5 py-2 sm:py-2.5 text-[12px] sm:text-[13px] font-bold tracking-[0.01em] shadow-[0_8px_22px_rgba(0,0,0,0.3)] transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#ffffff]"
+          className="relative overflow-visible flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-full bg-[#e5b378] hover:bg-[#ecc28f] text-[#120905] px-3.5 sm:px-4.5 py-1.5 sm:py-2 text-[12px] sm:text-[12.5px] font-semibold tracking-[0.01em] transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f4ef]"
         >
-          <ShoppingBag className="w-3.5 h-3.5 stroke-[2.3]" aria-hidden="true" />
+          <ShoppingBag className="w-3.5 h-3.5 stroke-[2.1]" aria-hidden="true" />
           <span>Cart</span>
           {cartCount > 0 && (
             <span
               ref={badgeRef}
               data-testid="cart-badge"
-              className="absolute -top-1.5 -right-1.5 flex min-w-[20px] h-[20px] items-center justify-center rounded-full bg-[#fbf7f1] text-[#16100a] px-1 text-[11px] font-extrabold leading-none tabular-nums shadow-[0_4px_12px_rgba(0,0,0,0.35)]"
+              className="absolute -top-1.5 -right-1.5 flex min-w-[19px] h-[19px] items-center justify-center rounded-full bg-[#f5f4ef] text-[#090b10] px-1 text-[10.5px] font-extrabold leading-none tabular-nums shadow-[0_4px_12px_rgba(0,0,0,0.35)]"
             >
               {cartCount}
             </span>

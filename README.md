@@ -46,7 +46,7 @@ Resutoran offers four connected experiences that you can switch between anytime 
   - **Left / Right Arrows & Bottom Dashes:** Swipe or step cleanly from one item to the next, automatically shifting the stage lighting and color theme.
   - **Explode Layers (*The Ingredient Ballet*):** Separates the selected dish or drink into floating 3D parts with crisp callout lines explaining key ingredients.
   - **+ Add to cart:** Sends an animated thumbnail flying cleanly into your top-right **Cart** badge.
-  - **Learn More:** Opens a slide-out modal with tabs for **Ingredients**, **Taste**, **Eco**, and **Reviews**, plus quick-add to cart.
+  - **Learn More:** Opens a modal dialog with tabs for **Ingredients**, **Taste**, **Eco**, and **Reviews**, plus quick-add to cart.
   - **← Scroll Story:** Positioned directly between the item title and the action buttons to jump back to that item's chapter in Scroll Story mode.
   - **3D Studio Dock (Desktop/Tablet bottom-right):** Lets you toggle **Studio View vs. Table Camera**, **Auto-Spin**, **Exploded View**, or **Reset View**.
 
@@ -127,6 +127,7 @@ Because Resutoran uses hash-based navigation, you can bookmark or share any view
 
 ```text
 .
+├── README.md                   # This guide
 ├── index.html                  # Page shell, metadata, and Google Fonts (Archivo, Manrope, Newsreader)
 ├── metadata.json               # App name, description, and platform capabilities
 ├── package.json                # Project dependencies and npm scripts
@@ -148,7 +149,7 @@ Because Resutoran uses hash-based navigation, you can bookmark or share any view
     │   ├── HeroOverlay.tsx     # 3D Showcase title, + Add to cart, Learn More, arrows & Scroll Story button
     │   ├── IngredientCalloutOverlay.tsx # SVG callout elbow lines during Explode Layers mode
     │   ├── ControlsDock.tsx    # Collapsible 3D Studio controls panel
-    │   ├── SectionDrawer.tsx   # Side drawer (Ingredients, Taste, Eco, Reviews), Cart & Contact modals
+    │   ├── SectionDrawer.tsx   # Modal dialogs for details (Ingredients, Taste, Eco, Reviews), Cart & Contact
     │   └── ScrollStoryView.tsx # Vertical chapter scroll experience & Menu Summary
     ├── three/
     │   ├── proceduralModels.ts # Custom 3D geometry builders for cans, bottles, handi & biryani platters
@@ -165,6 +166,7 @@ Because Resutoran uses hash-based navigation, you can bookmark or share any view
     │   ├── DiningPage.tsx      # Guest / Staff dining wrapper
     │   ├── CustomerView.tsx    # Guest table ordering experience
     │   ├── RestaurantView.tsx  # Staff dashboard (Room, Kitchen, QR Codes, Prices)
+    │   ├── ...                 # FloorPlan, KitchenBoard, RoomOverview, OrderTracker, TableCodesPrint, etc.
     │   └── orders.test.ts      # Unit tests for dining validation, totals, and workflows
     └── utils/
         ├── calloutLayout.ts    # Staggered label positioning for 3D callout lines

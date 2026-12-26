@@ -105,6 +105,22 @@ export function computeOverallStoryProgress(
   return clamp01((clampedIdx + clamp01(chapterProgress)) / chapterCount);
 }
 
+/**
+ * Smoothly interpolates camera Z distance across portrait mobile & tablet aspect ratios
+ * so 3D cans and dishes stay large and crisp without a harsh cliff at aspect = 0.85.
+ * Desktop landscape ratios (aspect >= 1.15) remain exact: 10.2 (table) / 11.0 (studio).
+ */
+export function computeResponsiveCamZ(aspect: number, isTable: boolean): number {
+  const desktopZ = isTable ? 10.2 : 11.0;
+  if (!Number.isFinite(aspect) || aspect >= 1.15) {
+    return desktopZ;
+  }
+  const narrowZ = isTable ? 12.6 : 12.0;
+  const t = clamp01((1.15 - aspect) / (1.15 - 0.45));
+  const smooth = t * t * (3 - 2 * t);
+  return desktopZ + (narrowZ - desktopZ) * smooth;
+}
+
 export interface StoryViewportFraming {
   scaleMultiplier: number;
   rotZMultiplier: number;
@@ -125,7 +141,7 @@ const DESKTOP_STORY_FRAMING: StoryViewportFraming = {
  * Adjusts 3D item silhouette proportions, posture tilt, and optical center ONLY on
  * mobile (< 640px) and tablet (640px..1023px) viewports in Scroll Story mode so
  * the hero sits cleanly above the bottom-docked title + Ingredients button and
- * wide food dishes never crowd the right-side chapter rail.
+ * floating garnishes accent the item without overpowering it or crowding the chapter rail.
  */
 export function computeStoryViewportFraming(
   flavorId: string,
@@ -141,19 +157,19 @@ export function computeStoryViewportFraming(
 
   if (viewportWidth < 640) {
     return {
-      scaleMultiplier: isWideDish ? 0.78 : isBottle ? 0.96 : 0.92,
+      scaleMultiplier: isWideDish ? 0.76 : isBottle ? 0.92 : 0.9,
       rotZMultiplier: isWideDish ? 0.65 : 0.65,
-      offsetX: -0.09,
-      offsetY: isWideDish ? -0.22 : -0.16,
-      garnishScaleMultiplier: 0.72,
+      offsetX: -0.08,
+      offsetY: isWideDish ? -0.22 : -0.18,
+      garnishScaleMultiplier: 0.48,
     };
   }
 
   return {
-    scaleMultiplier: isWideDish ? 0.88 : isBottle ? 0.98 : 0.95,
+    scaleMultiplier: isWideDish ? 0.86 : isBottle ? 0.96 : 0.94,
     rotZMultiplier: isWideDish ? 0.75 : 0.72,
-    offsetX: -0.05,
-    offsetY: isWideDish ? -0.16 : -0.12,
-    garnishScaleMultiplier: 0.84,
+    offsetX: -0.04,
+    offsetY: isWideDish ? -0.18 : -0.14,
+    garnishScaleMultiplier: 0.54,
   };
 }

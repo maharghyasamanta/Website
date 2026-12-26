@@ -602,7 +602,7 @@ export default function HeroOverlay({
       />
 
       {/* Top-center editorial hairline trigger for Exploded Anatomy Mode */}
-      <div className="fixed top-[58px] sm:top-[62px] inset-x-0 z-40 pointer-events-none flex items-center justify-center px-4">
+      <div className="fixed top-[68px] sm:top-[72px] md:top-[84px] lg:top-[62px] inset-x-0 z-40 pointer-events-none flex items-center justify-center px-4">
         <button
           type="button"
           onClick={onToggleExploded}

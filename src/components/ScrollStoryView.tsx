@@ -15,6 +15,7 @@ import {
   type StoryBeatIndex,
 } from '../utils/scrollStory';
 import type { StorySceneControl } from './SodaSceneCanvas';
+import DesktopStoryWorkspace from './DesktopStoryWorkspace';
 import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
 import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
 
@@ -79,11 +80,23 @@ export default function ScrollStoryView({
     if (typeof window === 'undefined' || !window.matchMedia) return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   });
+  const [isDesktopWorkspace, setIsDesktopWorkspace] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(min-width: 1280px)').matches;
+  });
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 1280px)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktopWorkspace(e.matches);
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
@@ -125,10 +138,17 @@ export default function ScrollStoryView({
     }, 1100);
   };
 
-  // GSAP ScrollTrigger pinning & chapter orchestration against our dedicated scroller container
+  // GSAP ScrollTrigger pinning & chapter orchestration against our dedicated scroller container (mobile & tablet)
   useEffect(() => {
+    if (isDesktopWorkspace) return;
     const scroller = scrollRef.current;
     if (!scroller) return;
+
+    let cachedViewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1440;
+    const handleViewportResize = () => {
+      cachedViewportWidth = window.innerWidth;
+    };
+    window.addEventListener('resize', handleViewportResize, { passive: true });
 
     const startIdx = Math.max(0, FLAVOR_ORDER.indexOf(initialFlavorRef.current));
     const startFlavor = FLAVOR_ORDER[startIdx];
@@ -195,7 +215,7 @@ export default function ScrollStoryView({
           scroller,
           start: 'top top',
           end: 'bottom bottom',
-          scrub: true,
+          scrub: reducedMotion ? true : 0.35,
           onToggle: (self) => {
             if (isBinding || !self.isActive) return;
             const prevIdx = activeChapterIdxRef.current;
@@ -241,10 +261,13 @@ export default function ScrollStoryView({
                 setActiveBeat(nextBeat);
               }
 
-              const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1440;
               storyControlRef.current.active = true;
               storyControlRef.current.spinDeg = computeStorySpinDeg(p, reducedMotion);
-              storyControlRef.current.explode = computeStoryExplode(p, reducedMotion, viewportWidth);
+              storyControlRef.current.explode = computeStoryExplode(
+                p,
+                reducedMotion,
+                cachedViewportWidth
+              );
               storyWakeRef.current?.(650);
 
               if (railFillRef.current) {
@@ -283,13 +306,14 @@ export default function ScrollStoryView({
     isBinding = false;
 
     return () => {
+      window.removeEventListener('resize', handleViewportResize);
       ctx.revert();
       storyControlRef.current.active = false;
       storyControlRef.current.spinDeg = 0;
       storyControlRef.current.explode = 0;
       storyWakeRef.current?.(600);
     };
-  }, [reducedMotion, storyControlRef, storyWakeRef]);
+  }, [reducedMotion, isDesktopWorkspace, storyControlRef, storyWakeRef]);
 
   // Keep scroll chapter synced when route hash or Header "Scroll story" changes flavor externally
   useEffect(() => {
@@ -374,13 +398,29 @@ export default function ScrollStoryView({
 
   const currentChapterId = inSummary ? 'summary' : FLAVOR_ORDER[activeChapterIdx];
 
+  if (isDesktopWorkspace) {
+    return (
+      <DesktopStoryWorkspace
+        activeFlavor={initialFlavor}
+        cart={cart}
+        priceOverrides={priceOverrides}
+        justAdded={justAdded}
+        storyControlRef={storyControlRef}
+        storyWakeRef={storyWakeRef}
+        onSelectFlavor={onSelectFlavor}
+        onAddToCart={handleAdd}
+        onOpenInShowcase={onOpenInShowcase}
+      />
+    );
+  }
+
   return (
     <div
       ref={scrollRef}
       data-testid="scroll-story-view"
       data-active-chapter={currentChapterId}
       data-active-beat={activeBeat}
-      className="fixed inset-0 z-20 overflow-y-auto overflow-x-hidden no-scrollbar text-white"
+      className="fixed inset-0 z-20 overflow-y-auto overflow-x-hidden overscroll-y-contain no-scrollbar text-[#f5f4ef]"
     >
       {/* Subtle non-blocking edge scrims so text stays readable while the 3D scene shines through center */}
       <div
@@ -494,18 +534,18 @@ export default function ScrollStoryView({
                 data-testid={`story-heading-${id}`}
                 className="max-w-[310px] sm:max-w-[420px] lg:max-w-[460px]"
               >
-                <p className="font-mono text-[10.5px] sm:text-[11.5px] lg:text-[12px] font-semibold uppercase tracking-[0.15em] sm:tracking-[0.18em] text-[#e8be84] tabular-nums">
+                <p className="font-mono text-[10.5px] sm:text-[11.5px] lg:text-[12px] font-medium uppercase tracking-[0.16em] text-[#e5b378] tabular-nums">
                   {chapterNum} / {totalNum} · {item.category === 'biryani' ? 'FOOD' : 'BEVERAGE'} ·{' '}
                   {item.shortNote}
                 </p>
                 <div className="mt-1 sm:mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <h2 className="font-display text-[clamp(1.5rem,6vw,2.15rem)] lg:text-[clamp(1.75rem,3.6vw,3.1rem)] font-bold uppercase tracking-[-0.025em] leading-[1.02] text-white [text-wrap:balance]">
+                  <h2 className="font-editorial text-[clamp(2rem,8.5vw,2.85rem)] font-bold tracking-[-0.025em] leading-[0.98] text-[#f5f4ef] [text-wrap:balance]">
                     {item.name}
                   </h2>
                   <div className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
                     <span
                       data-testid={`story-heading-price-${id}`}
-                      className="font-display text-[22px] sm:text-[26px] lg:text-[28px] font-bold leading-none text-white tabular-nums"
+                      className="font-editorial text-[26px] sm:text-[30px] font-semibold leading-none text-[#e5b378] tabular-nums"
                     >
                       {formatInr(getEffectivePrice(id, priceOverrides))}
                     </span>
@@ -833,7 +873,8 @@ export default function ScrollStoryView({
                     className="hidden md:flex items-center gap-2 text-[12px] font-medium tracking-[0.08em] uppercase text-white/65"
                   >
                     <ArrowDown className="w-3.5 h-3.5 text-[#e8be84] animate-bounce motion-reduce:animate-none" />
-                    <span>Scroll to rotate &amp; explore layers</span>
+                    <span className="lg:hidden">Scroll to rotate in 360°</span>
+                    <span className="hidden lg:inline">Scroll to rotate &amp; explore layers</span>
                   </div>
                 )}
               </div>

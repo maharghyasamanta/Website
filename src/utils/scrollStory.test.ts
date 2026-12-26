@@ -4,6 +4,7 @@ import {
   clamp01,
   computeBeatOpacity,
   computeOverallStoryProgress,
+  computeResponsiveCamZ,
   computeStoryExplode,
   computeStorySpinDeg,
   computeStoryViewportFraming,
@@ -85,4 +86,22 @@ test('computeStoryViewportFraming leaves desktop and inactive modes untouched wh
   assert.ok(mobileFood.offsetX < 0);
   assert.ok(tabletFood.scaleMultiplier < 1);
   assert.ok(mobileFood.garnishScaleMultiplier < tabletFood.garnishScaleMultiplier);
+  assert.ok(tabletFood.garnishScaleMultiplier <= 0.6);
+});
+
+test('computeResponsiveCamZ keeps desktop exact and smoothly frames mobile and tablet closer', () => {
+  assert.equal(computeResponsiveCamZ(1.6, true), 10.2);
+  assert.equal(computeResponsiveCamZ(1.6, false), 11.0);
+  assert.equal(computeResponsiveCamZ(1.15, true), 10.2);
+  assert.equal(computeResponsiveCamZ(Number.NaN, false), 11.0);
+
+  const tabletTableZ = computeResponsiveCamZ(768 / 1024, true);
+  const mobileTableZ = computeResponsiveCamZ(390 / 844, true);
+  assert.ok(tabletTableZ > 10.2 && tabletTableZ < mobileTableZ);
+  assert.ok(mobileTableZ < 13.0);
+
+  const tabletStudioZ = computeResponsiveCamZ(768 / 1024, false);
+  const mobileStudioZ = computeResponsiveCamZ(390 / 844, false);
+  assert.ok(tabletStudioZ > 11.0 && tabletStudioZ < mobileStudioZ);
+  assert.ok(mobileStudioZ <= 12.1);
 });
