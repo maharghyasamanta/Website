@@ -32,6 +32,7 @@ import {
   createCoffeeBeanMaps,
   createCampaCanLabelTexture,
   createPosterBackdropTexture,
+  createWhiteHibiscusPetalMaps,
 } from '../three/proceduralTextures';
 import {
   createSodaCanRig,
@@ -41,7 +42,8 @@ import {
   createBengaliBiryaniRig,
   createSharedBerryResources,
   createCompositeBerryGroup,
-  createFloatingSodaBubbleGroup,
+  createWhiteHibiscusGroup,
+  createLooseHibiscusPetalMesh,
   createCompositeLeafGroup,
   createTableEnvironmentRig,
 } from '../three/proceduralModels';
@@ -58,7 +60,11 @@ import {
   computeCarouselLayout,
   computeSeatWorldTransform,
   evaluateTableTurnFrame,
-  CAMPA_CAN_STUDIO_BUBBLE_LAYOUT,
+  CAMPA_CAN_STUDIO_HIBISCUS_LAYOUT,
+  createHibiscusSpringState,
+  stepHibiscusSpring,
+  triggerHibiscusBloomImpulse,
+  type HibiscusSpringState,
   PARALLAX_MULTIPLIERS,
 } from '../three/sodaPhysics';
 import {
@@ -133,17 +139,29 @@ interface BerryInstanceState {
   index: number;
 }
 
-interface CampaCanBubbleInstanceState {
+interface CampaCanHibiscusInstanceState {
   group: THREE.Group;
+  blossomHead: THREE.Group;
+  hitTarget: THREE.Mesh;
   basePos: THREE.Vector3;
   targetOffset: THREE.Vector2;
   currentRepulsion: THREE.Vector2;
-  angle: number;
+  spring: HibiscusSpringState;
   baseScale: number;
   isForeground: boolean;
   implodeProgress: number;
   implodeScale: number;
   index: number;
+}
+
+interface LoosePetalParticle {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  rotVel: THREE.Vector3;
+  life: number;
+  maxLife: number;
+  baseScale: number;
+  active: boolean;
 }
 
 interface LeafInstanceState {
@@ -171,6 +189,9 @@ const _dummy = new THREE.Object3D();
 const _campaWorldPos = new THREE.Vector3();
 const _campaWorldQuat = new THREE.Quaternion();
 const _campaWorldScale = new THREE.Vector3();
+const _burstOrigin = new THREE.Vector3();
+const _raycaster = new THREE.Raycaster();
+const _ndcPointer = new THREE.Vector2();
 
 const BERRY_LAYOUT: Array<{
   x: number;
@@ -604,6 +625,7 @@ export default function SodaSceneCanvas({
     const bengaliChickenMaps = createBengaliChickenMaps(maxAniso);
     const coffeeLabelTex = createCoffeeCanLabelTexture(maxAniso);
     const coffeeBeanMaps = createCoffeeBeanMaps(maxAniso);
+    const hibiscusMaps = createWhiteHibiscusPetalMaps(maxAniso);
     const campaLemonTex = createCampaCanLabelTexture('lemon', maxAniso);
     const campaColaCanTex = createCampaCanLabelTexture('cola', maxAniso);
     const campaOrangeTex = createCampaCanLabelTexture('orange', maxAniso);
@@ -729,6 +751,7 @@ export default function SodaSceneCanvas({
       leafMaps: mintMaps,
       iceMaps,
       coffeeBeanMaps,
+      hibiscusMaps,
     });
 
     const tableRig = createTableEnvironmentRig(
@@ -800,10 +823,11 @@ export default function SodaSceneCanvas({
       };
     });
 
-    // Dedicated sculpted 3D floating soda bubbles for Campa Cola Can (alongside the crystal ice cubes)
-    const campaCanBubbleStates: CampaCanBubbleInstanceState[] =
-      CAMPA_CAN_STUDIO_BUBBLE_LAYOUT.map((cfg, i) => {
-        const group = createFloatingSodaBubbleGroup(sharedBerryRes, i + 20);
+    // Interactive sculpted 3D White Hibiscus flowers for Campa Cola Can (alongside crystal ice cubes)
+    const campaCanHibiscusStates: CampaCanHibiscusInstanceState[] =
+      CAMPA_CAN_STUDIO_HIBISCUS_LAYOUT.map((cfg, i) => {
+        const { group, blossomHead, hitTarget } = createWhiteHibiscusGroup(sharedBerryRes, i + 20);
+        hitTarget.userData.studioHibiscusIndex = i;
         const isCampaCan = initialFlavor === 'campaColaCan';
         group.visible = isCampaCan;
         group.position.set(cfg.x, cfg.y, cfg.z);
@@ -812,10 +836,12 @@ export default function SodaSceneCanvas({
 
         return {
           group,
+          blossomHead,
+          hitTarget,
           basePos: new THREE.Vector3(cfg.x, cfg.y, cfg.z),
           targetOffset: new THREE.Vector2(0, 0),
           currentRepulsion: new THREE.Vector2(0, 0),
-          angle: (i * 61) % 360,
+          spring: createHibiscusSpringState(i * 0.9),
           baseScale: cfg.scale,
           isForeground: cfg.fg,
           implodeProgress: isCampaCan ? 0 : 1,
@@ -823,6 +849,54 @@ export default function SodaSceneCanvas({
           index: i + BERRY_LAYOUT.length,
         };
       });
+
+    const studioHibiscusHitTargets: THREE.Object3D[] = campaCanHibiscusStates.map(
+      (h) => h.hitTarget
+    );
+
+    // Reusable pool of fluttering loose White Hibiscus petals emitted on click/tap bursts
+    const loosePetalGroup = new THREE.Group();
+    scene.add(loosePetalGroup);
+    const loosePetals: LoosePetalParticle[] = Array.from({ length: 28 }, () => {
+      const mesh = createLooseHibiscusPetalMesh(sharedBerryRes);
+      loosePetalGroup.add(mesh);
+      return {
+        mesh,
+        vel: new THREE.Vector3(),
+        rotVel: new THREE.Vector3(),
+        life: 0,
+        maxLife: 1.5,
+        baseScale: 0.42,
+        active: false,
+      };
+    });
+    let nextLoosePetalIdx = 0;
+    const spawnPetalBurst = (worldOrigin: THREE.Vector3, count: number = 6) => {
+      for (let k = 0; k < count; k++) {
+        const p = loosePetals[nextLoosePetalIdx];
+        nextLoosePetalIdx = (nextLoosePetalIdx + 1) % loosePetals.length;
+        const ang = (k / count) * Math.PI * 2 + Math.random() * 0.7;
+        const spd = 1.05 + Math.random() * 1.45;
+        p.mesh.position.copy(worldOrigin);
+        p.mesh.rotation.set(
+          Math.random() * Math.PI,
+          Math.random() * Math.PI,
+          Math.random() * Math.PI
+        );
+        p.vel.set(Math.cos(ang) * spd, 0.95 + Math.random() * 1.15, (Math.random() - 0.5) * 1.1);
+        p.rotVel.set(
+          (Math.random() - 0.5) * 5.2,
+          (Math.random() - 0.5) * 5.2,
+          (Math.random() - 0.5) * 5.8
+        );
+        p.baseScale = 0.28 + Math.random() * 0.22;
+        p.mesh.scale.setScalar(p.baseScale);
+        p.mesh.visible = true;
+        p.life = 0;
+        p.maxLife = 1.25 + Math.random() * 0.55;
+        p.active = true;
+      }
+    };
 
     const leafStates: LeafInstanceState[] = LEAF_LAYOUT.map((cfg, i) => {
       const group = createCompositeLeafGroup(sharedBerryRes);
@@ -911,16 +985,32 @@ export default function SodaSceneCanvas({
         document.body.dataset.botanicalDisposals = dispStr;
       }
     };
-    let lastDsCampaCanBubbles = '';
-    const syncCampaCanBubbleDataset = (f: FlavorId) => {
+    let lastDsCampaCanHibiscus = '';
+    const syncCampaCanHibiscusDataset = (f: FlavorId) => {
       const nextVal = f === 'campaColaCan' ? 'active' : 'hidden';
-      if (nextVal !== lastDsCampaCanBubbles) {
-        lastDsCampaCanBubbles = nextVal;
-        document.body.dataset.campaCanBubbles = nextVal;
+      if (nextVal !== lastDsCampaCanHibiscus) {
+        lastDsCampaCanHibiscus = nextVal;
+        document.body.dataset.campaCanHibiscus = nextVal;
       }
     };
+    let hibiscusInteractionCount = 0;
+    let hoveredStudioHibiscusIdx = -1;
+    let hoveredTableHibiscusIdx = -1;
+    let lastDsHovered = '';
+    let canSpinKickAngle = 0;
+    let canSpinKickVel = 0;
+    const syncHoveredDataset = (isHovered: boolean) => {
+      const val = isHovered ? 'true' : 'false';
+      if (val !== lastDsHovered) {
+        lastDsHovered = val;
+        document.body.dataset.hibiscusHovered = val;
+        renderer.domElement.style.cursor = isHovered ? 'pointer' : '';
+      }
+    };
+    document.body.dataset.hibiscusInteractions = '0';
     syncBotanicalDataset();
-    syncCampaCanBubbleDataset(initialFlavor);
+    syncCampaCanHibiscusDataset(initialFlavor);
+    syncHoveredDataset(false);
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
@@ -935,14 +1025,148 @@ export default function SodaSceneCanvas({
     let prevOrbitPolar = controls.getPolarAngle();
     const orbitVel = { x: 0, z: 0 };
 
+    let lastHoverRaycastMs = 0;
+    const updateHibiscusHover = (clientX: number, clientY: number) => {
+      if (stateRef.current.flavor !== 'campaColaCan' || stateRef.current.isSwitching) {
+        hoveredStudioHibiscusIdx = -1;
+        hoveredTableHibiscusIdx = -1;
+        syncHoveredDataset(false);
+        return;
+      }
+      const rect = renderer.domElement.getBoundingClientRect();
+      _ndcPointer.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      _ndcPointer.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+      _raycaster.setFromCamera(_ndcPointer, camera);
+
+      const inTable = stateRef.current.tableBlend > 0.5;
+      const targets = inTable
+        ? tableRig.getCampaCanHibiscusHitTargets()
+        : studioHibiscusHitTargets.filter((_, idx) => campaCanHibiscusStates[idx].group.visible);
+      const hits = _raycaster.intersectObjects(targets, false);
+
+      if (hits.length > 0) {
+        const hitObj = hits[0].object;
+        if (inTable) {
+          hoveredTableHibiscusIdx =
+            typeof hitObj.userData.tableHibiscusIndex === 'number'
+              ? hitObj.userData.tableHibiscusIndex
+              : -1;
+          hoveredStudioHibiscusIdx = -1;
+        } else {
+          hoveredStudioHibiscusIdx =
+            typeof hitObj.userData.studioHibiscusIndex === 'number'
+              ? hitObj.userData.studioHibiscusIndex
+              : -1;
+          hoveredTableHibiscusIdx = -1;
+        }
+        syncHoveredDataset(true);
+        wakeRender(1100);
+      } else {
+        const wasHovered = hoveredStudioHibiscusIdx !== -1 || hoveredTableHibiscusIdx !== -1;
+        hoveredStudioHibiscusIdx = -1;
+        hoveredTableHibiscusIdx = -1;
+        syncHoveredDataset(false);
+        if (wasHovered) wakeRender(800);
+      }
+    };
+
     const handlePointerMove = (e: PointerEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.px = e.clientX;
       pointer.py = e.clientY;
       pointer.x = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
       pointer.y = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
+      const nowMs = performance.now();
+      if (nowMs - lastHoverRaycastMs > 45) {
+        lastHoverRaycastMs = nowMs;
+        updateHibiscusHover(e.clientX, e.clientY);
+      }
     };
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
+
+    // Click / tap interactivity on White Hibiscus flowers and Campa Cola Can body (distinguished from drag)
+    let downX = 0;
+    let downY = 0;
+    const handlePointerDown = (e: PointerEvent) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    };
+    const handlePointerUp = (e: PointerEvent) => {
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+      if (stateRef.current.flavor !== 'campaColaCan' || stateRef.current.isSwitching) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      _ndcPointer.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      _ndcPointer.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+      _raycaster.setFromCamera(_ndcPointer, camera);
+
+      const inTable = stateRef.current.tableBlend > 0.5;
+      const hibiscusTargets = inTable
+        ? tableRig.getCampaCanHibiscusHitTargets()
+        : studioHibiscusHitTargets.filter((_, idx) => campaCanHibiscusStates[idx].group.visible);
+      const hibiscusHits = _raycaster.intersectObjects(hibiscusTargets, false);
+
+      if (hibiscusHits.length > 0) {
+        const hitObj = hibiscusHits[0].object;
+        if (inTable) {
+          const idx = hitObj.userData.tableHibiscusIndex as number;
+          const origins = tableRig.triggerTableHibiscusImpulse(idx, 3.0);
+          origins.forEach((origin) => spawnPetalBurst(origin, 6));
+        } else {
+          const idx = hitObj.userData.studioHibiscusIndex as number;
+          const h = campaCanHibiscusStates[idx];
+          if (h) {
+            const len = Math.hypot(h.basePos.x, h.basePos.y) || 1;
+            triggerHibiscusBloomImpulse(
+              h.spring,
+              (h.basePos.x / len) * 2.8,
+              (h.basePos.y / len) * 2.1 + 0.9,
+              0.4,
+              10.2,
+              4.8
+            );
+            h.group.getWorldPosition(_burstOrigin);
+            spawnPetalBurst(_burstOrigin, 6);
+          }
+        }
+        hibiscusInteractionCount += 1;
+        document.body.dataset.hibiscusInteractions = String(hibiscusInteractionCount);
+        wakeRender(2200);
+        return;
+      }
+
+      // Clicking the Campa Cola Can itself triggers a playful spin kick & ripples ALL hibiscus flowers outward!
+      const canHits = _raycaster.intersectObject(campaColaCanRig.root, true);
+      if (canHits.length > 0) {
+        canSpinKickVel += 14;
+        if (inTable) {
+          const origins = tableRig.triggerTableHibiscusImpulse(undefined, 2.8);
+          origins.slice(0, 4).forEach((origin) => spawnPetalBurst(origin, 3));
+        } else {
+          campaCanHibiscusStates.forEach((h, idx) => {
+            if (!h.group.visible) return;
+            const len = Math.hypot(h.basePos.x, h.basePos.y) || 1;
+            triggerHibiscusBloomImpulse(
+              h.spring,
+              (h.basePos.x / len) * 3.1,
+              (h.basePos.y / len) * 2.0 + 0.65,
+              0.3,
+              6.5 + (idx % 3) * 1.4,
+              3.4
+            );
+            if (idx < 4) {
+              h.group.getWorldPosition(_burstOrigin);
+              spawnPetalBurst(_burstOrigin, 3);
+            }
+          });
+        }
+        hibiscusInteractionCount += 1;
+        document.body.dataset.hibiscusInteractions = String(hibiscusInteractionCount);
+        wakeRender(2400);
+      }
+    };
+    renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+    renderer.domElement.addEventListener('pointerup', handlePointerUp);
 
     let viewW = width;
     let viewH = height;
@@ -1201,15 +1425,15 @@ export default function SodaSceneCanvas({
       const cfg = FLAVORS[resolvedFlavor];
       applyBodyThemeClass(resolvedFlavor);
       berryStates.forEach((b) => applyOrbiterFlavor(b, resolvedFlavor));
-      campaCanBubbleStates.forEach((bb) => {
+      campaCanHibiscusStates.forEach((h) => {
         const active = resolvedFlavor === 'campaColaCan';
-        bb.group.visible = active;
-        bb.implodeProgress = active ? 0 : 1;
-        bb.implodeScale = active ? 1 : 0.08;
-        bb.targetOffset.set(0, 0);
-        bb.currentRepulsion.set(0, 0);
+        h.group.visible = active;
+        h.implodeProgress = active ? 0 : 1;
+        h.implodeScale = active ? 1 : 0.08;
+        h.targetOffset.set(0, 0);
+        h.currentRepulsion.set(0, 0);
       });
-      syncCampaCanBubbleDataset(resolvedFlavor);
+      syncCampaCanHibiscusDataset(resolvedFlavor);
 
       const targetBg = getBackdropColors(resolvedFlavor, stateRef.current.tableView);
       const targetAngle = -(nextCarousel.angles[resolvedFlavor] ?? 0);
@@ -1355,15 +1579,15 @@ export default function SodaSceneCanvas({
         );
 
         berryStates.forEach((b) => applyOrbiterFlavor(b, nextFlavor));
-        campaCanBubbleStates.forEach((bb) => {
+        campaCanHibiscusStates.forEach((h) => {
           const active = nextFlavor === 'campaColaCan';
-          bb.group.visible = active;
-          bb.implodeProgress = active ? 0 : 1;
-          bb.implodeScale = active ? 1 : 0.08;
-          bb.targetOffset.set(0, 0);
-          bb.currentRepulsion.set(0, 0);
+          h.group.visible = active;
+          h.implodeProgress = active ? 0 : 1;
+          h.implodeScale = active ? 1 : 0.08;
+          h.targetOffset.set(0, 0);
+          h.currentRepulsion.set(0, 0);
         });
-        syncCampaCanBubbleDataset(nextFlavor);
+        syncCampaCanHibiscusDataset(nextFlavor);
         stateRef.current.isSwitching = false;
         document.body.dataset.switching = 'false';
         onSwitchingRef.current?.(false);
@@ -1448,41 +1672,45 @@ export default function SodaSceneCanvas({
         activeBerryTls.push(btl);
       });
 
-      syncCampaCanBubbleDataset(nextFlavor);
+      syncCampaCanHibiscusDataset(nextFlavor);
       if (prevFlavor === 'campaColaCan' || nextFlavor === 'campaColaCan') {
-        campaCanBubbleStates.forEach((bb) => {
-          const nextOffX = (Math.random() - 0.5) * 0.7;
-          const nextOffY = (Math.random() - 0.5) * 0.7;
-          const bbtl = gsap.timeline();
+        hoveredStudioHibiscusIdx = -1;
+        hoveredTableHibiscusIdx = -1;
+        syncHoveredDataset(false);
+        campaCanHibiscusStates.forEach((h) => {
+          const nextOffX = (Math.random() - 0.5) * 0.55;
+          const nextOffY = (Math.random() - 0.5) * 0.55;
+          const htl = gsap.timeline();
           if (nextFlavor === 'campaColaCan') {
-            bb.implodeProgress = 1;
-            bb.implodeScale = 0.08;
-            bb.group.visible = false;
-            bbtl.to(bb, { duration: 0.55 }).to(bb, {
+            h.implodeProgress = 1;
+            h.implodeScale = 0.08;
+            h.group.visible = false;
+            htl.to(h, { duration: 0.5 }).to(h, {
               implodeProgress: 0,
               implodeScale: 1,
-              duration: 0.75,
-              ease: 'back.out(1.5)',
+              duration: 0.78,
+              ease: 'back.out(1.6)',
               onStart: () => {
-                bb.group.visible = true;
-                bb.targetOffset.set(nextOffX, nextOffY);
+                h.group.visible = true;
+                h.targetOffset.set(nextOffX, nextOffY);
+                triggerHibiscusBloomImpulse(h.spring, 0, 0.8, 0, 5.5, 2.2);
               },
               onComplete: () => {
-                bb.currentRepulsion.set(0, 0);
+                h.currentRepulsion.set(0, 0);
               },
             });
           } else {
-            bbtl.to(bb, {
+            htl.to(h, {
               implodeProgress: 1,
               implodeScale: 0.08,
-              duration: 0.38,
+              duration: 0.36,
               ease: 'power2.in',
               onComplete: () => {
-                bb.group.visible = false;
+                h.group.visible = false;
               },
             });
           }
-          activeBerryTls.push(bbtl);
+          activeBerryTls.push(htl);
         });
       }
     };
@@ -1713,7 +1941,11 @@ export default function SodaSceneCanvas({
       campaRig.root.rotation.x = activeHero === 'campa' ? tilt.pitchRad : 0;
       campaLemonRig.root.rotation.y = activeHero === 'campaLemon' ? tilt.yawRad : 0;
       campaLemonRig.root.rotation.x = activeHero === 'campaLemon' ? tilt.pitchRad : 0;
-      campaColaCanRig.root.rotation.y = activeHero === 'campaColaCan' ? tilt.yawRad : 0;
+      // Smooth decaying spin kick when clicking/tapping the Campa Cola Can
+      canSpinKickVel = expDamp(canSpinKickVel, 0, 3.8, dt);
+      canSpinKickAngle += canSpinKickVel * dt;
+      campaColaCanRig.root.rotation.y =
+        activeHero === 'campaColaCan' ? tilt.yawRad + canSpinKickAngle : 0;
       campaColaCanRig.root.rotation.x = activeHero === 'campaColaCan' ? tilt.pitchRad : 0;
       campaOrangeRig.root.rotation.y = activeHero === 'campaOrange' ? tilt.yawRad : 0;
       campaOrangeRig.root.rotation.x = activeHero === 'campaOrange' ? tilt.pitchRad : 0;
@@ -1984,18 +2216,49 @@ export default function SodaSceneCanvas({
         dt
       );
 
-      syncCampaCanBubbleDataset(st.flavor);
+      syncCampaCanHibiscusDataset(st.flavor);
+
+      // Update swirling detached White Hibiscus petal burst pool
+      let anyActivePetals = false;
+      for (let i = 0; i < loosePetals.length; i++) {
+        const p = loosePetals[i];
+        if (!p.active) continue;
+        p.life += dt;
+        if (p.life >= p.maxLife) {
+          p.active = false;
+          p.mesh.visible = false;
+          continue;
+        }
+        anyActivePetals = true;
+        const frac = p.life / p.maxLife;
+        p.vel.y -= 1.55 * dt; // Gentle petal drift gravity
+        p.vel.x += Math.sin(elapsed * 4.2 + i) * 0.85 * dt;
+        p.vel.multiplyScalar(Math.exp(-1.1 * dt));
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.rotation.x += p.rotVel.x * dt;
+        p.mesh.rotation.y += p.rotVel.y * dt;
+        p.mesh.rotation.z += p.rotVel.z * dt;
+        const sc = p.baseScale * (frac < 0.14 ? frac / 0.14 : Math.max(0.01, 1 - (frac - 0.14) / 0.86));
+        p.mesh.scale.setScalar(sc);
+      }
 
       // Toggle Table Environment vs Studio floating layers
       tableRig.root.position.y = (1 - st.tableBlend) * -3.5;
       tableRig.setVisible(st.tableBlend > 0.02);
       if (st.tableBlend > 0.02) {
-        tableRig.updateCampaCanBubbles(elapsed);
+        tableRig.updateCampaCanHibiscus(
+          elapsed,
+          dt,
+          THREE.MathUtils.clamp(-orbitVel.x * 0.35 - currentMouse.x * 0.38, -0.8, 0.8),
+          THREE.MathUtils.clamp(currentMouse.y * 0.28, -0.5, 0.5),
+          hoveredTableHibiscusIdx
+        );
       }
       const showStudioLayers = st.tableBlend < 0.96;
       berriesFGGroup.visible = showStudioLayers;
       berriesBGGroup.visible = showStudioLayers;
-      leavesBGGroup.visible = showStudioLayers && st.flavor !== 'campa';
+      leavesBGGroup.visible =
+        showStudioLayers && st.flavor !== 'campa' && st.flavor !== 'campaColaCan';
       bubblesInstanced.visible = showStudioLayers;
 
       if (showStudioLayers) {
@@ -2091,24 +2354,33 @@ export default function SodaSceneCanvas({
           b.group.rotation.x = Math.sin(elapsed * 0.8 + i) * 0.18;
         }
 
-        // Update Campa Cola Can sculpted floating 3D soda bubbles (repulsion + harmonic float + implode/explode)
-        for (let i = 0; i < campaCanBubbleStates.length; i++) {
-          const bb = campaCanBubbleStates[i];
-          if (!bb.group.visible) continue;
+        // Update Campa Cola Can interactive sculpted 3D White Hibiscus flowers (repulsion + spring bloom + click burst + hover twirl)
+        for (let i = 0; i < campaCanHibiscusStates.length; i++) {
+          const h = campaCanHibiscusStates[i];
+          if (!h.group.visible) continue;
 
-          let targetX = bb.basePos.x + bb.targetOffset.x;
-          let targetY = bb.basePos.y + bb.targetOffset.y;
-          const targetZ = bb.isForeground ? Math.min(1.85, bb.basePos.z) : bb.basePos.z;
-          if (bb.isForeground) {
-            if (Math.abs(targetX) < 1.05) {
-              targetX = (targetX >= 0 ? 1 : -1) * (1.05 + (Math.abs(targetX) % 0.45));
+          const isHovered = i === hoveredStudioHibiscusIdx;
+          stepHibiscusSpring(
+            h.spring,
+            dt,
+            THREE.MathUtils.clamp(-orbitVel.x * 0.28, -0.6, 0.6),
+            THREE.MathUtils.clamp(orbitVel.z * 0.18, -0.4, 0.4),
+            0,
+            isHovered
+          );
+
+          let targetX = h.basePos.x + h.targetOffset.x;
+          let targetY = h.basePos.y + h.targetOffset.y;
+          const targetZ = h.isForeground ? Math.min(1.75, h.basePos.z) : h.basePos.z;
+          if (h.isForeground) {
+            if (Math.abs(targetX) < 1.15) {
+              targetX = (targetX >= 0 ? 1 : -1) * (1.15 + (Math.abs(targetX) % 0.45));
             }
             targetY = Math.max(-1.42, Math.min(1.42, targetY));
           }
 
           let repX = 0;
           let repY = 0;
-          let speedMult = 1;
 
           if (!st.isSwitching) {
             _projVec.set(targetX, targetY, targetZ).project(camera);
@@ -2116,41 +2388,51 @@ export default function SodaSceneCanvas({
             const screenY = ((-_projVec.y + 1) * 0.5) * viewH;
 
             const rep = computeBerryRepulsion(pointer.px, pointer.py, screenX, screenY);
-            bb.currentRepulsion.x = expDamp(bb.currentRepulsion.x, rep.targetRx, 6, dt);
-            bb.currentRepulsion.y = expDamp(bb.currentRepulsion.y, rep.targetRy, 6, dt);
-            speedMult = rep.speedMult;
-            repX = bb.currentRepulsion.x * 0.008;
-            repY = -bb.currentRepulsion.y * 0.008;
+            h.currentRepulsion.x = expDamp(h.currentRepulsion.x, rep.targetRx, 6, dt);
+            h.currentRepulsion.y = expDamp(h.currentRepulsion.y, rep.targetRy, 6, dt);
+            repX = h.currentRepulsion.x * 0.008;
+            repY = -h.currentRepulsion.y * 0.008;
           }
 
-          bb.angle += 10 * speedMult * dt;
-          const harmonic = computeBerryFloat(elapsed, bb.index);
+          const harmonic = computeBerryFloat(elapsed, h.index);
           const floatWorldY = harmonic.floatY * 0.0085;
 
-          const px = THREE.MathUtils.lerp(targetX + repX, 0, bb.implodeProgress);
-          const py = THREE.MathUtils.lerp(targetY + repY + floatWorldY, 0, bb.implodeProgress);
-          const pz = THREE.MathUtils.lerp(targetZ, 0, bb.implodeProgress);
+          const px = THREE.MathUtils.lerp(targetX + repX + h.spring.ox, 0, h.implodeProgress);
+          const py = THREE.MathUtils.lerp(
+            targetY + repY + floatWorldY + h.spring.oy,
+            0,
+            h.implodeProgress
+          );
+          const pz = THREE.MathUtils.lerp(targetZ + h.spring.oz, 0, h.implodeProgress);
 
-          bb.group.position.set(px, py, pz);
-          const explodeBubbleScale = bb.isForeground
+          h.group.position.set(px, py, pz);
+          const explodeFlowerScale = h.isForeground
             ? THREE.MathUtils.lerp(1, 0.52, st.explodedValue)
             : 1;
-          const winWForBubbles = typeof window !== 'undefined' ? window.innerWidth : viewW;
-          const storyBubbleScale =
-            storyActive && winWForBubbles >= 1280
-              ? 0.68
-              : computeStoryViewportFraming(st.flavor, winWForBubbles, storyActive)
+          const winWForFlowers = typeof window !== 'undefined' ? window.innerWidth : viewW;
+          const storyFlowerScale =
+            storyActive && winWForFlowers >= 1280
+              ? 0.72
+              : computeStoryViewportFraming(st.flavor, winWForFlowers, storyActive)
                   .garnishScaleMultiplier;
-          bb.group.scale.setScalar(
-            bb.baseScale *
-              bb.implodeScale *
-              studioWeight *
-              explodeBubbleScale *
-              storyBubbleScale
+          h.group.scale.setScalar(
+            Math.max(
+              0.01,
+              h.baseScale *
+                h.implodeScale *
+                studioWeight *
+                explodeFlowerScale *
+                storyFlowerScale *
+                (1 + h.spring.scaleOffset)
+            )
           );
-          bb.group.rotation.y = (bb.angle * Math.PI) / 180;
-          bb.group.rotation.z = (harmonic.floatAngleDeg * Math.PI) / 180;
-          bb.group.rotation.x = Math.sin(elapsed * 0.95 + i) * 0.14;
+          // Keep blossoms gracefully facing forward with lively sway & interactive spin on blossom head
+          h.group.rotation.set(
+            0.22 + Math.sin(h.spring.flutterPhase) * 0.14 * (1 + h.spring.hoverBlend),
+            Math.sin(elapsed * 0.55 + i) * 0.34 + h.spring.ox * 0.25,
+            (harmonic.floatAngleDeg * Math.PI) / 180 + h.spring.ox * -0.14
+          );
+          h.blossomHead.rotation.z = h.spring.spinAngle;
         }
 
         // Update background leaves
@@ -2232,6 +2514,8 @@ export default function SodaSceneCanvas({
           turnState.active ||
           st.isSwitching ||
           st.autoSpin ||
+          anyActivePetals ||
+          Math.abs(canSpinKickVel) > 0.05 ||
           botanicalController.needsAnimationTick ||
           Math.abs(st.explodedValue - (st.exploded ? 1 : 0)) > 0.005 ||
           performance.now() < softwareActiveUntil;
@@ -2266,6 +2550,9 @@ export default function SodaSceneCanvas({
         window.removeEventListener('resize', handleControlsChange);
       }
       window.removeEventListener('pointermove', handlePointerMove);
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      renderer.domElement.removeEventListener('pointerup', handlePointerUp);
+      renderer.domElement.style.cursor = '';
       window.removeEventListener('resize', handleResize);
       resizeObserver?.disconnect();
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
@@ -2286,6 +2573,8 @@ export default function SodaSceneCanvas({
       coffeeLabelTex.dispose();
       coffeeBeanMaps.map.dispose();
       coffeeBeanMaps.bumpMap.dispose();
+      hibiscusMaps.map.dispose();
+      hibiscusMaps.bumpMap.dispose();
       campaLabelTex.dispose();
       campaLemonTex.dispose();
       campaColaCanTex.dispose();

@@ -556,7 +556,7 @@ export function evaluateTableTurnFrame(
   };
 }
 
-export interface CampaCanBubbleAnchor {
+export interface CampaCanHibiscusAnchor {
   x: number;
   y: number;
   z: number;
@@ -565,46 +565,146 @@ export interface CampaCanBubbleAnchor {
   bobSpeed: number;
   driftAmp: number;
   phase: number;
+  tiltX: number;
+  tiltZ: number;
 }
 
-export const CAMPA_CAN_STUDIO_BUBBLE_LAYOUT: ReadonlyArray<{
+export interface HibiscusSpringState {
+  ox: number;
+  oy: number;
+  oz: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  spinAngle: number;
+  spinVel: number;
+  scaleOffset: number;
+  scaleVel: number;
+  hoverBlend: number;
+  flutterPhase: number;
+}
+
+export function createHibiscusSpringState(phaseOffset: number = 0): HibiscusSpringState {
+  return {
+    ox: 0,
+    oy: 0,
+    oz: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    spinAngle: phaseOffset * 0.4,
+    spinVel: 0,
+    scaleOffset: 0,
+    scaleVel: 0,
+    hoverBlend: 0,
+    flutterPhase: phaseOffset,
+  };
+}
+
+/**
+ * Triggers a lively interactive spring impulse on a floating White Hibiscus flower
+ * (click/tap bloom pop, spin twirl, and radial flutter burst).
+ */
+export function triggerHibiscusBloomImpulse(
+  state: HibiscusSpringState,
+  kickX: number,
+  kickY: number,
+  kickZ: number = 0,
+  spinKick: number = 7.2,
+  scaleKick: number = 3.8
+): HibiscusSpringState {
+  state.vx += kickX;
+  state.vy += kickY;
+  state.vz += kickZ;
+  state.spinVel += spinKick;
+  state.scaleVel += scaleKick;
+  return state;
+}
+
+/**
+ * Advances 2nd-order damped spring kinematics for an interactive floating White Hibiscus flower.
+ */
+export function stepHibiscusSpring(
+  state: HibiscusSpringState,
+  dt: number,
+  windX: number = 0,
+  windY: number = 0,
+  windZ: number = 0,
+  hovered: boolean = false
+): HibiscusSpringState {
+  const safeDt = Math.max(0, Math.min(0.05, Number.isFinite(dt) ? dt : 0));
+  if (safeDt <= 0) return state;
+
+  const posK = 18;
+  const posDamp = 4.6;
+  const ax = posK * (windX - state.ox) - posDamp * state.vx;
+  const ay = posK * (windY - state.oy) - posDamp * state.vy;
+  const az = posK * (windZ - state.oz) - posDamp * state.vz;
+  state.vx += ax * safeDt;
+  state.vy += ay * safeDt;
+  state.vz += az * safeDt;
+  state.ox += state.vx * safeDt;
+  state.oy += state.vy * safeDt;
+  state.oz += state.vz * safeDt;
+
+  // Hover lift and playful elastic scale pop
+  const targetHover = hovered ? 1 : 0;
+  state.hoverBlend = expDamp(state.hoverBlend, targetHover, 10, safeDt);
+  const scaleTarget = state.hoverBlend * 0.16;
+  const scaleK = 95;
+  const scaleDamp = 10.5;
+  const as = scaleK * (scaleTarget - state.scaleOffset) - scaleDamp * state.scaleVel;
+  state.scaleVel += as * safeDt;
+  state.scaleOffset = Math.max(-0.22, Math.min(0.45, state.scaleOffset + state.scaleVel * safeDt));
+
+  // Graceful decaying spin momentum on interaction + gentle idle hover twirl
+  const baseSpinRate = hovered ? 1.45 : 0.18;
+  state.spinVel = expDamp(state.spinVel, baseSpinRate, 3.2, safeDt);
+  state.spinAngle += state.spinVel * safeDt;
+  state.flutterPhase += safeDt * (hovered ? 4.2 : 1.4 + Math.min(3.5, Math.abs(state.spinVel) * 0.45));
+  return state;
+}
+
+export const CAMPA_CAN_STUDIO_HIBISCUS_LAYOUT: ReadonlyArray<{
   x: number;
   y: number;
   z: number;
   scale: number;
   fg: boolean;
 }> = [
-  { x: -1.62, y: 0.25, z: 2.02, scale: 0.72, fg: true },
-  { x: 1.56, y: -0.68, z: 2.15, scale: 0.64, fg: true },
-  { x: -0.82, y: 1.28, z: 1.88, scale: 0.56, fg: true },
-  { x: 0.98, y: 1.38, z: 1.76, scale: 0.52, fg: true },
-  { x: 2.18, y: 0.52, z: 1.62, scale: 0.48, fg: true },
-  { x: -2.25, y: -0.58, z: 1.68, scale: 0.5, fg: true },
-  { x: -1.45, y: 0.72, z: -1.75, scale: 0.46, fg: false },
-  { x: 1.38, y: -0.85, z: -1.85, scale: 0.44, fg: false },
+  { x: -1.68, y: 0.34, z: 1.92, scale: 0.72, fg: true },
+  { x: 1.66, y: -0.58, z: 1.98, scale: 0.66, fg: true },
+  { x: -0.98, y: 1.24, z: 1.68, scale: 0.54, fg: true },
+  { x: 1.08, y: 1.32, z: 1.62, scale: 0.56, fg: true },
+  { x: 2.24, y: 0.48, z: 1.48, scale: 0.52, fg: true },
+  { x: -2.28, y: -0.64, z: 1.54, scale: 0.58, fg: true },
+  { x: -1.48, y: 0.76, z: -1.68, scale: 0.5, fg: false },
+  { x: 1.42, y: -0.78, z: -1.78, scale: 0.48, fg: false },
 ];
 
-export const CAMPA_CAN_TABLE_BUBBLE_ANCHORS: ReadonlyArray<CampaCanBubbleAnchor> = [
-  { x: -0.82, y: 0.52, z: 0.58, scale: 0.56, bobAmp: 0.085, bobSpeed: 1.15, driftAmp: 0.035, phase: 0.2 },
-  { x: -0.64, y: 1.26, z: 0.36, scale: 0.44, bobAmp: 0.095, bobSpeed: 1.32, driftAmp: 0.03, phase: 1.4 },
-  { x: 0.78, y: 0.68, z: 0.48, scale: 0.52, bobAmp: 0.08, bobSpeed: 1.08, driftAmp: 0.035, phase: 2.5 },
-  { x: 0.92, y: 1.42, z: 0.14, scale: 0.42, bobAmp: 0.1, bobSpeed: 1.28, driftAmp: 0.028, phase: 3.6 },
-  { x: -0.98, y: 1.68, z: -0.22, scale: 0.38, bobAmp: 0.09, bobSpeed: 1.42, driftAmp: 0.025, phase: 4.4 },
-  { x: 0.56, y: 1.88, z: -0.34, scale: 0.36, bobAmp: 0.075, bobSpeed: 1.22, driftAmp: 0.025, phase: 5.1 },
-  { x: -0.44, y: 2.02, z: 0.44, scale: 0.34, bobAmp: 0.08, bobSpeed: 1.36, driftAmp: 0.024, phase: 0.9 },
+export const CAMPA_CAN_TABLE_HIBISCUS_ANCHORS: ReadonlyArray<CampaCanHibiscusAnchor> = [
+  { x: -0.96, y: 0.62, z: 0.62, scale: 0.56, bobAmp: 0.085, bobSpeed: 1.05, driftAmp: 0.04, phase: 0.2, tiltX: 0.28, tiltZ: 0.24 },
+  { x: -0.82, y: 1.34, z: 0.34, scale: 0.46, bobAmp: 0.095, bobSpeed: 1.22, driftAmp: 0.032, phase: 1.4, tiltX: 0.22, tiltZ: -0.18 },
+  { x: 0.92, y: 0.72, z: 0.56, scale: 0.52, bobAmp: 0.082, bobSpeed: 1.0, driftAmp: 0.038, phase: 2.5, tiltX: 0.25, tiltZ: -0.28 },
+  { x: 1.06, y: 1.48, z: 0.14, scale: 0.44, bobAmp: 0.1, bobSpeed: 1.18, driftAmp: 0.03, phase: 3.6, tiltX: 0.16, tiltZ: 0.22 },
+  { x: -1.16, y: 1.72, z: -0.24, scale: 0.4, bobAmp: 0.09, bobSpeed: 1.32, driftAmp: 0.028, phase: 4.4, tiltX: 0.34, tiltZ: 0.15 },
+  { x: 0.72, y: 1.94, z: -0.32, scale: 0.38, bobAmp: 0.075, bobSpeed: 1.14, driftAmp: 0.026, phase: 5.1, tiltX: 0.3, tiltZ: -0.24 },
+  { x: -0.62, y: 2.08, z: 0.44, scale: 0.36, bobAmp: 0.08, bobSpeed: 1.26, driftAmp: 0.026, phase: 0.9, tiltX: 0.18, tiltZ: 0.32 },
 ];
 
-export function evaluateCampaCanBubbleFloat(
-  anchor: CampaCanBubbleAnchor,
+export function evaluateCampaCanHibiscusFloat(
+  anchor: CampaCanHibiscusAnchor,
   elapsedSec: number
-): { x: number; y: number; z: number; rotY: number; rotZ: number } {
+): { x: number; y: number; z: number; rotX: number; rotY: number; rotZ: number } {
   const t = Number.isFinite(elapsedSec) ? elapsedSec : 0;
   const p = anchor.phase + t * anchor.bobSpeed;
   return {
-    x: anchor.x + Math.cos(p * 0.72) * anchor.driftAmp,
+    x: anchor.x + Math.cos(p * 0.68) * anchor.driftAmp,
     y: anchor.y + Math.sin(p) * anchor.bobAmp,
-    z: anchor.z + Math.sin(p * 0.64 + 0.8) * anchor.driftAmp,
-    rotY: t * 0.45 + anchor.phase,
-    rotZ: Math.sin(p * 0.55) * 0.16,
+    z: anchor.z + Math.sin(p * 0.62 + 0.8) * anchor.driftAmp,
+    rotX: anchor.tiltX + Math.sin(p * 0.48) * 0.14,
+    rotY: Math.sin(p * 0.38) * 0.36 + anchor.phase * 0.25,
+    rotZ: anchor.tiltZ + Math.cos(p * 0.52) * 0.16,
   };
 }
+

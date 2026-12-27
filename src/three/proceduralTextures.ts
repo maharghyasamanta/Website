@@ -4777,3 +4777,216 @@ export function createForgetMeNotPetalTexture(maxAnisotropy: number = 4): THREE.
   return tex;
 }
 
+/**
+ * Generates high-detail procedural albedo (with alpha cutout scalloped margin) and
+ * linear radial-vein bump maps for a White Hibiscus petal matching the reference photo:
+ * crisp silky white outer lobes, soft silver-grey fold shading, fine radiating veins,
+ * and a deep crimson-burgundy throat feathering sharply outward from the petal base.
+ */
+export function createWhiteHibiscusPetalMaps(maxAnisotropy: number = 4): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const canvas = createOffscreenCanvas(size, size);
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  const bumpCanvas = createOffscreenCanvas(size, size);
+  const bCtx = bumpCanvas.getContext('2d')!;
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  let seed = 8842;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  // Sculpt wide obovate hibiscus petal silhouette with delicate ruffled outer margin
+  // Base is at (0.5, 0.96); outer broad ruffled margin spans near y = 0.06..0.16
+  const tracePetalPath = (c: CanvasRenderingContext2D) => {
+    c.beginPath();
+    c.moveTo(size * 0.5, size * 0.97);
+    c.bezierCurveTo(
+      size * 0.34,
+      size * 0.86,
+      size * 0.04,
+      size * 0.58,
+      size * 0.08,
+      size * 0.24
+    );
+    // Ruffled scalloped outer rim (left -> center -> right)
+    const rimPts: Array<[number, number]> = [
+      [0.11, 0.16],
+      [0.18, 0.14],
+      [0.24, 0.09],
+      [0.33, 0.09],
+      [0.41, 0.055],
+      [0.5, 0.078],
+      [0.59, 0.052],
+      [0.68, 0.092],
+      [0.76, 0.084],
+      [0.84, 0.145],
+      [0.91, 0.175],
+      [0.935, 0.25],
+    ];
+    for (let i = 0; i < rimPts.length; i++) {
+      const [px, py] = rimPts[i];
+      const prev = i === 0 ? [0.08, 0.24] : rimPts[i - 1];
+      const cx = (prev[0] + px) * 0.5 * size;
+      const cy = (prev[1] + py) * 0.5 * size - (i % 2 === 0 ? 5 : -4);
+      c.quadraticCurveTo(cx, cy, px * size, py * size);
+    }
+    c.bezierCurveTo(
+      size * 0.97,
+      size * 0.58,
+      size * 0.66,
+      size * 0.86,
+      size * 0.5,
+      size * 0.97
+    );
+    c.closePath();
+  };
+
+  ctx.save();
+  tracePetalPath(ctx);
+  ctx.clip();
+
+  // Base silky luminous white with gentle cool-grey margin contour so petals read distinctly against dark cola/purple
+  const baseGrad = ctx.createRadialGradient(
+    size * 0.5,
+    size * 0.92,
+    size * 0.05,
+    size * 0.5,
+    size * 0.44,
+    size * 0.66
+  );
+  baseGrad.addColorStop(0, '#fcfcfc');
+  baseGrad.addColorStop(0.5, '#f6f7f9');
+  baseGrad.addColorStop(0.84, '#e9ecf1');
+  baseGrad.addColorStop(1, '#dcdfe6');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle cool-slate side pleat shadows matching the reference photo's overlapped petal creases
+  const leftFold = ctx.createLinearGradient(size * 0.05, size * 0.4, size * 0.42, size * 0.48);
+  leftFold.addColorStop(0, 'rgba(130, 138, 148, 0.36)');
+  leftFold.addColorStop(0.45, 'rgba(165, 172, 182, 0.14)');
+  leftFold.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = leftFold;
+  ctx.fillRect(0, 0, size * 0.45, size);
+
+  const rightFold = ctx.createLinearGradient(size * 0.95, size * 0.4, size * 0.58, size * 0.48);
+  rightFold.addColorStop(0, 'rgba(138, 144, 154, 0.32)');
+  rightFold.addColorStop(0.45, 'rgba(168, 174, 184, 0.12)');
+  rightFold.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = rightFold;
+  ctx.fillRect(size * 0.55, 0, size * 0.45, size);
+
+  // Fine silky radiating pleats & veins across the entire white petal
+  const veinCount = 52;
+  for (let i = 0; i < veinCount; i++) {
+    const t = i / (veinCount - 1) - 0.5; // -0.5 .. +0.5
+    const baseX = size * (0.5 + t * 0.16);
+    const ctrlX = size * (0.5 + t * 0.62 + (rand() - 0.5) * 0.03);
+    const tipX = size * (0.5 + t * 0.98 + (rand() - 0.5) * 0.04);
+    const tipY = size * (0.04 + Math.abs(t) * 0.24);
+    const isMajor = i % 3 === 0;
+
+    ctx.beginPath();
+    ctx.moveTo(baseX, size * 0.96);
+    ctx.quadraticCurveTo(ctrlX, size * 0.46, tipX, tipY);
+    ctx.strokeStyle = isMajor
+      ? 'rgba(155, 162, 172, 0.34)'
+      : 'rgba(182, 188, 198, 0.22)';
+    ctx.lineWidth = isMajor ? 2.4 : 1.15;
+    ctx.stroke();
+
+    // Bright silky ridge highlight right next to each dark furrow
+    ctx.beginPath();
+    ctx.moveTo(baseX + 2.2, size * 0.96);
+    ctx.quadraticCurveTo(ctrlX + 2.4, size * 0.46, tipX + 2.2, tipY);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+    ctx.lineWidth = isMajor ? 1.8 : 0.9;
+    ctx.stroke();
+
+    // Corresponding bump groove & ridge
+    bCtx.beginPath();
+    bCtx.moveTo(baseX, size * 0.96);
+    bCtx.quadraticCurveTo(ctrlX, size * 0.46, tipX, tipY);
+    bCtx.strokeStyle = isMajor ? 'rgba(65, 65, 65, 0.55)' : 'rgba(95, 95, 95, 0.35)';
+    bCtx.lineWidth = isMajor ? 3.2 : 1.5;
+    bCtx.stroke();
+
+    bCtx.beginPath();
+    bCtx.moveTo(baseX + 2.6, size * 0.96);
+    bCtx.quadraticCurveTo(ctrlX + 2.8, size * 0.46, tipX + 2.6, tipY);
+    bCtx.strokeStyle = isMajor ? 'rgba(235, 235, 235, 0.65)' : 'rgba(200, 200, 200, 0.38)';
+    bCtx.lineWidth = isMajor ? 2.6 : 1.2;
+    bCtx.stroke();
+  }
+
+  // Deep crimson-burgundy center eye / throat radiating cleanly upward from the base
+  const throatGrad = ctx.createRadialGradient(
+    size * 0.5,
+    size * 0.98,
+    size * 0.02,
+    size * 0.5,
+    size * 0.89,
+    size * 0.31
+  );
+  throatGrad.addColorStop(0, '#4a0610');
+  throatGrad.addColorStop(0.28, '#7a0d1d');
+  throatGrad.addColorStop(0.56, '#a91b2f');
+  throatGrad.addColorStop(0.76, 'rgba(182, 36, 56, 0.52)');
+  throatGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = throatGrad;
+  ctx.fillRect(0, size * 0.54, size, size * 0.46);
+
+  // Feathered crimson-burgundy vein streaks bursting sharply out of the throat eye
+  const streakCount = 46;
+  for (let i = 0; i < streakCount; i++) {
+    const t = i / (streakCount - 1) - 0.5;
+    const len = 0.24 + Math.pow(rand(), 1.3) * 0.22 - Math.abs(t) * 0.14;
+    const startX = size * (0.5 + t * 0.14);
+    const midX = size * (0.5 + t * 0.38 + (rand() - 0.5) * 0.015);
+    const endX = size * (0.5 + t * 0.64 + (rand() - 0.5) * 0.02);
+    const endY = size * Math.max(0.46, 0.96 - len);
+
+    const sGrad = ctx.createLinearGradient(startX, size * 0.96, endX, endY);
+    sGrad.addColorStop(0, 'rgba(82, 8, 19, 0.92)');
+    sGrad.addColorStop(0.55, 'rgba(155, 22, 42, 0.68)');
+    sGrad.addColorStop(1, 'rgba(205, 58, 76, 0)');
+    ctx.beginPath();
+    ctx.moveTo(startX, size * 0.97);
+    ctx.quadraticCurveTo(midX, size * (0.96 - len * 0.52), endX, endY);
+    ctx.strokeStyle = sGrad;
+    ctx.lineWidth = 1.4 + rand() * 2.2;
+    ctx.stroke();
+  }
+
+  // Soft crisp white highlight rim around outer scalloped tips so petals pop off purple stage glow
+  tracePetalPath(ctx);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.restore();
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.ClampToEdgeWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  map.anisotropy = maxAnisotropy;
+  map.needsUpdate = true;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.ClampToEdgeWrapping;
+  bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+  bumpMap.anisotropy = maxAnisotropy;
+  bumpMap.needsUpdate = true;
+
+  return { map, bumpMap };
+}
+
+

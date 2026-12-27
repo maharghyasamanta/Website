@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 import type { FlavorId } from '../data/flavors';
 import {
-  CAMPA_CAN_TABLE_BUBBLE_ANCHORS,
+  CAMPA_CAN_TABLE_HIBISCUS_ANCHORS,
   computeSeatWorldTransform,
   computeTablePlacement,
-  evaluateCampaCanBubbleFloat,
+  createHibiscusSpringState,
+  evaluateCampaCanHibiscusFloat,
+  stepHibiscusSpring,
   stepLiquidSlosh,
   TABLE_TURN_CONSTANTS,
-  type CampaCanBubbleAnchor,
+  triggerHibiscusBloomImpulse,
+  type CampaCanHibiscusAnchor,
+  type HibiscusSpringState,
   type LiquidSloshState,
 } from './sodaPhysics';
 
@@ -3018,10 +3022,20 @@ export interface SharedBerryResources {
   iceAirBubbleMat: THREE.MeshPhysicalMaterial;
   icePuddleGeo: THREE.BufferGeometry;
   icePuddleMat: THREE.MeshPhysicalMaterial;
-  sodaBubbleGeo: THREE.BufferGeometry;
-  sodaBubbleShellMat: THREE.MeshPhysicalMaterial;
-  sodaBubbleInnerWallMat: THREE.MeshPhysicalMaterial;
-  sodaBubbleFresnelMat: THREE.ShaderMaterial;
+  hibiscusPetalGeo: THREE.BufferGeometry;
+  hibiscusPetalMat: THREE.MeshStandardMaterial;
+  hibiscusColumnGeo: THREE.BufferGeometry;
+  hibiscusColumnMat: THREE.MeshStandardMaterial;
+  hibiscusBranchGeo: THREE.BufferGeometry;
+  hibiscusStigmaGeo: THREE.BufferGeometry;
+  hibiscusStigmaMat: THREE.MeshStandardMaterial;
+  hibiscusAntherGeo: THREE.BufferGeometry;
+  hibiscusAntherMat: THREE.MeshStandardMaterial;
+  hibiscusSepalGeo: THREE.BufferGeometry;
+  hibiscusStemGeo: THREE.BufferGeometry;
+  hibiscusCalyxMat: THREE.MeshStandardMaterial;
+  hibiscusHitGeo: THREE.BufferGeometry;
+  hibiscusHitMat: THREE.MeshBasicMaterial;
   coffeeBeanGeo: THREE.BufferGeometry;
   coffeeBeanMat: THREE.MeshPhysicalMaterial;
   dispose: () => void;
@@ -3135,6 +3149,7 @@ export function createSharedBerryResources(
     leafMaps: { map: THREE.Texture; bumpMap: THREE.Texture };
     iceMaps?: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture; frostCoreMap: THREE.Texture };
     coffeeBeanMaps?: { map: THREE.Texture; bumpMap: THREE.Texture };
+    hibiscusMaps?: { map: THREE.Texture; bumpMap: THREE.Texture };
   }
 ): SharedBerryResources {
   // Smooth Bing Cherry profile via SplineCurve + LatheGeometry + seam normal smoothing
@@ -3534,68 +3549,102 @@ export function createSharedBerryResources(
   coffeeBeanGeo.computeVertexNormals();
   coffeeBeanGeo.computeBoundingSphere();
 
-  const sodaBubbleGeo = new THREE.SphereGeometry(0.24, 24, 18);
-  const sodaBubbleShellMat = new THREE.MeshPhysicalMaterial({
-    color: 0xf4efff,
-    roughness: 0.03,
-    metalness: 0.08,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.015,
-    ior: 1.33,
-    transparent: true,
-    opacity: 0.2,
-    depthWrite: false,
-    envMapIntensity: 2.8,
+  // Sculpted 3D White Hibiscus resources matching reference photograph
+  // Petal plane spans from base (y=0, v=0) outward to broad ruffled margin (y=0.62, v=1)
+  const hibiscusPetalGeo = new THREE.PlaneGeometry(0.62, 0.62, 8, 10);
+  const hpPos = hibiscusPetalGeo.attributes.position;
+  for (let i = 0; i < hpPos.count; i++) {
+    const px = hpPos.getX(i); // -0.31 .. +0.31
+    const py = hpPos.getY(i) + 0.31; // 0 (base) .. 0.62 (outer tip)
+    const u = Math.max(-1, Math.min(1, px / 0.31)); // -1 .. +1
+    const v = Math.max(0, Math.min(1, py / 0.62)); // clamp prevents Math.pow(-eps, 0.85) === NaN
+
+    // Shallow sculpted hibiscus trumpet cup opening cleanly toward +Z viewer
+    const archZ = -Math.pow(v, 0.85) * 0.11 + Math.pow(Math.max(0, v - 0.42), 1.5) * 0.22;
+    // Slight spoon cupping + delicate pinwheel diagonal twist so petals overlap organically
+    const cupZ = u * u * (0.038 + v * 0.048);
+    const twistZ = u * v * 0.048;
+    // Fine radial pleat ripples + ruffled scalloped outer margin wave
+    const pleatZ = Math.sin(u * Math.PI * 5.2) * 0.015 * Math.pow(v, 1.35);
+    const edgeRuffleZ = Math.sin(u * Math.PI * 3.0 + 0.4) * 0.021 * Math.pow(v, 2.2);
+
+    hpPos.setXYZ(i, px, py, archZ + cupZ + twistZ + pleatZ + edgeRuffleZ);
+  }
+  hibiscusPetalGeo.computeVertexNormals();
+  hibiscusPetalGeo.computeBoundingSphere();
+
+  const hibiscusPetalMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: spiceMaps?.hibiscusMaps?.map ?? null,
+    bumpMap: spiceMaps?.hibiscusMaps?.bumpMap ?? null,
+    bumpScale: 0.018,
+    alphaTest: 0.42,
+    roughness: 0.52,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+    envMapIntensity: 0.72,
   });
 
-  const sodaBubbleInnerWallMat = new THREE.MeshPhysicalMaterial({
-    color: 0xe9ddff,
-    roughness: 0.04,
-    metalness: 0.08,
-    clearcoat: 0.95,
-    transparent: true,
-    opacity: 0.14,
-    depthWrite: false,
-    side: THREE.BackSide,
-    envMapIntensity: 2.6,
+  // Slender curving ivory staminal column rising prominently from the crimson throat
+  const colCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.0, 0.0),
+    new THREE.Vector3(0.018, 0.05, 0.14),
+    new THREE.Vector3(0.048, 0.11, 0.3),
+    new THREE.Vector3(0.078, 0.18, 0.45),
+    new THREE.Vector3(0.095, 0.24, 0.56),
+  ]);
+  const hibiscusColumnGeo = new THREE.TubeGeometry(colCurve, 12, 0.021, 7, false);
+  const hibiscusColumnMat = new THREE.MeshStandardMaterial({
+    color: 0xf9f5eb,
+    roughness: 0.62,
+    metalness: 0.0,
+    envMapIntensity: 0.6,
   });
 
-  const sodaBubbleFresnelMat = new THREE.ShaderMaterial({
+  // 5 tiny branching ivory arms at apex supporting the crimson stigma pads
+  const hibiscusBranchGeo = new THREE.CylinderGeometry(0.008, 0.011, 0.095, 5);
+  const hibiscusStigmaGeo = new THREE.SphereGeometry(0.036, 8, 6);
+  hibiscusStigmaGeo.scale(1.05, 0.72, 1.05);
+  const hibiscusStigmaMat = new THREE.MeshStandardMaterial({
+    color: 0x9f1224,
+    roughness: 0.74,
+    metalness: 0.0,
+    emissive: new THREE.Color(0x3a040c),
+    emissiveIntensity: 0.25,
+    envMapIntensity: 0.4,
+  });
+
+  // Cream-yellow velvety pollen anthers wrapped around the upper staminal column
+  const hibiscusAntherGeo = new THREE.SphereGeometry(0.02, 6, 5);
+  const hibiscusAntherMat = new THREE.MeshStandardMaterial({
+    color: 0xf4e39b,
+    roughness: 0.85,
+    metalness: 0.0,
+    envMapIntensity: 0.45,
+  });
+
+  // Sculpted green pointed calyx sepals cupping the back of the bloom + short curved stem
+  const hibiscusSepalGeo = createCurvedLeafGeometry(0.16, 0.28);
+  const hibiscusStemCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, -0.02),
+    new THREE.Vector3(0.012, -0.02, -0.14),
+    new THREE.Vector3(0.03, -0.06, -0.26),
+  ]);
+  const hibiscusStemGeo = new THREE.TubeGeometry(hibiscusStemCurve, 6, 0.022, 6, false);
+  const hibiscusCalyxMat = new THREE.MeshStandardMaterial({
+    color: 0x3f6e28,
+    roughness: 0.68,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+    envMapIntensity: 0.55,
+  });
+
+  // Invisible hit-proxy sphere for snappy low-cost raycasting on hover & click
+  const hibiscusHitGeo = new THREE.SphereGeometry(0.58, 12, 10);
+  const hibiscusHitMat = new THREE.MeshBasicMaterial({
     transparent: true,
+    opacity: 0,
     depthWrite: false,
-    side: THREE.FrontSide,
-    vertexShader: `
-      varying vec3 vNormalView;
-      varying vec3 vViewPos;
-      void main() {
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        vViewPos = -mvPosition.xyz;
-        vNormalView = normalize(normalMatrix * normal);
-        gl_Position = projectionMatrix * mvPosition;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vNormalView;
-      varying vec3 vViewPos;
-      void main() {
-        vec3 n = normalize(vNormalView);
-        vec3 v = normalize(vViewPos);
-        float ndotv = clamp(abs(dot(n, v)), 0.0, 1.0);
-        float fresnel = pow(1.0 - ndotv, 2.15);
-
-        vec3 lightDir1 = normalize(vec3(0.52, 0.78, 0.62));
-        vec3 halfVec1 = normalize(lightDir1 + v);
-        float spec1 = pow(max(dot(n, halfVec1), 0.0), 54.0);
-
-        vec3 lightDir2 = normalize(vec3(-0.62, 0.42, 0.35));
-        vec3 halfVec2 = normalize(lightDir2 + v);
-        float spec2 = pow(max(dot(n, halfVec2), 0.0), 34.0) * 0.6;
-
-        vec3 rimTint = mix(vec3(0.84, 0.86, 1.0), vec3(1.0, 0.96, 0.94), clamp(fresnel * 0.7 + spec1, 0.0, 1.0));
-        float alpha = clamp(fresnel * 0.76 + spec1 * 0.95 + spec2 * 0.5, 0.04, 0.92);
-        gl_FragColor = vec4(rimTint, alpha);
-      }
-    `,
   });
 
   const coffeeBeanMat = new THREE.MeshPhysicalMaterial({
@@ -3646,10 +3695,20 @@ export function createSharedBerryResources(
     iceAirBubbleMat,
     icePuddleGeo,
     icePuddleMat,
-    sodaBubbleGeo,
-    sodaBubbleShellMat,
-    sodaBubbleInnerWallMat,
-    sodaBubbleFresnelMat,
+    hibiscusPetalGeo,
+    hibiscusPetalMat,
+    hibiscusColumnGeo,
+    hibiscusColumnMat,
+    hibiscusBranchGeo,
+    hibiscusStigmaGeo,
+    hibiscusStigmaMat,
+    hibiscusAntherGeo,
+    hibiscusAntherMat,
+    hibiscusSepalGeo,
+    hibiscusStemGeo,
+    hibiscusCalyxMat,
+    hibiscusHitGeo,
+    hibiscusHitMat,
     coffeeBeanGeo,
     coffeeBeanMat,
     dispose: () => {
@@ -3688,10 +3747,20 @@ export function createSharedBerryResources(
       iceAirBubbleMat.dispose();
       icePuddleGeo.dispose();
       icePuddleMat.dispose();
-      sodaBubbleGeo.dispose();
-      sodaBubbleShellMat.dispose();
-      sodaBubbleInnerWallMat.dispose();
-      sodaBubbleFresnelMat.dispose();
+      hibiscusPetalGeo.dispose();
+      hibiscusPetalMat.dispose();
+      hibiscusColumnGeo.dispose();
+      hibiscusColumnMat.dispose();
+      hibiscusBranchGeo.dispose();
+      hibiscusStigmaGeo.dispose();
+      hibiscusStigmaMat.dispose();
+      hibiscusAntherGeo.dispose();
+      hibiscusAntherMat.dispose();
+      hibiscusSepalGeo.dispose();
+      hibiscusStemGeo.dispose();
+      hibiscusCalyxMat.dispose();
+      hibiscusHitGeo.dispose();
+      hibiscusHitMat.dispose();
       coffeeBeanGeo.dispose();
       coffeeBeanMat.dispose();
     },
@@ -3751,52 +3820,135 @@ function populateCrystalIceCube(targetGroup: THREE.Group, res: SharedBerryResour
   targetGroup.add(innerWall, outerShell, fresnelRim);
 }
 
-function addSingleCrystalBubble(targetGroup: THREE.Group, res: SharedBerryResources, scale: number, x: number, y: number, z: number) {
-  const bGroup = new THREE.Group();
-  const inner = new THREE.Mesh(res.sodaBubbleGeo, res.sodaBubbleInnerWallMat);
-  inner.scale.setScalar(0.92);
-  inner.renderOrder = 2;
+/**
+ * Builds a composite sculpted 3D White Hibiscus flower matching the reference photograph:
+ * 5 pinwheel-overlapping ruffled ivory petals with radial veins & deep crimson-burgundy eye,
+ * protruding ivory staminal column draped with cream-yellow pollen anthers, 5 velvety crimson
+ * stigma tips on slender radiating arms, 5 green calyx sepals, and a curved stem.
+ */
+export function createWhiteHibiscusGroup(
+  res: SharedBerryResources,
+  variantSeed: number = 0
+): { group: THREE.Group; blossomHead: THREE.Group; hitTarget: THREE.Mesh } {
+  const group = new THREE.Group();
+  const blossomHead = new THREE.Group();
+  group.add(blossomHead);
 
-  const shell = new THREE.Mesh(res.sodaBubbleGeo, res.sodaBubbleShellMat);
-  shell.renderOrder = 3;
+  // 1. Five overlapping ruffled ivory-white petals arranged in a pinwheel spiral
+  for (let i = 0; i < 5; i++) {
+    const petalPivot = new THREE.Group();
+    const angle = (i * Math.PI * 2) / 5 + variantSeed * 0.25;
+    petalPivot.rotation.z = angle;
+    // Slight forward Z stagger so consecutive petals overlap seamlessly without Z-fighting
+    petalPivot.position.z = i * 0.008;
 
-  const fresnel = new THREE.Mesh(res.sodaBubbleGeo, res.sodaBubbleFresnelMat);
-  fresnel.scale.setScalar(1.004);
-  fresnel.renderOrder = 4;
+    const petal = new THREE.Mesh(res.hibiscusPetalGeo, res.hibiscusPetalMat);
+    const petalScale = 1.06 + Math.sin(variantSeed * 1.7 + i * 2.1) * 0.05;
+    petal.scale.set(petalScale * 1.06, petalScale, 1);
+    petal.position.y = -0.025;
+    // Open trumpet/funnel angle facing viewer along +Z with tight pinwheel overlap
+    petal.rotation.x = 0.08 + (i % 2 === 0 ? 0.035 : -0.02);
+    petal.rotation.y = 0.09;
+    petalPivot.add(petal);
+    blossomHead.add(petalPivot);
+  }
 
-  bGroup.add(inner, shell, fresnel);
-  bGroup.position.set(x, y, z);
-  // Slight buoyant vertical elongation like rising carbonated fizz spheres
-  bGroup.scale.set(scale, scale * 1.04, scale);
-  targetGroup.add(bGroup);
+  // Deep velvety crimson-burgundy throat core closing the exact center around the column base
+  const throatCore = new THREE.Mesh(res.hibiscusStigmaGeo, res.hibiscusStigmaMat);
+  throatCore.position.set(0, 0, 0.012);
+  throatCore.rotation.x = Math.PI / 2;
+  throatCore.scale.set(2.35, 0.55, 2.35);
+  blossomHead.add(throatCore);
+
+  // 2. Central projecting ivory staminal column rising from the crimson throat
+  const stamenGroup = new THREE.Group();
+  stamenGroup.position.z = 0.02;
+  const colMesh = new THREE.Mesh(res.hibiscusColumnGeo, res.hibiscusColumnMat);
+  stamenGroup.add(colMesh);
+
+  // 3. Clustered fluffy cream-yellow pollen anthers wrapped spirally along upper half of column
+  const colSamples: Array<[number, number, number]> = [
+    [0.036, 0.088, 0.24],
+    [0.054, 0.125, 0.33],
+    [0.068, 0.16, 0.41],
+    [0.082, 0.195, 0.48],
+  ];
+  let seed = 313 + variantSeed * 37;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  for (let r = 0; r < 12; r++) {
+    const ringIdx = Math.min(colSamples.length - 1, Math.floor((r / 12) * colSamples.length));
+    const [cx, cy, cz] = colSamples[ringIdx];
+    const theta = r * 2.39996 + rand() * 0.35; // Golden-angle spiral around column
+    const rad = 0.044 + rand() * 0.028;
+    const anther = new THREE.Mesh(res.hibiscusAntherGeo, res.hibiscusAntherMat);
+    anther.position.set(
+      cx + Math.cos(theta) * rad,
+      cy + Math.sin(theta) * rad,
+      cz + (rand() - 0.5) * 0.035
+    );
+    const aScale = 0.72 + rand() * 0.55;
+    anther.scale.setScalar(aScale);
+    stamenGroup.add(anther);
+  }
+
+  // 4. Five velvety deep crimson-red stigma pads fanning out from the apex
+  const apexX = 0.095;
+  const apexY = 0.24;
+  const apexZ = 0.56;
+  for (let s = 0; s < 5; s++) {
+    const ang = (s * Math.PI * 2) / 5 + 0.35;
+    const dx = Math.cos(ang) * 0.068;
+    const dy = Math.sin(ang) * 0.068;
+    const dz = 0.055;
+
+    const branch = new THREE.Mesh(res.hibiscusBranchGeo, res.hibiscusColumnMat);
+    branch.position.set(apexX + dx * 0.5, apexY + dy * 0.5, apexZ + dz * 0.5);
+    branch.lookAt(apexX + dx, apexY + dy, apexZ + dz);
+    branch.rotateX(Math.PI / 2);
+    stamenGroup.add(branch);
+
+    const stigma = new THREE.Mesh(res.hibiscusStigmaGeo, res.hibiscusStigmaMat);
+    stigma.position.set(apexX + dx * 1.08, apexY + dy * 1.08, apexZ + dz * 1.08);
+    stigma.rotation.set(ang, 0.3, 0);
+    stamenGroup.add(stigma);
+  }
+  blossomHead.add(stamenGroup);
+
+  // 5. Five olive-emerald green calyx sepals cradling the rear base + curved short stem
+  const calyxGroup = new THREE.Group();
+  calyxGroup.position.z = -0.14;
+  for (let k = 0; k < 5; k++) {
+    const sepPivot = new THREE.Group();
+    sepPivot.rotation.z = (k * Math.PI * 2) / 5 + Math.PI / 5;
+    const sep = new THREE.Mesh(res.hibiscusSepalGeo, res.hibiscusCalyxMat);
+    sep.position.y = 0.06;
+    sep.rotation.x = -0.78;
+    sepPivot.add(sep);
+    calyxGroup.add(sepPivot);
+  }
+  const stem = new THREE.Mesh(res.hibiscusStemGeo, res.hibiscusCalyxMat);
+  calyxGroup.add(stem);
+  blossomHead.add(calyxGroup);
+
+  // 6. Invisible generous raycast hit target for effortless interactive hover & click
+  const hitTarget = new THREE.Mesh(res.hibiscusHitGeo, res.hibiscusHitMat);
+  hitTarget.position.set(0, 0, 0.1);
+  hitTarget.userData.hibiscusHit = true;
+  group.add(hitTarget);
+
+  return { group, blossomHead, hitTarget };
 }
 
 /**
- * Builds a sculpted translucent 3D soda bubble cluster (main glossy bubble + clinging micro-bubbles)
- * for Campa Cola Can, matching the crystal ice cube Fresnel glass finish.
+ * Builds a single detached ruffled White Hibiscus petal for swirling interactive burst particles.
  */
-export function createFloatingSodaBubbleGroup(
-  res: SharedBerryResources,
-  variantSeed: number = 0
-): THREE.Group {
-  const cluster = new THREE.Group();
-  addSingleCrystalBubble(cluster, res, 1.0, 0, 0, 0);
-
-  const satCount = variantSeed % 2 === 0 ? 2 : 1;
-  for (let i = 0; i < satCount; i++) {
-    const ang = variantSeed * 1.85 + i * 2.4;
-    const dist = 0.24 + i * 0.05;
-    const satScale = i === 0 ? 0.44 : 0.28;
-    addSingleCrystalBubble(
-      cluster,
-      res,
-      satScale,
-      Math.cos(ang) * dist,
-      0.16 - i * 0.26,
-      Math.sin(ang) * dist * 0.85
-    );
-  }
-  return cluster;
+export function createLooseHibiscusPetalMesh(res: SharedBerryResources): THREE.Mesh {
+  const mesh = new THREE.Mesh(res.hibiscusPetalGeo, res.hibiscusPetalMat);
+  mesh.visible = false;
+  return mesh;
 }
 
 /**
@@ -3946,7 +4098,15 @@ export interface TableEnvironmentRig {
     inScale?: number
   ) => void;
   configureCarouselSeats: (seats: CarouselSeatPose[]) => void;
-  updateCampaCanBubbles: (elapsedSec: number) => void;
+  getCampaCanHibiscusHitTargets: () => THREE.Object3D[];
+  triggerTableHibiscusImpulse: (index?: number, radialKick?: number) => THREE.Vector3[];
+  updateCampaCanHibiscus: (
+    elapsedSec: number,
+    dt: number,
+    windX?: number,
+    windY?: number,
+    hoveredIndex?: number
+  ) => void;
   setFlavor: (flavor: FlavorId) => void;
   setVisible: (visible: boolean) => void;
   dispose: () => void;
@@ -4400,26 +4560,93 @@ export function createTableEnvironmentRig(
     });
   }
 
-  // Sculpted 3D floating soda bubbles hovering around Campa Cola Can in Table View (just like the crystal ice cubes)
-  const campaCanTableBubbles: Array<{ group: THREE.Group; anchor: CampaCanBubbleAnchor }> = [];
-  CAMPA_CAN_TABLE_BUBBLE_ANCHORS.forEach((anchor, idx) => {
-    const bubbleGroup = createFloatingSodaBubbleGroup(sharedRes, idx + 11);
-    bubbleGroup.scale.setScalar(anchor.scale);
-    const pose0 = evaluateCampaCanBubbleFloat(anchor, 0);
-    bubbleGroup.position.set(pose0.x, tableTopY + pose0.y, pose0.z);
-    bubbleGroup.rotation.set(0.12, pose0.rotY, pose0.rotZ);
-    campaColaCanProps.add(bubbleGroup);
-    campaCanTableBubbles.push({ group: bubbleGroup, anchor });
+  // Interactive sculpted 3D White Hibiscus flowers hovering around Campa Cola Can in Table View
+  const campaCanHibiscusItems: Array<{
+    group: THREE.Group;
+    blossomHead: THREE.Group;
+    hitTarget: THREE.Mesh;
+    anchor: CampaCanHibiscusAnchor;
+    spring: HibiscusSpringState;
+  }> = [];
+  const campaCanHibiscusHitTargets: THREE.Object3D[] = [];
+
+  CAMPA_CAN_TABLE_HIBISCUS_ANCHORS.forEach((anchor, idx) => {
+    const { group, blossomHead, hitTarget } = createWhiteHibiscusGroup(sharedRes, idx + 11);
+    hitTarget.userData.tableHibiscusIndex = idx;
+    group.scale.setScalar(anchor.scale);
+    const pose0 = evaluateCampaCanHibiscusFloat(anchor, 0);
+    group.position.set(pose0.x, tableTopY + pose0.y, pose0.z);
+    group.rotation.set(pose0.rotX, pose0.rotY, pose0.rotZ);
+    campaColaCanProps.add(group);
+    campaCanHibiscusItems.push({
+      group,
+      blossomHead,
+      hitTarget,
+      anchor,
+      spring: createHibiscusSpringState(anchor.phase),
+    });
+    campaCanHibiscusHitTargets.push(hitTarget);
   });
 
-  const updateCampaCanBubbles = (elapsedSec: number) => {
+  const getCampaCanHibiscusHitTargets = (): THREE.Object3D[] =>
+    seatMounts.campaColaCan.visible ? campaCanHibiscusHitTargets : [];
+
+  const triggerTableHibiscusImpulse = (targetIndex?: number, radialKick: number = 2.6): THREE.Vector3[] => {
+    const burstOrigins: THREE.Vector3[] = [];
+    campaCanHibiscusItems.forEach((item, idx) => {
+      if (targetIndex !== undefined && idx !== targetIndex) return;
+      const len = Math.hypot(item.anchor.x, item.anchor.z) || 1;
+      const nx = item.anchor.x / len;
+      const nz = item.anchor.z / len;
+      triggerHibiscusBloomImpulse(
+        item.spring,
+        nx * radialKick,
+        1.15 + (idx % 3) * 0.25,
+        nz * radialKick * 0.65,
+        targetIndex !== undefined ? 9.5 : 5.8 + (idx % 3) * 1.2,
+        targetIndex !== undefined ? 4.6 : 3.2
+      );
+      const wp = new THREE.Vector3();
+      item.group.getWorldPosition(wp);
+      burstOrigins.push(wp);
+    });
+    return burstOrigins;
+  };
+
+  const updateCampaCanHibiscus = (
+    elapsedSec: number,
+    dt: number,
+    windX: number = 0,
+    windY: number = 0,
+    hoveredIndex: number = -1
+  ) => {
     if (!seatMounts.campaColaCan.visible) return;
-    for (let i = 0; i < campaCanTableBubbles.length; i++) {
-      const item = campaCanTableBubbles[i];
-      const pose = evaluateCampaCanBubbleFloat(item.anchor, elapsedSec);
-      item.group.position.set(pose.x, tableTopY + pose.y, pose.z);
-      item.group.rotation.y = pose.rotY;
-      item.group.rotation.z = pose.rotZ;
+    for (let i = 0; i < campaCanHibiscusItems.length; i++) {
+      const item = campaCanHibiscusItems[i];
+      const hovered = i === hoveredIndex;
+      stepHibiscusSpring(
+        item.spring,
+        dt,
+        windX * (0.6 + (i % 3) * 0.22),
+        windY * 0.35,
+        0,
+        hovered
+      );
+      const pose = evaluateCampaCanHibiscusFloat(item.anchor, elapsedSec);
+      item.group.position.set(
+        pose.x + item.spring.ox,
+        tableTopY + pose.y + item.spring.oy,
+        pose.z + item.spring.oz
+      );
+      item.group.rotation.set(
+        pose.rotX + Math.sin(item.spring.flutterPhase) * 0.08 * (1 + item.spring.hoverBlend),
+        pose.rotY + item.spring.ox * 0.32,
+        pose.rotZ + item.spring.ox * -0.18
+      );
+      item.blossomHead.rotation.z = item.spring.spinAngle;
+      item.group.scale.setScalar(
+        Math.max(0.15, item.anchor.scale * (1 + item.spring.scaleOffset))
+      );
     }
   };
 
@@ -4557,7 +4784,9 @@ export function createTableEnvironmentRig(
     setTurntableAngle,
     configureSeats,
     configureCarouselSeats,
-    updateCampaCanBubbles,
+    getCampaCanHibiscusHitTargets,
+    triggerTableHibiscusImpulse,
+    updateCampaCanHibiscus,
     setFlavor,
     setVisible: (visible: boolean) => {
       root.visible = visible;

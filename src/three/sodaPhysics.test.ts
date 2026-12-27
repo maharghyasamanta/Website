@@ -21,9 +21,12 @@ import {
   computeSeatWorldTransform,
   evaluateTableTurnFrame,
   PARALLAX_MULTIPLIERS,
-  CAMPA_CAN_STUDIO_BUBBLE_LAYOUT,
-  CAMPA_CAN_TABLE_BUBBLE_ANCHORS,
-  evaluateCampaCanBubbleFloat,
+  CAMPA_CAN_STUDIO_HIBISCUS_LAYOUT,
+  CAMPA_CAN_TABLE_HIBISCUS_ANCHORS,
+  createHibiscusSpringState,
+  evaluateCampaCanHibiscusFloat,
+  stepHibiscusSpring,
+  triggerHibiscusBloomImpulse,
 } from './sodaPhysics';
 
 test('expDamp moves monotonically toward target and handles dt <= 0', () => {
@@ -334,24 +337,45 @@ test('computeCarouselLayout builds even 4-seat beverages ring and 2-seat food ar
   assert.ok(Math.abs(foodPair.scale - TABLE_TURN_CONSTANTS.FLANK_SCALE) < 1e-3);
 });
 
-test('Campa Cola Can floating bubble anchors maintain radial clearance and stay bounded during float', () => {
-  assert.ok(CAMPA_CAN_STUDIO_BUBBLE_LAYOUT.length >= 6);
-  assert.ok(CAMPA_CAN_TABLE_BUBBLE_ANCHORS.length >= 6);
+test('Campa Cola Can floating White Hibiscus anchors maintain clearance and respond to interactive spring impulses', () => {
+  assert.ok(CAMPA_CAN_STUDIO_HIBISCUS_LAYOUT.length >= 6);
+  assert.ok(CAMPA_CAN_TABLE_HIBISCUS_ANCHORS.length >= 6);
 
-  for (const studioSpot of CAMPA_CAN_STUDIO_BUBBLE_LAYOUT) {
+  for (const studioSpot of CAMPA_CAN_STUDIO_HIBISCUS_LAYOUT) {
     assert.ok(studioSpot.scale > 0.3 && studioSpot.scale < 1.0);
     assert.ok(Math.hypot(studioSpot.x, studioSpot.y) > 0.9);
   }
 
-  for (const anchor of CAMPA_CAN_TABLE_BUBBLE_ANCHORS) {
-    assert.ok(anchor.y >= 0.4, 'tabletop floating bubble should hover well above coaster');
+  for (const anchor of CAMPA_CAN_TABLE_HIBISCUS_ANCHORS) {
+    assert.ok(anchor.y >= 0.45, 'tabletop White Hibiscus should hover well above coaster');
     const radialDist = Math.hypot(anchor.x, anchor.z);
-    assert.ok(radialDist > 0.52, 'tabletop floating bubble should clear the can shell');
-    const p0 = evaluateCampaCanBubbleFloat(anchor, 0);
-    const p1 = evaluateCampaCanBubbleFloat(anchor, 2.35);
+    assert.ok(radialDist > 0.58, 'tabletop White Hibiscus should clear the can shell');
+    const p0 = evaluateCampaCanHibiscusFloat(anchor, 0);
+    const p1 = evaluateCampaCanHibiscusFloat(anchor, 2.35);
     assert.ok(Math.abs(p1.y - anchor.y) <= anchor.bobAmp + 1e-6);
     assert.ok(Math.abs(p1.x - anchor.x) <= anchor.driftAmp + 1e-6);
     assert.ok(Math.hypot(p1.x - p0.x, p1.y - p0.y) > 0);
   }
+
+  // Verify 2nd-order interactive bloom & bounce spring returns cleanly to rest
+  const spring = createHibiscusSpringState(0.5);
+  triggerHibiscusBloomImpulse(spring, 2.4, 1.5, -0.8, 7.5, 4.0);
+  assert.ok(spring.vx > 0 && spring.spinVel > 5 && spring.scaleVel > 2);
+
+  for (let i = 0; i < 60; i++) {
+    stepHibiscusSpring(spring, 1 / 60, 0, 0, 0, false);
+  }
+  assert.ok(Math.abs(spring.ox) < 0.08);
+  assert.ok(Math.abs(spring.oy) < 0.08);
+  assert.ok(Math.abs(spring.scaleOffset) < 0.05);
+  assert.ok(Number.isFinite(spring.spinAngle));
+
+  // Verify hover gently elevates bloom scale
+  for (let i = 0; i < 40; i++) {
+    stepHibiscusSpring(spring, 1 / 60, 0.1, 0, 0, true);
+  }
+  assert.ok(spring.hoverBlend > 0.85);
+  assert.ok(spring.scaleOffset > 0.1);
 });
+
 
