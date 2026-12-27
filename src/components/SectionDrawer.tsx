@@ -234,6 +234,8 @@ interface ShopModalProps {
   flavor: FlavorId;
   cart: Partial<Record<FlavorId, number>>;
   priceOverrides?: Partial<Record<FlavorId, number>>;
+  equippedSkins?: Partial<Record<FlavorId, string | null>>;
+  skinPortraits?: Record<string, string>;
   onClose: () => void;
   onSelectFlavor: (flavor: FlavorId) => void;
   onAddToCart: (flavor: FlavorId) => void;
@@ -247,6 +249,8 @@ export function ShopModal({
   flavor,
   cart,
   priceOverrides,
+  equippedSkins,
+  skinPortraits,
   onClose,
   onSelectFlavor,
   onAddToCart,
@@ -357,16 +361,23 @@ export function ShopModal({
                       className="flex items-center justify-between gap-2 sm:gap-3 rounded-2xl bg-white/5 border border-white/10 px-2.5 sm:px-3.5 py-2.5"
                     >
                       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                        <img
-                          src={thumbnails[id]}
-                          alt={cfg.name}
-                          referrerPolicy="no-referrer"
-                          className={
-                            cfg.category === 'biryani'
-                              ? 'h-11 w-12 sm:h-12 sm:w-14 rounded-lg object-cover object-center shrink-0 ring-1 ring-[#cf9e61]/25'
-                              : 'h-11 w-9 sm:h-12 sm:w-12 object-contain shrink-0'
-                          }
-                        />
+                        {(() => {
+                          const skinId = equippedSkins?.[id];
+                          const skinThumb = skinId ? skinPortraits?.[skinId] : undefined;
+                          const src = skinThumb ?? thumbnails[id];
+                          return (
+                            <img
+                              src={src}
+                              alt={cfg.name}
+                              referrerPolicy="no-referrer"
+                              className={
+                                cfg.category === 'biryani'
+                                  ? 'h-11 w-12 sm:h-12 sm:w-14 rounded-lg object-cover object-center shrink-0 ring-1 ring-[#cf9e61]/25'
+                                  : 'h-11 w-9 sm:h-12 sm:w-12 object-contain shrink-0'
+                              }
+                            />
+                          );
+                        })()}
                         <div className="min-w-0">
                           <div className="text-[13px] sm:text-sm font-semibold leading-tight text-white">
                             {cfg.name}

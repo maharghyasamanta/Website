@@ -16,11 +16,13 @@ interface ControlsDockProps {
   exploded: boolean;
   botanicalsEnabled: boolean;
   reduceEffects: boolean;
+  activeSkinCount?: number;
   onToggleTableView: () => void;
   onToggleAutoSpin: () => void;
   onToggleExploded: () => void;
   onToggleBotanicals: () => void;
   onToggleReduceEffects: () => void;
+  onOpenSkins?: () => void;
   onResetCamera: () => void;
 }
 
@@ -30,11 +32,13 @@ export default function ControlsDock({
   exploded,
   botanicalsEnabled,
   reduceEffects,
+  activeSkinCount = 0,
   onToggleTableView,
   onToggleAutoSpin,
   onToggleExploded,
   onToggleBotanicals,
   onToggleReduceEffects,
+  onOpenSkins,
   onResetCamera,
 }: ControlsDockProps) {
   const [expanded, setExpanded] = useState(false);
@@ -118,6 +122,32 @@ export default function ControlsDock({
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Reduce effects</span>
           </button>
+
+          {onOpenSkins && (
+            <button
+              type="button"
+              data-testid="dock-open-skins"
+              onClick={() => {
+                setExpanded(false);
+                onOpenSkins();
+              }}
+              className={`flex items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                activeSkinCount > 0
+                  ? 'bg-[#F4B6C8]/25 text-[#FFD9E4] border border-[#F4B6C8]/45 hover:bg-[#F4B6C8]/35'
+                  : 'bg-white/8 text-white/90 hover:bg-white/15'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Skins</span>
+              </span>
+              {activeSkinCount > 0 && (
+                <span className="text-[10px] font-bold tabular-nums opacity-85">
+                  {activeSkinCount}
+                </span>
+              )}
+            </button>
+          )}
 
           <button
             type="button"

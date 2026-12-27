@@ -5,6 +5,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import gsap from 'gsap';
 import { FLAVOR_ORDER, FLAVORS, type FlavorId } from '../data/flavors';
 import { computeResponsiveCamZ, computeStoryViewportFraming } from '../utils/scrollStory';
+import { ZERO_LIME_FLAVOR_ID, type SkinPerfSnapshot } from '../skins/catalog';
+import type { ItemSkinManager } from '../skins/skinManager';
 import type { CalloutFrameUpdater } from './IngredientCalloutOverlay';
 import {
   createCanLabelTexture,
@@ -117,12 +119,16 @@ export interface SodaSceneProps {
   exploded: boolean;
   botanicalsEnabled?: boolean;
   reduceEffects?: boolean;
+  activeSkins?: Partial<Record<FlavorId, string | null>>;
+  skinCartPulseSignal?: number;
   resetSignal: number;
   calloutUpdaterRef?: MutableRefObject<CalloutFrameUpdater | null>;
   storyControlRef?: MutableRefObject<StorySceneControl>;
   storyWakeRef?: MutableRefObject<((durationMs?: number) => void) | null>;
   containerClassName?: string;
   onSwitchingChange?: (switching: boolean) => void;
+  onSkinPortraitsReady?: (portraits: Record<string, string>) => void;
+  onSkinPerfUpdate?: (snapshot: SkinPerfSnapshot | null) => void;
 }
 
 interface BerryInstanceState {
@@ -241,16 +247,25 @@ export default function SodaSceneCanvas({
   exploded,
   botanicalsEnabled = true,
   reduceEffects = false,
+  activeSkins,
+  skinCartPulseSignal = 0,
   resetSignal,
   calloutUpdaterRef,
   storyControlRef,
   storyWakeRef,
   containerClassName,
   onSwitchingChange,
+  onSkinPortraitsReady,
+  onSkinPerfUpdate,
 }: SodaSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const initialOrderKeyRef = useRef<string>(itemOrder.join('|'));
   const lastEntranceSignalRef = useRef<number>(entranceSignal);
+  const lastSkinCartPulseRef = useRef<number>(skinCartPulseSignal);
+  const onSkinPortraitsReadyRef = useRef(onSkinPortraitsReady);
+  onSkinPortraitsReadyRef.current = onSkinPortraitsReady;
+  const onSkinPerfUpdateRef = useRef(onSkinPerfUpdate);
+  onSkinPerfUpdateRef.current = onSkinPerfUpdate;
 
   // Mutable refs so React UI updates never tear down WebGL
   const stateRef = useRef({
@@ -265,6 +280,7 @@ export default function SodaSceneCanvas({
     exploded,
     botanicalsEnabled,
     reduceEffects,
+    activeSkins: activeSkins ?? {},
     isSwitching: false,
     switchSpinDeg: 0,
     slideOffsetX: 0,
@@ -276,6 +292,7 @@ export default function SodaSceneCanvas({
   stateRef.current.exploded = exploded;
   stateRef.current.botanicalsEnabled = botanicalsEnabled;
   stateRef.current.reduceEffects = reduceEffects;
+  stateRef.current.activeSkins = activeSkins ?? {};
   stateRef.current.slideDirection = slideDirection;
 
   const sceneHooksRef = useRef<{
@@ -289,6 +306,7 @@ export default function SodaSceneCanvas({
     setExplodedFraming: (nextExploded: boolean) => void;
     resetCamera: () => void;
     wakeRender: (durationMs?: number) => void;
+    pulseActiveSkin: (anim: 'cartPulse' | 'selectPulse') => void;
   } | null>(null);
 
   const onSwitchingRef = useRef(onSwitchingChange);
@@ -639,6 +657,76 @@ export default function SodaSceneCanvas({
 
     const classicCanRig = createSodaCanRig(classicTex, condensationMaps, isSoftwareGl);
     const blueCanRig = createSodaCanRig(blueTex, condensationMaps, isSoftwareGl);
+    let blueSkinManager: ItemSkinManager | null = null;
+    let skinManagerLoading = false;
+    let portraitsGenerated = false;
+    let portraitLoading = false;
+    let lastPerfEmitMs = 0;
+
+    const syncSkinDataset = () => {
+      if (!blueSkinManager) {
+        document.body.dataset.activeSkin = 'none';
+        document.body.dataset.skinQuality = 'high';
+        return;
+      }
+      const st = blueSkinManager.getStatus();
+      document.body.dataset.activeSkin = st.activeSkinId ?? 'none';
+      document.body.dataset.skinQuality = st.quality;
+      document.body.dataset.skinStepDown = String(st.stepDownLevel);
+      document.body.dataset.skinIntroActive = String(blueSkinManager.isIntroActive());
+    };
+    const ensureSkinManager = () => {
+      if (blueSkinManager || skinManagerLoading || disposed) return;
+      skinManagerLoading = true;
+      import('../skins/skinManager')
+        .then(({ ItemSkinManager: SkinMgr }) => {
+          skinManagerLoading = false;
+          if (disposed) return;
+          blueSkinManager = new SkinMgr(blueCanRig.root);
+          const targetId =
+            stateRef.current.viewMode === 'showcase' || stateRef.current.viewMode === 'story'
+              ? (stateRef.current.activeSkins.blue ?? null)
+              : null;
+          if (targetId) {
+            blueSkinManager.equip(targetId, {
+              reduceEffects:
+                stateRef.current.reduceEffects ||
+                Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
+              isCompactViewport: (typeof window !== 'undefined' ? window.innerWidth : viewW) < 768,
+              playIntro: true,
+            });
+          }
+          syncSkinDataset();
+          wakeRender(1600);
+        })
+        .catch(() => {
+          skinManagerLoading = false;
+        });
+    };
+    const ensurePortraits = () => {
+      if (portraitsGenerated || portraitLoading || disposed) return;
+      portraitLoading = true;
+      window.setTimeout(() => {
+        if (disposed) {
+          portraitLoading = false;
+          return;
+        }
+        import('../skins/portraitRenderer')
+          .then(({ renderSkinPortraits }) => {
+            portraitLoading = false;
+            if (disposed) return;
+            portraitsGenerated = true;
+            const rendered = renderSkinPortraits(renderer, ZERO_LIME_FLAVOR_ID);
+            if (Object.keys(rendered).length > 0) {
+              onSkinPortraitsReadyRef.current?.(rendered);
+            }
+          })
+          .catch(() => {
+            portraitLoading = false;
+          });
+      }, 60);
+    };
+    syncSkinDataset();
     const coffeeCanRig = createCoffeeCanRig(coffeeLabelTex, condensationMaps, isSoftwareGl);
     const campaLemonRig = createCoffeeCanRig(
       campaLemonTex,
@@ -1231,7 +1319,19 @@ export default function SodaSceneCanvas({
     const handlePointerDown = (e: PointerEvent) => {
       downX = e.clientX;
       downY = e.clientY;
+      // Any tap on canvas immediately skips an active Holo Skin intro sequence
+      if (blueSkinManager?.skipIntro()) {
+        syncSkinDataset();
+        wakeRender(400);
+      }
     };
+    const handleIntroSkipKey = () => {
+      if (blueSkinManager?.skipIntro()) {
+        syncSkinDataset();
+        wakeRender(400);
+      }
+    };
+    window.addEventListener('keydown', handleIntroSkipKey);
     const handlePointerUp = (e: PointerEvent) => {
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
       const curFlavor = stateRef.current.flavor;
@@ -1407,11 +1507,48 @@ export default function SodaSceneCanvas({
       typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => handleResize()) : null;
     resizeObserver?.observe(container);
 
-    // WebGL context loss safety
+    // Off-screen stage & tab-visibility pause + safe dt clamp on resume
+    let isStageVisible = true;
+    const intersectionObserver =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              const nextVis = entries.some((entry) => entry.isIntersecting);
+              if (nextVis && !isStageVisible) {
+                lastTime = performance.now();
+                wakeRender(500);
+              }
+              isStageVisible = nextVis;
+            },
+            { threshold: 0.01 }
+          )
+        : null;
+    intersectionObserver?.observe(container);
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        lastTime = performance.now();
+        wakeRender(500);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // WebGL context loss & restoration safety
     const handleContextLost = (e: Event) => {
       e.preventDefault();
     };
+    const handleContextRestored = () => {
+      blueSkinManager?.handleContextRestored({
+        reduceEffects: stateRef.current.reduceEffects,
+        isCompactViewport: (typeof window !== 'undefined' ? window.innerWidth : viewW) < 768,
+      });
+      portraitsGenerated = false;
+      ensurePortraits();
+      lastTime = performance.now();
+      wakeRender(800);
+    };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
     // 7. Choreographed Rotating Dining Table Transition (round walnut table turns 72 deg carrying outgoing & incoming items)
     let activeBerryTls: gsap.core.Timeline[] = [];
@@ -2139,6 +2276,10 @@ export default function SodaSceneCanvas({
         wakeRender(1100);
       },
       wakeRender,
+      pulseActiveSkin: (anim: 'cartPulse' | 'selectPulse') => {
+        blueSkinManager?.triggerPulse(anim);
+        wakeRender(1100);
+      },
     };
 
     const handleControlsChange = () => wakeRender(400);
@@ -2150,8 +2291,19 @@ export default function SodaSceneCanvas({
     function tick() {
       if (disposed) return;
 
+      const pageHidden = typeof document !== 'undefined' && document.hidden;
+      if (pageHidden || !isStageVisible) {
+        lastTime = performance.now();
+        if (!isSoftwareGl) {
+          frameId = requestAnimationFrame(tick);
+        } else {
+          softwareRunning = false;
+        }
+        return;
+      }
+
       const now = performance.now();
-      const dt = Math.min(0.1, (now - lastTime) / 1000);
+      const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
       lastTime = now;
       const elapsed = now * 0.001;
 
@@ -2403,6 +2555,40 @@ export default function SodaSceneCanvas({
         botanicalDisposeTimer = null;
       }
       syncBotanicalDataset();
+
+      // Update lazy-loaded modular Holo Skins layer on Zero Lime (`blue`)
+      const targetBlueSkin =
+        st.viewMode === 'showcase' || st.viewMode === 'story'
+          ? (st.activeSkins.blue ?? null)
+          : null;
+      if (targetBlueSkin && !blueSkinManager) {
+        ensureSkinManager();
+      }
+      if (activeHero === 'blue') {
+        ensurePortraits();
+      }
+      if (blueSkinManager) {
+        blueSkinManager.equip(targetBlueSkin, {
+          reduceEffects: st.reduceEffects || isReducedMotion,
+          isCompactViewport: viewportWidthForBotanical < 768,
+          playIntro: true,
+        });
+        blueSkinManager.update({
+          dt,
+          elapsedSec: elapsed,
+          explodedAmount: activeHero === 'blue' ? st.explodedValue : 0,
+          reduceEffects: st.reduceEffects || isReducedMotion,
+          isCompactViewport: viewportWidthForBotanical < 768,
+          canYawRad: blueCanRig.root.rotation.y,
+          pageHidden,
+          stageVisible: isStageVisible,
+        });
+        syncSkinDataset();
+        if (import.meta.env.DEV && onSkinPerfUpdateRef.current && now - lastPerfEmitMs > 250) {
+          lastPerfEmitMs = now;
+          onSkinPerfUpdateRef.current(blueSkinManager.getPerfSnapshot());
+        }
+      }
 
       if (itemPivots.biriyani.visible) {
         biriyaniRig.updateSteam(elapsed);
@@ -2927,12 +3113,18 @@ export default function SodaSceneCanvas({
         window.removeEventListener('resize', handleControlsChange);
       }
       window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('keydown', handleIntroSkipKey);
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
       renderer.domElement.style.cursor = '';
       window.removeEventListener('resize', handleResize);
       resizeObserver?.disconnect();
+      intersectionObserver?.disconnect();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
+      blueSkinManager?.dispose();
+      blueSkinManager = null;
       controls.dispose();
       classicCanRig.dispose();
       blueCanRig.dispose();
@@ -3058,7 +3250,14 @@ export default function SodaSceneCanvas({
 
   useEffect(() => {
     sceneHooksRef.current?.wakeRender(1600);
-  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode]);
+  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode, activeSkins]);
+
+  useEffect(() => {
+    if (skinCartPulseSignal !== lastSkinCartPulseRef.current) {
+      lastSkinCartPulseRef.current = skinCartPulseSignal;
+      sceneHooksRef.current?.pulseActiveSkin('cartPulse');
+    }
+  }, [skinCartPulseSignal]);
 
   return (
     <div

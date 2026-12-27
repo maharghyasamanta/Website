@@ -1,0 +1,186 @@
+/**
+ * Shared pure-logic constants for the modular Holo Skins system.
+ * ZERO Three.js imports so this module runs directly under `node:test`.
+ */
+
+export const SKINS_REQUIRE_UNLOCK = false;
+
+export const SKIN_UI_LABEL = 'Holo Skins';
+export const SKIN_TOP_TIER_TAG = 'HOLO';
+
+/** Target flavor id for Zero Lime read verbatim from src/data/flavors.ts */
+export const ZERO_LIME_FLAVOR_ID = 'blue';
+
+/** Physical height of the 350 ml aluminum beverage can in meters. */
+export const CAN_PHYSICAL_HEIGHT_M = 0.122;
+
+/**
+ * Exact lathe profile points mirroring `createSodaCanRig` in
+ * `src/three/proceduralModels.ts` (r, y in scene units).
+ * Never hard-code a cylinder — all skin geometry & collision queries
+ * sample directly from this profile.
+ */
+export interface LathePoint {
+  readonly r: number;
+  readonly y: number;
+}
+
+export const SODA_CAN_BOTTOM_POINTS: readonly LathePoint[] = [
+  { r: 0.0, y: -1.16 },
+  { r: 0.32, y: -1.21 },
+  { r: 0.49, y: -1.28 },
+  { r: 0.54, y: -1.25 },
+  { r: 0.56, y: -1.16 },
+];
+
+export const SODA_CAN_BODY_POINTS: readonly LathePoint[] = [
+  { r: 0.56, y: -1.16 },
+  { r: 0.66, y: -1.04 },
+  { r: 0.67, y: -0.96 },
+  { r: 0.67, y: 0.88 },
+  { r: 0.65, y: 0.98 },
+  { r: 0.57, y: 1.12 },
+];
+
+export const SODA_CAN_SHOULDER_POINTS: readonly LathePoint[] = [
+  { r: 0.57, y: 1.12 },
+  { r: 0.53, y: 1.22 },
+  { r: 0.54, y: 1.27 },
+];
+
+export const SODA_CAN_TOP_RIM_TORUS = {
+  majorRadius: 0.545,
+  tubeRadius: 0.028,
+  centerY: 1.28,
+} as const;
+
+export const SODA_CAN_MIN_Y_SCENE = -1.28;
+export const SODA_CAN_MAX_Y_SCENE =
+  SODA_CAN_TOP_RIM_TORUS.centerY + SODA_CAN_TOP_RIM_TORUS.tubeRadius; // 1.308
+export const SODA_CAN_BODY_MIN_Y_SCENE = -1.16;
+export const SODA_CAN_BODY_MAX_Y_SCENE = 1.12;
+export const SODA_CAN_HEIGHT_SCENE = SODA_CAN_MAX_Y_SCENE - SODA_CAN_MIN_Y_SCENE; // 2.588
+
+/** Single source of truth converting physical meters to scene units. */
+export const SCENE_UNITS_PER_METER = SODA_CAN_HEIGHT_SCENE / CAN_PHYSICAL_HEIGHT_M;
+export const METERS_PER_SCENE_UNIT = CAN_PHYSICAL_HEIGHT_M / SODA_CAN_HEIGHT_SCENE;
+
+/** Full outer profile ordered bottom-to-top for radial sampling & collision. */
+export const SODA_CAN_OUTER_PROFILE: readonly LathePoint[] = [
+  { r: 0.49, y: -1.28 },
+  { r: 0.54, y: -1.25 },
+  ...SODA_CAN_BODY_POINTS,
+  { r: 0.53, y: 1.22 },
+  { r: 0.54, y: 1.27 },
+  { r: 0.573, y: 1.28 },
+  { r: 0.545, y: 1.308 },
+];
+
+/**
+ * Label-safe zone on the front (+Z) of the can body.
+ * No trunk, root, blossom, or opaque foil may enter this band.
+ */
+export const LABEL_SAFE_ZONE = {
+  halfAngleRad: (55 * Math.PI) / 180,
+  halfAngleDeg: 55,
+  bodyHeightStartFraction: 0.25,
+  bodyHeightEndFraction: 0.80,
+  minYScene:
+    SODA_CAN_BODY_MIN_Y_SCENE +
+    (SODA_CAN_BODY_MAX_Y_SCENE - SODA_CAN_BODY_MIN_Y_SCENE) * 0.25, // -0.59
+  maxYScene:
+    SODA_CAN_BODY_MIN_Y_SCENE +
+    (SODA_CAN_BODY_MAX_Y_SCENE - SODA_CAN_BODY_MIN_Y_SCENE) * 0.80, // +0.664
+  minYM:
+    (SODA_CAN_BODY_MIN_Y_SCENE +
+      (SODA_CAN_BODY_MAX_Y_SCENE - SODA_CAN_BODY_MIN_Y_SCENE) * 0.25 -
+      SODA_CAN_MIN_Y_SCENE) *
+    METERS_PER_SCENE_UNIT,
+  maxYM:
+    (SODA_CAN_BODY_MIN_Y_SCENE +
+      (SODA_CAN_BODY_MAX_Y_SCENE - SODA_CAN_BODY_MIN_Y_SCENE) * 0.80 -
+      SODA_CAN_MIN_Y_SCENE) *
+    METERS_PER_SCENE_UNIT,
+} as const;
+
+export const SKIN_TIMING = {
+  dissolveCrossfadeSec: 0.5,
+  idleDisposeDelaySec: 10.0,
+  scanSweepPeriodSec: 6.0,
+  scanBandWidthM: 0.012,
+  idleSwayFreqAHz: 0.15,
+  idleSwayFreqBHz: 0.23,
+  idleSwayAmpDeg: 2.0,
+  blossomBreatheAmp: 0.015,
+  equipSequenceSec: 1.45,
+  recallSequenceSec: 0.65,
+  cartPulseSec: 0.9,
+  selectPulseSec: 0.55,
+} as const;
+
+/**
+ * All periodic skin shader & motion frequencies in Hz.
+ * Strictly capped below 3.0 Hz to avoid photosensitive flicker risk.
+ */
+export const SKIN_FREQUENCIES_HZ = {
+  scanSweep: 1 / SKIN_TIMING.scanSweepPeriodSec, // ~0.167 Hz
+  idleSwayA: SKIN_TIMING.idleSwayFreqAHz, // 0.15 Hz
+  idleSwayB: SKIN_TIMING.idleSwayFreqBHz, // 0.23 Hz
+  blossomBreathe: 0.18, // 0.18 Hz
+  sparkleTwinkle: 0.51, // ~0.51 Hz (omega ~3.20 rad/s)
+  thinFilmDrift: 0.01, // 0.01 Hz
+  strandWindX: 0.143, // ~0.9 rad/s
+  strandWindZ: 0.103, // ~0.65 rad/s
+} as const;
+
+export const MAX_SAFE_FLICKER_HZ = 3.0;
+
+/** Exact Y offsets mirrored from `setExplodedAmount` in `src/three/proceduralModels.ts`. */
+export const CAN_EXPLODE_OFFSETS = {
+  pullTabY: 0.75,
+  rivetY: 0.52,
+  topRimY: 0.38,
+  lidPlateY: 0.28,
+  shoulderY: 0.14,
+  bodyY: 0,
+  bottomChimeY: -0.34,
+} as const;
+
+export const SKIN_BUDGETS = {
+  maxTriangles: 25_000,
+  maxDrawCalls: 8,
+  desktopMaxPetals: 120,
+  mobileMaxPetals: 40,
+  reducedMaxPetals: 0,
+  minTrunkClearanceM: 0.0008, // 0.8 mm
+} as const;
+
+export const SKIN_PALETTE = {
+  sakuraWhite: '#FFFFFF',
+  sakuraPalePink: '#F9D3DE',
+  sakuraBlushPink: '#F4B6C8',
+  sakuraCoralLight: '#F26B4F',
+  sakuraCoralDeep: '#E4452F',
+  barkDark: '#4A3426',
+  barkHighlight: '#6B4A36',
+  rockBase: '#5A4A3E',
+  mossAccent: '#6E7B45',
+  holoRim: '#FFD9E4',
+  zeroLimeBody: '#0F2E8C',
+} as const;
+
+export function metersToScene(meters: number): number {
+  return meters * SCENE_UNITS_PER_METER;
+}
+
+export function sceneToMeters(sceneUnits: number): number {
+  return sceneUnits * METERS_PER_SCENE_UNIT;
+}
+
+export function canHeightMetersToSceneY(heightFromBaseM: number): number {
+  return SODA_CAN_MIN_Y_SCENE + heightFromBaseM * SCENE_UNITS_PER_METER;
+}
+
+export function sceneYToCanHeightMeters(sceneY: number): number {
+  return (sceneY - SODA_CAN_MIN_Y_SCENE) * METERS_PER_SCENE_UNIT;
+}

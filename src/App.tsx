@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FLAVORS,
   FLAVOR_ORDER,
@@ -12,7 +12,7 @@ import { useDining } from './dining/useDining';
 import { buildEffectiveMenu } from './dining/orders';
 import DiningPage, { type DiningSubRoute } from './dining/DiningPage';
 import { TABLES } from './dining/config';
-import SodaSceneCanvas, { type StorySceneControl } from './components/SodaSceneCanvas';
+import type { StorySceneControl } from './components/SodaSceneCanvas';
 import Header from './components/Header';
 import LandingView from './components/LandingView';
 import ScrollStoryView from './components/ScrollStoryView';
@@ -22,8 +22,26 @@ import IngredientCalloutOverlay, {
   type CalloutFrameUpdater,
 } from './components/IngredientCalloutOverlay';
 import { SectionDrawer, ShopModal, ContactModal } from './components/SectionDrawer';
+import {
+  ZERO_LIME_FLAVOR_ID,
+  getCatalogById,
+  getCatalogForItem,
+  getCatalogIds,
+  parseSkinFromUrlSearch,
+  readEquippedSkinId,
+  writeEquippedSkinId,
+  type SkinPerfSnapshot,
+} from './skins/catalog';
+import { createCardCanThumbnailDataUrl } from './three/proceduralTextures';
 
-type ViewMode = 'landing' | 'showcase' | 'dining' | 'story';
+const SodaSceneCanvas = lazy(() => import('./components/SodaSceneCanvas'));
+const SkinsPanel = lazy(() => import('./skins/SkinsPanel'));
+const SkinTurnaroundView = lazy(() => import('./skins/SkinTurnaroundView'));
+const SkinPerfOverlay = import.meta.env.DEV
+  ? lazy(() => import('./skins/SkinPerfOverlay'))
+  : null;
+
+type ViewMode = 'landing' | 'showcase' | 'dining' | 'story' | 'turnaround';
 
 interface ParsedRoute {
   viewMode: ViewMode;
@@ -68,6 +86,14 @@ function readInitialRoute(): ParsedRoute {
     return {
       viewMode: 'showcase',
       category: 'biryani',
+      storyFlavor: null,
+      dining: { role: 'customer', tableId: null },
+    };
+  }
+  if (lower === '#skin-turnaround') {
+    return {
+      viewMode: 'turnaround',
+      category: 'all',
       storyFlavor: null,
       dining: { role: 'customer', tableId: null },
     };
@@ -164,6 +190,20 @@ export default function App() {
   const [resetSignal, setResetSignal] = useState(0);
   const [shopOpen, setShopOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
+  const [skinsOpen, setSkinsOpen] = useState(false);
+  const [skinCartPulseSignal, setSkinCartPulseSignal] = useState(0);
+  const [skinPortraits, setSkinPortraits] = useState<Record<string, string>>({});
+  const [skinPerfStats, setSkinPerfStats] = useState<SkinPerfSnapshot | null>(null);
+  const [equippedSkins, setEquippedSkins] = useState<Partial<Record<FlavorId, string | null>>>(() => {
+    const validIds = getCatalogIds();
+    const urlSkin =
+      typeof window !== 'undefined'
+        ? parseSkinFromUrlSearch(window.location.search, validIds)
+        : null;
+    const savedBlue = readEquippedSkinId(ZERO_LIME_FLAVOR_ID, validIds);
+    const chosenBlue = urlSkin ?? savedBlue;
+    return chosenBlue ? { [ZERO_LIME_FLAVOR_ID]: chosenBlue } : {};
+  });
   const [cart, setCart] = useState<Partial<Record<FlavorId, number>>>({});
   const [sceneMounted, setSceneMounted] = useState(false);
 
@@ -300,13 +340,14 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (shopOpen) setShopOpen(false);
+      if (skinsOpen) setSkinsOpen(false);
+      else if (shopOpen) setShopOpen(false);
       else if (contactOpen) setContactOpen(false);
       else if (activeSection !== 'home') setActiveSection('home');
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [shopOpen, contactOpen, activeSection]);
+  }, [skinsOpen, shopOpen, contactOpen, activeSection]);
 
   const handleSelectFlavor = useCallback(
     (next: FlavorId, explicitDirection?: 1 | -1) => {
@@ -421,7 +462,60 @@ export default function App() {
       ...prev,
       [id]: (prev[id] ?? 0) + 1,
     }));
+    if (id === ZERO_LIME_FLAVOR_ID) {
+      setSkinCartPulseSignal((n) => n + 1);
+    }
   }, []);
+
+  const handleSelectSkin = useCallback((itemId: FlavorId, skinId: string | null) => {
+    setEquippedSkins((prev) => {
+      const next = { ...prev, [itemId]: skinId };
+      writeEquippedSkinId(itemId, skinId);
+      return next;
+    });
+  }, []);
+
+  const handleOpenTurnaround = useCallback(() => {
+    setSkinsOpen(false);
+    setViewMode('turnaround');
+    updateUrlHash('#skin-turnaround');
+  }, []);
+
+  const handleEquipFromTurnaround = useCallback(
+    (skinId: string | null) => {
+      handleSelectSkin(ZERO_LIME_FLAVOR_ID, skinId);
+      setShowcaseCategory('all');
+      setFlavor(ZERO_LIME_FLAVOR_ID);
+      setExploded(false);
+      setActiveSection('home');
+      setViewMode('showcase');
+      updateUrlHash('#showcase');
+    },
+    [handleSelectSkin]
+  );
+
+  const handleSkinPortraitsReady = useCallback((rendered: Record<string, string>) => {
+    setSkinPortraits((prev) => ({ ...prev, ...rendered }));
+  }, []);
+
+  const activeFlavorSkins = useMemo(() => getCatalogForItem(flavor), [flavor]);
+  const activeFlavorSkinId = equippedSkins[flavor] ?? null;
+  const activeFlavorSkinName = useMemo(
+    () => (activeFlavorSkinId ? getCatalogById(activeFlavorSkinId)?.name ?? null : null),
+    [activeFlavorSkinId]
+  );
+  const baseSkinThumb = useMemo(() => {
+    if (!skinsOpen || FLAVORS[flavor].category !== 'drinks') return undefined;
+    try {
+      return createCardCanThumbnailDataUrl(flavor);
+    } catch {
+      return undefined;
+    }
+  }, [skinsOpen, flavor]);
+  const equippedSkinCount = useMemo(
+    () => Object.values(equippedSkins).filter(Boolean).length,
+    [equippedSkins]
+  );
 
   const handleUpdateCartQuantity = useCallback((id: FlavorId, delta: number) => {
     setCart((prev) => {
@@ -451,35 +545,55 @@ export default function App() {
     viewMode === 'landing' ||
     viewMode === 'dining' ||
     viewMode === 'story' ||
+    viewMode === 'turnaround' ||
     activeSection !== 'home' ||
     shopOpen ||
-    contactOpen;
+    contactOpen ||
+    skinsOpen;
+
+  if (viewMode === 'turnaround') {
+    return (
+      <Suspense fallback={null}>
+        <SkinTurnaroundView
+          initialSkinId={equippedSkins[ZERO_LIME_FLAVOR_ID] ?? 'zero-lime-sakura-bonsai'}
+          onExit={handleReturnToLanding}
+          onEquipInShowcase={handleEquipFromTurnaround}
+        />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#090b10]">
       {sceneMounted && (
-        <SodaSceneCanvas
-          flavor={viewMode === 'dining' ? 'biriyani' : flavor}
-          viewMode={viewMode}
-          itemOrder={viewMode === 'dining' || viewMode === 'story' ? FLAVOR_ORDER : activeOrder}
-          entranceSignal={entranceSignal}
-          slideDirection={slideDirection}
-          tableView={viewMode === 'story' ? false : tableView}
-          autoSpin={viewMode === 'dining' || viewMode === 'story' ? false : autoSpin}
-          exploded={viewMode === 'dining' || viewMode === 'story' ? false : exploded}
-          botanicalsEnabled={botanicalsEnabled}
-          reduceEffects={reduceEffects}
-          resetSignal={resetSignal}
-          calloutUpdaterRef={calloutUpdaterRef}
-          storyControlRef={storyControlRef}
-          storyWakeRef={storyWakeRef}
-          containerClassName={
-            viewMode === 'story'
-              ? 'fixed inset-0 xl:inset-auto xl:top-[72px] xl:bottom-[48px] xl:left-[462px] xl:right-[290px] min-[1400px]:left-[548px] min-[1400px]:right-[340px] overflow-hidden z-20 pointer-events-auto'
-              : undefined
-          }
-          onSwitchingChange={setIsSwitching}
-        />
+        <Suspense fallback={null}>
+          <SodaSceneCanvas
+            flavor={viewMode === 'dining' ? 'biriyani' : flavor}
+            viewMode={viewMode}
+            itemOrder={viewMode === 'dining' || viewMode === 'story' ? FLAVOR_ORDER : activeOrder}
+            entranceSignal={entranceSignal}
+            slideDirection={slideDirection}
+            tableView={viewMode === 'story' ? false : tableView}
+            autoSpin={viewMode === 'dining' || viewMode === 'story' ? false : autoSpin}
+            exploded={viewMode === 'dining' || viewMode === 'story' ? false : exploded}
+            botanicalsEnabled={botanicalsEnabled}
+            reduceEffects={reduceEffects}
+            activeSkins={equippedSkins}
+            skinCartPulseSignal={skinCartPulseSignal}
+            resetSignal={resetSignal}
+            calloutUpdaterRef={calloutUpdaterRef}
+            storyControlRef={storyControlRef}
+            storyWakeRef={storyWakeRef}
+            containerClassName={
+              viewMode === 'story'
+                ? 'fixed inset-0 xl:inset-auto xl:top-[72px] xl:bottom-[48px] xl:left-[462px] xl:right-[290px] min-[1400px]:left-[548px] min-[1400px]:right-[340px] overflow-hidden z-20 pointer-events-auto'
+                : undefined
+            }
+            onSwitchingChange={setIsSwitching}
+            onSkinPortraitsReady={handleSkinPortraitsReady}
+            onSkinPerfUpdate={import.meta.env.DEV ? setSkinPerfStats : undefined}
+          />
+        </Suspense>
       )}
 
       <Header
@@ -554,6 +668,8 @@ export default function App() {
             slideDirection={slideDirection}
             paused={overlayPaused || exploded}
             exploded={exploded}
+            hasSkins={activeFlavorSkins.length > 0}
+            activeSkinName={activeFlavorSkinName}
             cartButtonRef={cartButtonRef}
             badgeRef={badgeRef}
             onSelectFlavor={handleSelectFlavor}
@@ -561,6 +677,7 @@ export default function App() {
             onToggleExploded={() => setExploded((v) => !v)}
             onLearnMore={() => setActiveSection('ingredients')}
             onOpenStory={() => handleOpenItemStory(flavor)}
+            onOpenSkins={() => setSkinsOpen(true)}
           />
         </>
       )}
@@ -583,13 +700,36 @@ export default function App() {
           exploded={exploded}
           botanicalsEnabled={botanicalsEnabled}
           reduceEffects={reduceEffects}
+          activeSkinCount={equippedSkinCount}
           onToggleTableView={() => setTableView((v) => !v)}
           onToggleAutoSpin={() => setAutoSpin((v) => !v)}
           onToggleExploded={() => setExploded((v) => !v)}
           onToggleBotanicals={() => setBotanicalsEnabled((v) => !v)}
           onToggleReduceEffects={() => setReduceEffects((v) => !v)}
+          onOpenSkins={() => setSkinsOpen(true)}
           onResetCamera={() => setResetSignal((n) => n + 1)}
         />
+      )}
+
+      {skinsOpen && (
+        <Suspense fallback={null}>
+          <SkinsPanel
+            open={skinsOpen}
+            flavor={flavor}
+            activeSkinId={activeFlavorSkinId}
+            portraits={skinPortraits}
+            baseThumbnailSrc={baseSkinThumb}
+            onSelectSkin={(skinId) => handleSelectSkin(flavor, skinId)}
+            onClose={() => setSkinsOpen(false)}
+            onOpenTurnaround={handleOpenTurnaround}
+          />
+        </Suspense>
+      )}
+
+      {SkinPerfOverlay && viewMode === 'showcase' && skinPerfStats?.activeSkinId && (
+        <Suspense fallback={null}>
+          <SkinPerfOverlay stats={skinPerfStats} />
+        </Suspense>
       )}
 
       <ShopModal
@@ -597,6 +737,8 @@ export default function App() {
         flavor={flavor}
         cart={cart}
         priceOverrides={dining.priceOverrides}
+        equippedSkins={equippedSkins}
+        skinPortraits={skinPortraits}
         onClose={() => setShopOpen(false)}
         onSelectFlavor={handleSelectFlavor}
         onAddToCart={handleAddToCart}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Sparkles } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { formatInr, getNextFlavorId } from '../three/sodaPhysics';
@@ -21,6 +21,8 @@ interface HeroOverlayProps {
   slideDirection: 1 | -1;
   paused: boolean;
   exploded: boolean;
+  hasSkins?: boolean;
+  activeSkinName?: string | null;
   cartButtonRef: RefObject<HTMLButtonElement | null>;
   badgeRef: RefObject<HTMLSpanElement | null>;
   onSelectFlavor: (flavor: FlavorId, direction: 1 | -1) => void;
@@ -28,6 +30,7 @@ interface HeroOverlayProps {
   onToggleExploded: () => void;
   onLearnMore: () => void;
   onOpenStory?: () => void;
+  onOpenSkins?: () => void;
 }
 
 interface TransitionVisualState {
@@ -69,9 +72,12 @@ interface CopyBlockProps {
   priceOverrides?: Partial<Record<FlavorId, number>>;
   interactive: boolean;
   hasStoryAction?: boolean;
+  hasSkinsAction?: boolean;
+  activeSkinName?: string | null;
   onShopNow?: () => void;
   onLearnMore?: () => void;
   onOpenStory?: () => void;
+  onOpenSkins?: () => void;
 }
 
 function SlideCopyContent({
@@ -79,9 +85,12 @@ function SlideCopyContent({
   priceOverrides,
   interactive,
   hasStoryAction = false,
+  hasSkinsAction = false,
+  activeSkinName,
   onShopNow,
   onLearnMore,
   onOpenStory,
+  onOpenSkins,
 }: CopyBlockProps) {
   const item = FLAVORS[flavor];
   const HeadingTag = interactive ? 'h1' : 'div';
@@ -103,28 +112,58 @@ function SlideCopyContent({
         <span className="block">{item.heroLines[1]}</span>
       </HeadingTag>
 
-      {/* Return to Scroll Story action centered between item name and Add to cart row */}
-      {hasStoryAction &&
-        (interactive ? (
-          <button
-            type="button"
-            onClick={onOpenStory}
-            data-testid="showcase-back-to-story-btn"
-            aria-label="Return to Scroll Story mode"
-            className="pointer-events-auto mt-3 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-black/55 hover:bg-black/80 border [border-style:ridge] border-white/18 hover:border-[#d9a86c]/70 px-3 py-1 text-[11px] font-semibold tracking-[0.04em] text-white/90 hover:text-white transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c] motion-reduce:transition-none"
-          >
-            <ArrowLeft className="w-3 h-3 text-[#e8be84]" aria-hidden="true" />
-            <span>Scroll Story</span>
-          </button>
-        ) : (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none mt-3 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-black/55 border [border-style:ridge] border-white/18 px-3 py-1 text-[11px] font-semibold tracking-[0.04em] text-white/90"
-          >
-            <ArrowLeft className="w-3 h-3 text-[#e8be84]" aria-hidden="true" />
-            <span>Scroll Story</span>
-          </span>
-        ))}
+      {/* Return to Scroll Story & optional Holo Skins action centered between item name and Add to cart row */}
+      {(hasStoryAction || hasSkinsAction) && (
+        <div className="mt-3 flex items-center justify-center gap-2">
+          {hasStoryAction &&
+            (interactive ? (
+              <button
+                type="button"
+                onClick={onOpenStory}
+                data-testid="showcase-back-to-story-btn"
+                aria-label="Return to Scroll Story mode"
+                className="pointer-events-auto inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-black/55 hover:bg-black/80 border [border-style:ridge] border-white/18 hover:border-[#d9a86c]/70 px-3 py-1 text-[11px] font-semibold tracking-[0.04em] text-white/90 hover:text-white transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c] motion-reduce:transition-none"
+              >
+                <ArrowLeft className="w-3 h-3 text-[#e8be84]" aria-hidden="true" />
+                <span>Scroll Story</span>
+              </button>
+            ) : (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-black/55 border [border-style:ridge] border-white/18 px-3 py-1 text-[11px] font-semibold tracking-[0.04em] text-white/90"
+              >
+                <ArrowLeft className="w-3 h-3 text-[#e8be84]" aria-hidden="true" />
+                <span>Scroll Story</span>
+              </span>
+            ))}
+
+          {hasSkinsAction &&
+            (interactive ? (
+              <button
+                type="button"
+                onClick={onOpenSkins}
+                data-testid="showcase-skins-btn"
+                aria-label={`Open Holo Skins for ${item.name}`}
+                className={`pointer-events-auto inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold tracking-[0.04em] transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F4B6C8] motion-reduce:transition-none ${
+                  activeSkinName
+                    ? 'bg-[#F4B6C8]/22 hover:bg-[#F4B6C8]/32 border-[#F4B6C8]/65 text-[#FFEFF4]'
+                    : 'bg-black/55 hover:bg-black/80 border-white/20 hover:border-[#F4B6C8]/60 text-white/90 hover:text-white'
+                }`}
+              >
+                <Sparkles className="w-3 h-3 text-[#F4B6C8]" aria-hidden="true" />
+                <span>{activeSkinName ? `Skins · ${activeSkinName}` : 'Skins'}</span>
+              </button>
+            ) : (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-black/55 border border-white/20 px-3 py-1 text-[11px] font-semibold tracking-[0.04em] text-white/90"
+              >
+                <Sparkles className="w-3 h-3 text-[#F4B6C8]" aria-hidden="true" />
+                <span>Skins</span>
+              </span>
+            ))}
+        </div>
+      )}
 
       {/* Two signature Nocturne pill CTA buttons */}
       <div
@@ -178,6 +217,8 @@ export default function HeroOverlay({
   slideDirection,
   paused,
   exploded,
+  hasSkins = false,
+  activeSkinName,
   cartButtonRef,
   badgeRef,
   onSelectFlavor,
@@ -185,6 +226,7 @@ export default function HeroOverlay({
   onToggleExploded,
   onLearnMore,
   onOpenStory,
+  onOpenSkins,
 }: HeroOverlayProps) {
   const thumbnails = useMemo<Record<FlavorId, string>>(
     () => ({
@@ -707,9 +749,12 @@ export default function HeroOverlay({
                 priceOverrides={priceOverrides}
                 interactive={true}
                 hasStoryAction={Boolean(onOpenStory)}
+                hasSkinsAction={hasSkins && Boolean(onOpenSkins)}
+                activeSkinName={activeSkinName}
                 onShopNow={handleShopNow}
                 onLearnMore={onLearnMore}
                 onOpenStory={onOpenStory}
+                onOpenSkins={onOpenSkins}
               />
             </div>
           </div>
