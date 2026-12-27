@@ -315,6 +315,28 @@ test('Petal particles enforce pool cap, determinism, analytic terminal speed, an
   );
 });
 
+test('Falling sakura spawns include all 4 atlas variants, whole mini-blossoms, and foreground depth', () => {
+  const pool = createPetalPool(500, 1337);
+  const variantCounts = [0, 0, 0, 0];
+  let foregroundCount = 0;
+
+  for (let i = 0; i < 500; i++) {
+    assert.equal(spawnPetalAtCrown(pool, 0.04), true);
+    const p = pool.particles[i];
+    assert.ok(p.variantIndex >= 0 && p.variantIndex <= 3);
+    assert.ok(Number.isFinite(p.flutterPhase) && p.flutterPhase >= 0 && p.flutterPhase <= Math.PI * 2);
+    variantCounts[p.variantIndex]++;
+    if (p.z > 0.02) foregroundCount++;
+  }
+
+  for (let v = 0; v < 4; v++) {
+    assert.ok(variantCounts[v] > 20, `Expected variant ${v} to spawn frequently, got ${variantCounts[v]}`);
+  }
+  const wholeRatio = variantCounts[3] / 500;
+  assert.ok(wholeRatio >= 0.07 && wholeRatio <= 0.22, `Expected ~13% whole mini-blossoms, got ${(wholeRatio * 100).toFixed(1)}%`);
+  assert.ok(foregroundCount >= 120, `Expected substantial foreground petal spawns (z > 0.02m), got ${foregroundCount}`);
+});
+
 // ---------------------------------------------------------------------------
 // 5. State Machine
 // ---------------------------------------------------------------------------

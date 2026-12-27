@@ -131,6 +131,10 @@ export const SKIN_FREQUENCIES_HZ = {
   thinFilmDrift: 0.01, // 0.01 Hz
   strandWindX: 0.143, // ~0.9 rad/s
   strandWindZ: 0.103, // ~0.65 rad/s
+  petalFlutter: 1.45, // gentle edge flex wave (< 3 Hz)
+  petalShimmer: 0.42, // slow pearlescent sheen shift (< 3 Hz)
+  breezeSweep: 0.095, // sweeping diagonal wind cycle (~10.5 s period)
+  bokehTwinkle: 0.34, // dreamy soft ambient mote pulse (~3 s period)
 } as const;
 
 export const MAX_SAFE_FLICKER_HZ = 3.0;

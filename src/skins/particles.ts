@@ -34,6 +34,8 @@ export interface PetalParticle {
   maxLifeSec: number;
   restTimeSec: number;
   tintIndex: number;
+  variantIndex: number; // 0-2 = single notched/slender/ivory petal, 3 = whole 5-petal mini blossom
+  flutterPhase: number;
   opacity: number;
 }
 
@@ -193,6 +195,8 @@ export function createPetalPool(
       maxLifeSec: 8,
       restTimeSec: 0,
       tintIndex: 0,
+      variantIndex: 0,
+      flutterPhase: 0,
       opacity: 0,
     });
   }
@@ -217,36 +221,73 @@ export function spawnPetalAtCrown(
 
   const r = pool.rng;
   const angle = r() * Math.PI * 2;
-  const radM = 0.012 + r() * 0.042;
-  const oxM = customOriginM ? customOriginM.x : Math.sin(angle) * radM;
-  const oyM = customOriginM ? customOriginM.y : 0.132 + r() * 0.036;
-  const ozM = customOriginM ? customOriginM.z : Math.cos(angle) * radM - 0.005;
+  const zoneRoll = r();
 
-  const nx0 = (r() - 0.5) * 0.65;
-  const ny0 = 0.78 + r() * 0.2;
-  const nz0 = (r() - 0.5) * 0.65;
+  let oxM = 0;
+  let oyM = 0;
+  let ozM = 0;
+
+  if (customOriginM) {
+    oxM = customOriginM.x;
+    oyM = customOriginM.y;
+    ozM = customOriginM.z;
+  } else if (zoneRoll < 0.36) {
+    // Sweeping upper-left & left wing shedding across the front/side of the can
+    oxM = -0.064 + r() * 0.046;
+    oyM = 0.128 + r() * 0.042;
+    ozM = -0.014 + r() * 0.062;
+  } else if (zoneRoll < 0.68) {
+    // Sweeping upper-right & cascading right canopy edge
+    oxM = 0.014 + r() * 0.052;
+    oyM = 0.120 + r() * 0.048;
+    ozM = -0.012 + r() * 0.058;
+  } else if (zoneRoll < 0.84) {
+    // Lower accent pads peeking past the flanks of the can
+    const side = r() < 0.5 ? -1 : 1;
+    oxM = side * (0.036 + r() * 0.022);
+    oyM = (side > 0 ? 0.072 : 0.046) + (r() - 0.5) * 0.018;
+    ozM = -0.018 + r() * 0.052;
+  } else {
+    // Upper apex crown shedding gently forward for layered depth
+    const radM = 0.008 + r() * 0.032;
+    oxM = Math.sin(angle) * radM;
+    oyM = 0.146 + r() * 0.032;
+    ozM = 0.008 + r() * 0.048;
+  }
+
+  // Natural tumbling start normal
+  const nx0 = (r() - 0.5) * 1.1;
+  const ny0 = 0.45 + r() * 0.55;
+  const nz0 = (r() - 0.5) * 1.1;
   const nLen = Math.hypot(nx0, ny0, nz0) || 1;
+
+  // ~13% whole 5-petal mini cherry blossoms drifting & spinning slowly!
+  const vRoll = r();
+  const variantIndex = vRoll < 0.13 ? 3 : vRoll < 0.46 ? 0 : vRoll < 0.74 ? 1 : 2;
+  const isWholeBlossom = variantIndex === 3;
 
   slot.active = true;
   slot.sleeping = false;
   slot.x = oxM;
   slot.y = oyM;
   slot.z = ozM;
-  slot.vx = Math.sin(angle) * burstVelocityMps * (0.4 + r() * 0.8);
-  slot.vy = burstVelocityMps * (0.2 + r() * 0.55);
-  slot.vz = Math.cos(angle) * burstVelocityMps * (0.4 + r() * 0.8);
+  slot.vx = Math.sin(angle) * burstVelocityMps * (0.45 + r() * 0.85) + 0.012;
+  slot.vy = burstVelocityMps * (0.12 + r() * 0.52);
+  slot.vz = Math.cos(angle) * burstVelocityMps * (0.35 + r() * 0.75);
   slot.nx = nx0 / nLen;
   slot.ny = ny0 / nLen;
   slot.nz = nz0 / nLen;
-  slot.pitchVel = (r() - 0.5) * 2.2;
-  slot.rollVel = (r() - 0.5) * 2.2;
+  slot.pitchVel = (r() - 0.5) * 2.8;
+  slot.rollVel = (r() - 0.5) * 2.8;
   slot.yaw = r() * Math.PI * 2;
-  slot.yawVel = (r() - 0.5) * 1.4;
-  slot.scale = 0.78 + r() * 0.5;
+  slot.yawVel = isWholeBlossom ? (r() < 0.5 ? -1 : 1) * (0.85 + r() * 1.25) : (r() - 0.5) * 2.4;
+  slot.scale = isWholeBlossom ? 1.28 + r() * 0.42 : 0.86 + r() * 0.62;
   slot.ageSec = 0;
-  slot.maxLifeSec = 6.0 + r() * 4.0;
+  slot.maxLifeSec = 5.5 + r() * 4.0;
   slot.restTimeSec = 0;
   slot.tintIndex = Math.floor(r() * 4);
+  slot.variantIndex = variantIndex;
+  slot.flutterPhase = r() * Math.PI * 2;
   slot.opacity = 1;
   return true;
 }
@@ -304,18 +345,22 @@ export function stepSinglePetal(
 
   if (p.sleeping) return;
 
-  // Ambient curl-noise wind + slight thermal updraft hugging the chilled can
+  // Ambient curl-noise wind + graceful sweeping diagonal breeze + soft thermal updraft
   let wx = 0;
   let wy = 0;
   let wz = 0;
   if (enableWind) {
     const curl = evaluateCurlNoiseWind(p.x, p.y, p.z, timeSec, params.windStrengthMps);
-    wx = curl.x;
-    wy = curl.y;
-    wz = curl.z;
+    // Slow sweeping cross-breeze (~0.095 Hz) so petals glide cinematically across the can
+    const breezeCycle = Math.sin(timeSec * Math.PI * 2 * 0.095);
+    const gust = 0.022 + 0.028 * (breezeCycle * 0.5 + 0.5);
+    const swirlZ = Math.cos(timeSec * Math.PI * 2 * 0.072 + p.y * 8.0) * 0.016;
+    wx = curl.x * 1.15 + gust * (0.6 + 0.4 * Math.sin(p.flutterPhase + p.y * 12));
+    wy = curl.y * 1.1;
+    wz = curl.z * 1.1 + swirlZ;
     const radialM = Math.hypot(p.x, p.z);
-    if (radialM < 0.08 && p.y > 0.0 && p.y < 0.16) {
-      wy += params.updraftStrengthMps * (1 - radialM / 0.08);
+    if (radialM < 0.088 && p.y > 0.0 && p.y < 0.175) {
+      wy += params.updraftStrengthMps * 1.3 * (1 - radialM / 0.088);
     }
   }
 
@@ -398,19 +443,25 @@ export function stepSinglePetal(
   p.y += p.vy * dt;
   p.z += p.vz * dt;
 
-  // Gentle flutter rocking torque toward falling-flat attitude
+  // Expressive falling-leaf fluttering & slip-coupled banking roll/pitch
   if (enableWind) {
-    const flutter = Math.sin(timeSec * 3.4 + p.yaw * 2.0) * 1.4;
-    p.pitchVel += (-p.nx * 5.0 + flutter - p.pitchVel * 2.4) * dt;
-    p.rollVel += (-p.nz * 5.0 + Math.cos(timeSec * 2.9 + p.yaw) * 1.2 - p.rollVel * 2.4) * dt;
+    const isBlossom = p.variantIndex === 3;
+    const phase = p.flutterPhase + timeSec * (isBlossom ? 1.85 : 2.95);
+    const flutterX = Math.sin(phase) * (isBlossom ? 1.35 : 2.8) + p.vx * 6.5;
+    const flutterZ = Math.cos(phase * 0.87 + 0.9) * (isBlossom ? 1.2 : 2.5) + p.vz * 6.5;
+    p.pitchVel += (-p.nx * 3.8 + flutterX - p.pitchVel * 2.15) * dt;
+    p.rollVel += (-p.nz * 3.8 + flutterZ - p.rollVel * 2.15) * dt;
     p.nx += p.pitchVel * dt;
     p.nz += p.rollVel * dt;
-    p.ny += (1.0 - p.ny) * 2.2 * dt;
+    // Allow occasional graceful petal tumble-flips instead of rigidly facing +Y
+    const targetNy = isBlossom ? 0.88 : 0.65 + 0.35 * Math.cos(phase * 0.55);
+    p.ny += (targetNy - p.ny) * 1.9 * dt;
     const rn = Math.hypot(p.nx, p.ny, p.nz) || 1;
     p.nx /= rn;
     p.ny /= rn;
     p.nz /= rn;
-    p.yaw += p.yawVel * dt;
+    // Subtle spiral yaw flutter tied to horizontal slip
+    p.yaw += (p.yawVel + Math.sin(phase * 0.7) * (isBlossom ? 0.45 : 0.85)) * dt;
   }
 
   if (enableCollisions) {

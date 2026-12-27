@@ -4,10 +4,10 @@
  * around the back of the can, keeping the front ±55° label completely unobstructed.
  *
  * Budgets:
- * - Triangles: ~11,500 (LOD0), ~5,200 (LOD1) — budget <= 25,000
- * - Draw calls: <= 8 (merged woody+rock base = 1, instanced blossoms = 1,
- *   hanging strands = 1, falling petals = 1, holo foil collar + base = 2,
- *   intro/cart pulse ring = 1 -> max 7 draw calls!)
+ * - Triangles: ~13,500 (LOD0), ~6,400 (LOD1) — budget <= 25,000
+ * - Draw calls: <= 8 (rocky base = 1, merged woody = 1, instanced blossoms = 1,
+ *   hanging strands = 1, falling 3D petals = 1, holo foil bands = 1,
+ *   intro/cart pulse ring = 1, ambient bokeh pollen motes = 1 -> 8 draw calls!)
  */
 
 import * as THREE from 'three';
@@ -73,7 +73,8 @@ function buildTaperedTubeGeometry(
   baseColorHex: string,
   highlightHex: string,
   roughNoiseAmp = 0.08,
-  rng?: () => number
+  rng?: () => number,
+  baseFluteAmp = 0.0
 ): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(points.map(toVec3));
   const frames = curve.computeFrenetFrames(tubularSegments, false);
@@ -99,6 +100,11 @@ function buildTaperedTubeGeometry(
     const N = frames.normals[i];
     const B = frames.binormals[i];
     const baseR = sampleRadius(t);
+    const fluteWeight = baseFluteAmp > 0 ? Math.exp(-t * 6.5) * baseFluteAmp : 0;
+
+    // Ping-pong V strictly inside top bark band [0.55..0.95] so zero bleed into stone band
+    const ping = Math.abs(((t * 2.2) % 2) - 1);
+    const vCoord = 0.55 + ping * 0.40;
 
     for (let j = 0; j <= radialSegments; j++) {
       const u = j / radialSegments;
@@ -106,23 +112,26 @@ function buildTaperedTubeGeometry(
       const cosT = Math.cos(theta);
       const sinT = Math.sin(theta);
 
-      // Subtle organic gnarl bump without NaN risk
+      // Sculptural fluted bark grain + organic nebari root-flare ridges near base
+      const flute = fluteWeight * Math.sin(theta * 5 + t * 5.0);
       const ripple =
         1 +
+        flute +
         Math.sin(theta * 3 + t * 14.0) * roughNoiseAmp +
         Math.cos(theta * 5 - t * 9.0) * roughNoiseAmp * 0.45 +
         (rng ? (rng() - 0.5) * roughNoiseAmp * 0.25 : 0);
-      const r = Math.max(0.004, baseR * ripple);
+      const r = Math.max(0.003, baseR * ripple);
 
       const vx = p.x + r * (cosT * N.x + sinT * B.x);
       const vy = p.y + r * (cosT * N.y + sinT * B.y);
       const vz = p.z + r * (cosT * N.z + sinT * B.z);
 
       positions.push(vx, vy, vz);
-      uvs.push(u * 1.4, t * 3.2);
+      uvs.push(u * 1.4, vCoord);
 
-      // Slight vertical & ridge color modulation
-      const blend = Math.max(0, Math.min(1, 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(theta * 2 + t * 6))));
+      // Deeper crevice darkening in bark valleys, warm highlight on ridges
+      const ridge = 0.5 + 0.5 * Math.sin(theta * 2 + t * 6 + flute * 3.0);
+      const blend = Math.max(0, Math.min(1, 0.2 + 0.65 * ridge));
       tmpColor.copy(cBase).lerp(cHigh, blend);
       colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
@@ -150,23 +159,28 @@ function buildTaperedTubeGeometry(
 }
 
 /**
- * Irregular noise-displaced rocky base disc sitting beneath the can punt
- * with moss accents (#6E7B45) painted directly into vertex colors.
+ * Low, organic, rounded-edge dark stone/earth slab sitting beneath the can punt
+ * matching the rough hand-sculpted miniature bonsai base in the reference photo.
+ * Uses planar top-projected UVs strictly inside the gritty stone band [0.04..0.46].
  */
 function buildRockyBaseGeometry(
   radiusScene: number,
   heightScene: number
 ): THREE.BufferGeometry {
-  const geo = new THREE.CylinderGeometry(radiusScene * 0.94, radiusScene * 1.04, heightScene, 36, 4);
-  // Position so top sits right under the can punt (SODA_CAN_MIN_Y_SCENE)
-  geo.translate(0, SODA_CAN_MIN_Y_SCENE - heightScene * 0.48, 0);
+  const geo = new THREE.CylinderGeometry(radiusScene * 0.90, radiusScene * 1.04, heightScene, 48, 6);
+  // Sit flush beneath can punt (bottom slightly recessed below ground rim)
+  geo.translate(0, SODA_CAN_MIN_Y_SCENE - heightScene * 0.45, 0);
 
   const pos = geo.attributes.position;
+  const uvAttr = geo.attributes.uv;
   const colAttr = new Float32Array(pos.count * 3);
-  const cRock = new THREE.Color(SKIN_PALETTE.rockBase);
-  const cDark = new THREE.Color('#392d25');
-  const cMoss = new THREE.Color(SKIN_PALETTE.mossAccent);
+  const cRock = new THREE.Color('#564a40');
+  const cDark = new THREE.Color('#2c241e');
+  const cPebble = new THREE.Color('#6c5e51');
+  const cMoss = new THREE.Color('#566037');
   const tmp = new THREE.Color();
+
+  const yBottom = SODA_CAN_MIN_Y_SCENE - heightScene * 0.95;
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -174,34 +188,57 @@ function buildRockyBaseGeometry(
     const z = pos.getZ(i);
     const angle = Math.atan2(z, x);
     const radial = Math.hypot(x, z);
-    const normR = radial / Math.max(0.001, radiusScene);
+    const normR = Math.min(1.2, radial / Math.max(0.001, radiusScene));
+    const hNorm = Math.max(0, Math.min(1, (y - yBottom) / Math.max(0.001, heightScene)));
 
-    // Organic craggy rock rim & undulating top lip
+    // Organic craggy oval outline & softly rounded dome shoulder (no stiff hockey-puck bevel!)
     const rimNoise =
-      Math.sin(angle * 5.0) * 0.045 +
-      Math.cos(angle * 9.0 + 0.7) * 0.03 +
-      Math.sin(angle * 13.0 - 0.4) * 0.018;
-    const scaleR = 1 + rimNoise * Math.min(1, normR);
+      Math.sin(angle * 3.0 + 0.4) * 0.042 +
+      Math.cos(angle * 7.0 - 0.8) * 0.028 +
+      Math.sin(angle * 13.0 + 1.1) * 0.015;
+    // Slight soft shoulder roll at top edge
+    const edgeRound = hNorm > 0.65 && normR > 0.72 ? (hNorm - 0.65) * 0.14 : 0;
+    const scaleR = (1 + rimNoise * Math.min(1, normR)) * (1 - edgeRound);
     const nx = x * scaleR;
     const nz = z * scaleR;
 
-    const topBias = Math.max(0, Math.min(1, (y - (SODA_CAN_MIN_Y_SCENE - heightScene)) / Math.max(0.001, heightScene)));
-    // Slight mounding around the trunk side (-Z back-left)
-    const trunkSide = Math.max(0, Math.min(1, (-nz / Math.max(0.001, radiusScene) + 0.35) * 0.75));
-    const ny =
-      y +
-      topBias *
-        (Math.sin(angle * 7.0) * 0.015 + Math.cos(angle * 4.0) * 0.01 + trunkSide * 0.03);
+    // Gentle soil mound rising subtly beneath the back-left trunk/root flare
+    const moundBias = Math.max(
+      0,
+      Math.min(1, ((-nz - nx * 0.35) / Math.max(0.001, radiusScene) + 0.25) * 0.8)
+    );
+    const pebbly =
+      Math.sin(nx * 14.0 + nz * 11.0) * 0.008 +
+      Math.cos(nx * 23.0 - nz * 19.0) * 0.004;
+    const topLip =
+      hNorm > 0.2
+        ? hNorm * (pebbly + moundBias * 0.042 * (1 - Math.max(0, normR - 0.65)))
+        : 0;
+    const ny = y + topLip;
 
     pos.setXYZ(i, nx, ny, nz);
 
+    // Map UV strictly inside gritty mineral stone band (v in [0.05, 0.45])
+    const uStone = (nx / (radiusScene * 2.2)) + 0.5;
+    const vStone = 0.06 + Math.max(0, Math.min(1, nz / (radiusScene * 2.2) + 0.5)) * 0.38;
+    uvAttr.setXY(i, uStone, vStone);
+
+    // Natural dark earthy shading with restrained olive moss tucked near back roots
+    const crevice = 0.5 + 0.5 * Math.sin(angle * 9.0 + nx * 12.0);
+    tmp.copy(cDark).lerp(cRock, Math.max(0, Math.min(1, 0.3 + hNorm * 0.58 + crevice * 0.18)));
+    if (normR > 0.78 && hNorm > 0.35 && crevice > 0.68) {
+      tmp.lerp(cPebble, 0.32);
+    }
     const mossMask =
-      topBias > 0.65 && normR > 0.42
-        ? Math.max(0, Math.sin(angle * 3.0 + 1.2) * 0.55 + Math.cos(angle * 7.0) * 0.35)
+      hNorm > 0.58 && moundBias > 0.38 && normR > 0.45
+        ? Math.max(0, Math.sin(angle * 4.0 + 1.0) * 0.45 + Math.cos(angle * 8.0) * 0.3)
         : 0;
-    tmp.copy(cDark).lerp(cRock, Math.max(0, Math.min(1, 0.35 + topBias * 0.65)));
-    if (mossMask > 0.18) {
-      tmp.lerp(cMoss, Math.min(0.82, mossMask));
+    if (mossMask > 0.25) {
+      tmp.lerp(cMoss, Math.min(0.45, mossMask * 0.55));
+    }
+    // Contact darkening directly beneath can rim
+    if (hNorm > 0.7 && normR < 0.76) {
+      tmp.multiplyScalar(0.76);
     }
     colAttr[i * 3] = tmp.r;
     colAttr[i * 3 + 1] = tmp.g;
@@ -215,18 +252,62 @@ function buildRockyBaseGeometry(
 }
 
 /**
- * Create a thin curved card geometry mapped to one quadrant of the 2x2 blossom atlas.
- * Using `PlaneGeometry(w, h, 2, 2)` gently cupped adds parallax volume from every angle.
+ * Create a volumetric crossed double-card tuft (2 gently cupped quads intersecting
+ * at ~70° = 4 triangles per instance!) so blossom clouds read fluffy and lush
+ * from EVERY viewing angle with zero disappearing edge-on paper planes!
  */
 function buildBlossomCardGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.PlaneGeometry(1, 1, 2, 2);
+  const buildCupped = (rotY: number, tiltX: number): THREE.BufferGeometry => {
+    const q = new THREE.PlaneGeometry(1, 1, 1, 1);
+    q.rotateX(tiltX);
+    q.rotateY(rotY);
+    return q.toNonIndexed();
+  };
+  const a = buildCupped(0, 0.18);
+  const b = buildCupped(1.22, -0.22); // ~70° cross angle
+  const merged = mergeGeometries([a, b], false);
+  a.dispose();
+  b.dispose();
+  if (!merged) {
+    return new THREE.PlaneGeometry(1, 1);
+  }
+  merged.computeVertexNormals();
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+/**
+ * Build a sculpted 3D cupped, arched, and subtly twisted sakura petal (4x4 = 32 tris).
+ * Looks organic from every tumbling angle — never flat paper shards.
+ */
+function buildSculptedPetalGeometry(): THREE.BufferGeometry {
+  const w = 0.0135 * SCENE_UNITS_PER_METER;
+  const h = 0.0165 * SCENE_UNITS_PER_METER;
+  const geo = new THREE.PlaneGeometry(w, h, 4, 4);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
-    const r2 = Math.max(0, Math.min(1, x * x + y * y));
-    pos.setZ(i, (0.25 - r2) * 0.22);
+    const nx = x / (w * 0.5); // [-1, 1] lateral
+    const ny = y / (h * 0.5); // [-1, 1] stem claw -> notched tip
+
+    // Natural saucer cupping across width
+    const cup = 0.0022 * SCENE_UNITS_PER_METER * (nx * nx);
+    // Gentle longitudinal S-arch
+    const arch =
+      0.0013 * SCENE_UNITS_PER_METER * Math.sin(ny * 1.45) -
+      0.00065 * SCENE_UNITS_PER_METER * (ny * ny);
+    // Subtle upturned notched-tip curl
+    const tipCurl =
+      ny > 0.35
+        ? 0.00125 * SCENE_UNITS_PER_METER * Math.pow((ny - 0.35) / 0.65, 2) * (1 - 0.32 * nx * nx)
+        : 0;
+    // Slight diagonal wind-caught twist
+    const twist = 0.00085 * SCENE_UNITS_PER_METER * nx * ny;
+
+    pos.setZ(i, cup + arch + tipCurl + twist);
   }
+  geo.rotateX(-Math.PI / 2); // Align broadside face normal with +Y
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
   return geo;
@@ -234,7 +315,7 @@ function buildBlossomCardGeometry(): THREE.BufferGeometry {
 
 /**
  * Build a 2x2 atlas quadrant UV offset attribute so one InstancedMesh displays all
- * 4 unique frosted blossom tufts in a single draw call.
+ * 4 unique feathery sakura tufts in a single draw call with soft cloud wrap lighting.
  */
 function createAtlasUvMaterial(
   blossomAtlas: THREE.CanvasTexture,
@@ -242,15 +323,15 @@ function createAtlasUvMaterial(
 ): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({
     map: blossomAtlas,
-    alphaTest: 0.28,
+    alphaTest: 0.22,
     side: THREE.DoubleSide,
-    roughness: 0.78,
+    roughness: 0.88,
     metalness: 0.0,
-    emissive: new THREE.Color('#3a1520'),
-    emissiveIntensity: 0.08,
+    emissive: new THREE.Color('#fff2f6'),
+    emissiveIntensity: 0.015,
   });
 
-  mat.customProgramCacheKey = () => 'sakura-blossom-card-v2';
+  mat.customProgramCacheKey = () => 'sakura-blossom-card-v4';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uDissolve = uDissolve;
     shader.vertexShader = shader.vertexShader
@@ -259,7 +340,8 @@ function createAtlasUvMaterial(
         `#include <common>
         attribute vec2 aAtlasOffset;
         varying vec2 vAtlasUv;
-        varying float vCardHeightNorm;`
+        varying float vCardHeightNorm;
+        varying float vCardUp;`
       )
       .replace(
         '#include <uv_vertex>',
@@ -273,10 +355,12 @@ function createAtlasUvMaterial(
         #ifdef USE_INSTANCING
           vec4 instWorld = instanceMatrix * vec4(transformed, 1.0);
           float h = instWorld.y + 2.65;
+          vCardUp = clamp((instWorld.y - 0.1) * 0.65 + 0.5, 0.0, 1.0);
         #else
           float h = transformed.y + 1.28;
+          vCardUp = clamp(transformed.y * 0.5 + 0.5, 0.0, 1.0);
         #endif
-        vCardHeightNorm = clamp(h / 4.2 + (instSeed - 0.5) * 0.08, 0.0, 1.0);`
+        vCardHeightNorm = clamp(h / 4.3 + (instSeed - 0.5) * 0.08, 0.0, 1.0);`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -285,7 +369,8 @@ function createAtlasUvMaterial(
         `#include <common>
         uniform float uDissolve;
         varying vec2 vAtlasUv;
-        varying float vCardHeightNorm;`
+        varying float vCardHeightNorm;
+        varying float vCardUp;`
       )
       .replace(
         '#include <map_fragment>',
@@ -298,11 +383,15 @@ function createAtlasUvMaterial(
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-        // Balanced backlit petal translucency preserving pink blush & coral-red flecks
+        // Soft cotton-cloud subsurface wrap lighting: snowy white crown tops,
+        // gentle blush shadow pockets underneath, vivid coral-red flecks intact!
+        float crownLift = mix(0.82, 1.04, vCardUp);
         float blossomEdge = (uDissolve < 0.999 && uDissolve > 0.001)
           ? smoothstep(0.08, 0.0, abs(vCardHeightNorm - uDissolve))
           : 0.0;
-        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.14, 0.10, 0.12) + vec3(1.0, 0.85, 0.9) * blossomEdge * 1.1;`
+        reflectedLight.directDiffuse = reflectedLight.directDiffuse * crownLift
+          + diffuseColor.rgb * mix(vec3(0.05, 0.04, 0.045), vec3(0.12, 0.10, 0.11), vCardUp)
+          + vec3(1.0, 0.88, 0.92) * blossomEdge * 1.1;`
       );
   };
 
@@ -391,9 +480,9 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
       vertexColors: true,
       map: textures.barkAlbedo,
       bumpMap: textures.barkBump,
-      bumpScale: 0.024,
-      roughness: 0.92,
-      metalness: 0.04,
+      bumpScale: 0.036,
+      roughness: 0.97,
+      metalness: 0.02,
       transparent: true,
       opacity: 1,
     });
@@ -407,12 +496,13 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
         buildTaperedTubeGeometry(
           skeleton.trunkPoints,
           skeleton.trunkRadii,
-          44,
-          12,
-          SKIN_PALETTE.barkDark,
-          SKIN_PALETTE.barkHighlight,
+          52,
+          14,
+          '#332217',
+          '#61422f',
           0.11,
-          rng
+          rng,
+          0.16 // sculptural fluted nebari flare!
         )
       )
     );
@@ -424,9 +514,25 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
             br.radii,
             18,
             8,
-            SKIN_PALETTE.barkDark,
-            SKIN_PALETTE.barkHighlight,
+            '#332217',
+            '#5e402d',
             0.09,
+            rng
+          )
+        )
+      );
+    }
+    for (const tw of skeleton.twigs) {
+      woodyParts.push(
+        normalizeForMerge(
+          buildTaperedTubeGeometry(
+            tw.points,
+            tw.radii,
+            10,
+            6,
+            '#2b1c13',
+            '#4f3525',
+            0.07,
             rng
           )
         )
@@ -438,10 +544,10 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
           buildTaperedTubeGeometry(
             rt.points,
             rt.radii,
-            12,
+            14,
             8,
-            SKIN_PALETTE.barkDark,
-            SKIN_PALETTE.rockBase,
+            '#302016',
+            '#573d2e',
             0.12,
             rng
           )
@@ -460,13 +566,13 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
       vertexColors: true,
       map: textures.barkAlbedo,
       bumpMap: textures.barkBump,
-      bumpScale: 0.024,
-      roughness: 0.88,
-      metalness: 0.04,
+      bumpScale: 0.034,
+      roughness: 0.92,
+      metalness: 0.02,
       transparent: true,
       opacity: 1,
     });
-    barkMat.customProgramCacheKey = () => 'sakura-bark-dissolve-v1';
+    barkMat.customProgramCacheKey = () => 'sakura-bark-dissolve-v2';
     barkMat.onBeforeCompile = (shader) => {
       shader.uniforms.uDissolve = uDissolve;
       shader.vertexShader = shader.vertexShader
@@ -517,38 +623,53 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
       isCrown: boolean;
     }> = [];
 
+    // Airy snow-white & whisper-pink palette matching reference bonsai photograph!
     const tints = [
-      new THREE.Color(SKIN_PALETTE.sakuraWhite),
-      new THREE.Color(SKIN_PALETTE.sakuraPalePink),
-      new THREE.Color(SKIN_PALETTE.sakuraBlushPink),
-      new THREE.Color('#FFEFF4'),
+      new THREE.Color('#FFFFFF'),
+      new THREE.Color('#FFF3F7'),
+      new THREE.Color('#FADEE8'),
+      new THREE.Color('#F3C4D5'),
     ];
 
     for (const puff of skeleton.puffs) {
       for (let i = 0; i < puff.cardCount; i++) {
-        // Fibonacci-ish noisy shell sampling for lush rounded frosted clusters
+        // Fluffy asymmetric cloud sampling (slightly denser outer shell for crisp lacy rim!)
         const theta = rng() * Math.PI * 2;
         const cosPhi = Math.max(-1, Math.min(1, rng() * 2 - 1));
         const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
-        const shellR = Math.pow(rng(), 0.42);
+        const shellR = Math.pow(rng(), 0.48);
         const px = puff.center.x + sinPhi * Math.cos(theta) * puff.radii.x * shellR;
         const py = puff.center.y + cosPhi * puff.radii.y * shellR;
         const pz = puff.center.z + sinPhi * Math.sin(theta) * puff.radii.z * shellR;
 
-        // Per-instance ±5% brightness jitter matching spec
+        // Per-instance ±5% brightness jitter + subtle underside blush shading
         const baseTint = tints[Math.floor(rng() * tints.length)].clone();
-        const jitter = 0.95 + rng() * 0.1;
+        const heightShade = 0.90 + (cosPhi * 0.5 + 0.5) * 0.12;
+        const jitter = (0.95 + rng() * 0.1) * heightShade;
         baseTint.multiplyScalar(jitter);
 
-        const qIdx = Math.floor(rng() * 4);
+        // Bias outer shell toward Q3 (ultra-wispy feathered fringe tuft!)
+        // and Q0/Q2 (with coral flecks & delicate twig) inside the cloud!
+        const qIdx =
+          shellR > 0.72 && rng() < 0.65
+            ? 3
+            : rng() < 0.28
+              ? 2
+              : rng() < 0.55
+                ? 1
+                : 0;
+        const cardScaleM = puff.isLowerAccent
+          ? 0.0135 + rng() * 0.005
+          : (0.0165 + rng() * 0.0115) * (shellR > 0.78 ? 0.92 : 1.04);
+
         cardData.push({
           pos: new THREE.Vector3(px, py, pz),
           rot: new THREE.Euler(
-            (rng() - 0.5) * 1.1,
+            (rng() - 0.5) * 1.4,
             rng() * Math.PI * 2,
-            (rng() - 0.5) * 1.1
+            (rng() - 0.5) * 1.4
           ),
-          scale: (puff.isLowerAccent ? 0.017 : 0.022 + rng() * 0.013) * SCENE_UNITS_PER_METER,
+          scale: cardScaleM * SCENE_UNITS_PER_METER,
           tint: baseTint,
           atlasU: (qIdx % 2) * 0.5,
           atlasV: Math.floor(qIdx / 2) * 0.5,
@@ -608,9 +729,11 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
     const strandGeo = new THREE.PlaneGeometry(1, 1);
     const strandOffsets = new Float32Array(strandNodeTotal * 2);
     for (let i = 0; i < strandNodeTotal; i++) {
-      const q = i % 4;
-      strandOffsets[i * 2] = (q % 2) * 0.5;
-      strandOffsets[i * 2 + 1] = Math.floor(q / 2) * 0.5;
+      // Bias strongly toward Q3 (ultra-feathery wispy edge cluster -> UV 0.5, 0)
+      // and Q1 (airy snow-white tuft -> UV 0.5, 0.5) so hanging wisps feel lacy & delicate
+      const useWispy = i % 3 !== 1;
+      strandOffsets[i * 2] = 0.5;
+      strandOffsets[i * 2 + 1] = useWispy ? 0.0 : 0.5;
     }
     strandGeo.setAttribute(
       'aAtlasOffset',
@@ -620,11 +743,12 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
     strandMesh.name = 'sakura-hanging-strands';
     strandMesh.visible = quality === 'high';
     for (let i = 0; i < strandNodeTotal; i++) {
-      strandMesh.setColorAt(i, tints[i % tints.length]);
+      strandMesh.setColorAt(i, tints[i % 2]);
     }
     if (strandMesh.instanceColor) strandMesh.instanceColor.needsUpdate = true;
     root.add(strandMesh);
 
+    const strandTaperTable = [0.56, 0.70, 0.54, 0.36];
     const syncStrandInstances = () => {
       let idx = 0;
       for (let s = 0; s < strands.length; s++) {
@@ -633,10 +757,14 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
         for (let j = 0; j < st.joints.length; j++) {
           const jt = st.joints[j];
           dummy.position.set(jt.x, jt.y, jt.z);
-          // Alternate angle slightly down strand for natural hanging tassel look
-          dummy.rotation.set(0.18 * (j % 2 === 0 ? 1 : -1), j * 0.95 + s * 1.1, 0);
-          const taper = j === 0 ? 0.65 : j === st.joints.length - 1 ? 0.92 : 1.08;
-          dummy.scale.setScalar(baseScale * taper * (1.28));
+          // Delicate feathered tilt alternating down each weeping cherry wisp
+          dummy.rotation.set(
+            0.28 * (j % 2 === 0 ? 1 : -1),
+            j * 1.15 + s * 1.3,
+            j % 2 === 0 ? 0.16 : -0.16
+          );
+          const taper = strandTaperTable[Math.min(strandTaperTable.length - 1, j)];
+          dummy.scale.setScalar(baseScale * taper * 0.94);
           dummy.updateMatrix();
           strandMesh.setMatrixAt(idx++, dummy.matrix);
         }
@@ -646,23 +774,113 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
     syncStrandInstances();
 
     // -----------------------------------------------------------------------
-    // 4. Pooled Falling Sakura Petals (1 InstancedMesh draw call)
+    // 4. Pooled Sculpted 3D Falling Sakura Petals & Mini Blossoms (1 draw call)
     // -----------------------------------------------------------------------
     const maxPetals = SKIN_BUDGETS.desktopMaxPetals;
     const petalPool = createPetalPool(maxPetals, seed + 91);
-    const petalGeo = new THREE.PlaneGeometry(0.0115 * SCENE_UNITS_PER_METER, 0.014 * SCENE_UNITS_PER_METER);
-    petalGeo.rotateX(-Math.PI / 2); // Align plate normal with +Y
+    const petalGeo = buildSculptedPetalGeometry();
+    const petalOffsetData = new Float32Array(maxPetals * 2);
+    const petalMetaData = new Float32Array(maxPetals * 2);
+    const petalOffsetAttr = new THREE.InstancedBufferAttribute(petalOffsetData, 2);
+    const petalMetaAttr = new THREE.InstancedBufferAttribute(petalMetaData, 2);
+    petalGeo.setAttribute('aPetalOffset', petalOffsetAttr);
+    petalGeo.setAttribute('aPetalMeta', petalMetaAttr);
+
+    const petalUniforms = {
+      uTime: { value: 0 },
+      uDissolve: { value: 1 },
+      uReduceEffects: { value: reduceEffects ? 1 : 0 },
+    };
+
     const petalMat = new THREE.MeshStandardMaterial({
       map: textures.petalSprite,
       transparent: true,
-      alphaTest: 0.08,
+      alphaTest: 0.03,
       side: THREE.DoubleSide,
-      roughness: 0.62,
+      roughness: 0.52,
       metalness: 0.0,
       depthWrite: false,
-      emissive: new THREE.Color('#f4b6c8'),
-      emissiveIntensity: 0.14,
+      emissive: new THREE.Color('#ffdce7'),
+      emissiveIntensity: 0.1,
     });
+    petalMat.customProgramCacheKey = () => 'sakura-petal-sss-v2';
+    petalMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = petalUniforms.uTime;
+      shader.uniforms.uDissolve = petalUniforms.uDissolve;
+      shader.uniforms.uReduceEffects = petalUniforms.uReduceEffects;
+
+      const flutterHz = Number.isFinite(SKIN_FREQUENCIES_HZ.petalFlutter)
+        ? SKIN_FREQUENCIES_HZ.petalFlutter
+        : 1.45;
+      const shimmerHz = Number.isFinite(SKIN_FREQUENCIES_HZ.petalShimmer)
+        ? SKIN_FREQUENCIES_HZ.petalShimmer
+        : 0.42;
+      const flutterOmega = (flutterHz * Math.PI * 2).toFixed(4);
+      const shimmerOmega = (shimmerHz * Math.PI * 2).toFixed(4);
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          attribute vec2 aPetalOffset;
+          attribute vec2 aPetalMeta;
+          varying vec2 vPetalUv;
+          varying float vPetalPhase;
+          varying float vPetalAlpha;
+          varying float vPetalTip;
+          uniform float uTime;
+          uniform float uReduceEffects;`
+        )
+        .replace(
+          '#include <uv_vertex>',
+          `#include <uv_vertex>
+          vPetalUv = uv * 0.5 + aPetalOffset;
+          vPetalPhase = aPetalMeta.x;
+          vPetalAlpha = aPetalMeta.y;
+          vPetalTip = clamp(uv.y, 0.0, 1.0);`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          float isBlossom = step(0.25, aPetalOffset.x) * step(0.25, aPetalOffset.y);
+          float edgeMask = mix(abs(uv.x - 0.5) * 2.0 * (0.4 + 0.6 * uv.y), length(uv - vec2(0.5)) * 1.8, isBlossom);
+          float flexAmp = mix(0.018, 0.008, isBlossom) * (1.0 - uReduceEffects);
+          transformed.y += sin(uTime * ${flutterOmega} + vPetalPhase + uv.y * 2.4) * edgeMask * flexAmp;`
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uTime;
+          uniform float uDissolve;
+          uniform float uReduceEffects;
+          varying vec2 vPetalUv;
+          varying float vPetalPhase;
+          varying float vPetalAlpha;
+          varying float vPetalTip;`
+        )
+        .replace(
+          '#include <map_fragment>',
+          `vec4 sampledDiffuseColor = texture2D( map, vPetalUv );
+          diffuseColor *= sampledDiffuseColor;
+          diffuseColor.a *= vPetalAlpha * uDissolve;`
+        )
+        .replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+          // View-space backlit subsurface translucency + pearlescent Fresnel rim glow
+          vec3 backLightV = normalize(vec3(0.25, 0.68, -0.69));
+          float sssBack = pow(clamp(dot(-geometryViewDir, backLightV), 0.0, 1.0), 2.0);
+          float rim = pow(clamp(1.0 - abs(dot(normalize(normal), geometryViewDir)), 0.0, 1.0), 2.1);
+          float shimmer = (0.5 + 0.5 * sin(uTime * ${shimmerOmega} + vPetalPhase * 1.7)) * (1.0 - uReduceEffects);
+          vec3 sssTint = mix(vec3(1.0, 0.74, 0.83), vec3(1.0, 0.96, 0.98), vPetalTip);
+          reflectedLight.directDiffuse = reflectedLight.directDiffuse * 1.05
+            + diffuseColor.rgb * 0.28
+            + sssTint * (sssBack * 0.42 + rim * (0.34 + 0.14 * shimmer));`
+        );
+    };
+
     const petalMesh = new THREE.InstancedMesh(petalGeo, petalMat, maxPetals);
     petalMesh.name = 'sakura-falling-petals';
     petalMesh.frustumCulled = false;
@@ -670,6 +888,14 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
     const targetNormal = new THREE.Vector3();
     const quat = new THREE.Quaternion();
     const yawQuat = new THREE.Quaternion();
+
+    // UV offsets matching the 2x2 procedural petal atlas (flipY = true)
+    const petalAtlasQuadrants: ReadonlyArray<readonly [number, number]> = [
+      [0.0, 0.0], // Q0: Classic snow-white & coral-blush notched petal
+      [0.5, 0.0], // Q1: Slender deep-blush sakura petal
+      [0.0, 0.5], // Q2: Airy ivory-white curled outer petal
+      [0.5, 0.5], // Q3: Whole 5-petal mini cherry blossom floret
+    ];
 
     let liveParticleCount = 0;
     const syncPetalInstances = (
@@ -688,7 +914,9 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
       const stepCfg = getStepDownConfig(stepLevel);
       const baseCap = q === 'low' ? SKIN_BUDGETS.mobileMaxPetals : SKIN_BUDGETS.desktopMaxPetals;
       const cap = Math.max(0, Math.round(baseCap * stepCfg.particleScale));
-      petalMesh.visible = dissolve > 0.02 && cap > 0;
+      const effFade = dissolve * explodeFade;
+      petalUniforms.uDissolve.value = effFade;
+      petalMesh.visible = effFade > 0.02 && cap > 0;
       let activeIdx = 0;
       for (let i = 0; i < petalPool.particles.length && activeIdx < cap; i++) {
         const p = petalPool.particles[i];
@@ -702,27 +930,139 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
         quat.setFromUnitVectors(upAxis, targetNormal);
         yawQuat.setFromAxisAngle(upAxis, p.yaw);
         dummy.quaternion.copy(quat).multiply(yawQuat);
-        const s = p.scale * p.opacity * dissolve * explodeFade;
-        dummy.scale.setScalar(s);
+        // True alpha fading in shader — keep natural physical petal scale!
+        dummy.scale.setScalar(p.scale);
         dummy.updateMatrix();
         petalMesh.setMatrixAt(activeIdx, dummy.matrix);
         petalMesh.setColorAt(activeIdx, tints[p.tintIndex % tints.length]);
+        const qOff = petalAtlasQuadrants[p.variantIndex % 4];
+        petalOffsetData[activeIdx * 2] = qOff[0];
+        petalOffsetData[activeIdx * 2 + 1] = qOff[1];
+        petalMetaData[activeIdx * 2] = p.flutterPhase;
+        petalMetaData[activeIdx * 2 + 1] = p.opacity;
         activeIdx++;
       }
       petalMesh.count = activeIdx;
       liveParticleCount = activeIdx;
       petalMesh.instanceMatrix.needsUpdate = true;
+      petalOffsetAttr.needsUpdate = true;
+      petalMetaAttr.needsUpdate = true;
       if (petalMesh.instanceColor) petalMesh.instanceColor.needsUpdate = true;
     };
     root.add(petalMesh);
 
-    // Seed a handful of gently drifting petals immediately so turnaround/first frame looks alive
+    // Seed a graceful floating cascade immediately so first frame / turnaround sheet looks alive
     if (!reduceEffects) {
-      triggerPetalBurst(petalPool, quality === 'low' ? 10 : 22, undefined, 0.05);
-      for (let i = 0; i < 45; i++) {
-        stepPetalPool(petalPool, 0.03, 0, false);
+      triggerPetalBurst(petalPool, quality === 'low' ? 14 : 32, undefined, 0.055);
+      for (let i = 0; i < 65; i++) {
+        stepPetalPool(petalPool, 0.035, 0, false);
       }
+      syncPetalInstances(1, false, quality, quality === 'low' ? 4 : 0, 1);
     }
+
+    // -----------------------------------------------------------------------
+    // 4b. Ambient Sakura-Pollen & Blush Bokeh Motes (8th draw call, 0 textures!)
+    // -----------------------------------------------------------------------
+    const maxBokeh = 36;
+    const bokehPos = new Float32Array(maxBokeh * 3);
+    const bokehPhase = new Float32Array(maxBokeh);
+    const bokehSpeed = new Float32Array(maxBokeh);
+    const bokehSize = new Float32Array(maxBokeh);
+    const bokehColor = new Float32Array(maxBokeh * 3);
+    const bokehPalette = [
+      new THREE.Color('#FFE7B8'), // warm golden pollen
+      new THREE.Color('#FFF5F8'), // pearl snow blush
+      new THREE.Color('#F7B8CC'), // soft sakura rose
+    ];
+    for (let i = 0; i < maxBokeh; i++) {
+      // Bias slightly toward front/sides so motes shimmer cleanly across the dark blue can
+      const angle = (rng() - 0.5) * Math.PI * 1.45;
+      const radM = 0.034 + rng() * 0.062;
+      const yM = 0.015 + rng() * 0.175;
+      bokehPos[i * 3] = Math.sin(angle) * radM * SCENE_UNITS_PER_METER;
+      bokehPos[i * 3 + 1] = SODA_CAN_MIN_Y_SCENE + yM * SCENE_UNITS_PER_METER;
+      bokehPos[i * 3 + 2] = Math.cos(angle) * radM * SCENE_UNITS_PER_METER;
+      bokehPhase[i] = rng() * Math.PI * 2;
+      bokehSpeed[i] = 0.06 + rng() * 0.08;
+      bokehSize[i] = 0.7 + rng() * 1.5;
+      const col = bokehPalette[i % bokehPalette.length];
+      bokehColor[i * 3] = col.r;
+      bokehColor[i * 3 + 1] = col.g;
+      bokehColor[i * 3 + 2] = col.b;
+    }
+    const bokehGeo = new THREE.BufferGeometry();
+    bokehGeo.setAttribute('position', new THREE.BufferAttribute(bokehPos, 3));
+    bokehGeo.setAttribute('aPhase', new THREE.BufferAttribute(bokehPhase, 1));
+    bokehGeo.setAttribute('aSpeed', new THREE.BufferAttribute(bokehSpeed, 1));
+    bokehGeo.setAttribute('aSize', new THREE.BufferAttribute(bokehSize, 1));
+    bokehGeo.setAttribute('aColor', new THREE.BufferAttribute(bokehColor, 3));
+    bokehGeo.setDrawRange(0, quality === 'low' ? 16 : maxBokeh);
+
+    const bokehUniforms = {
+      uTime: { value: 0 },
+      uOpacity: { value: reduceEffects ? 0 : 0.72 },
+      uBaseSize: { value: 14.0 },
+      uReduceEffects: { value: reduceEffects ? 1 : 0 },
+    };
+    const bokehHz = Number.isFinite(SKIN_FREQUENCIES_HZ.bokehTwinkle)
+      ? SKIN_FREQUENCIES_HZ.bokehTwinkle
+      : 0.34;
+    const bokehOmega = (bokehHz * Math.PI * 2).toFixed(4);
+    const bokehMat = new THREE.ShaderMaterial({
+      uniforms: bokehUniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        attribute float aPhase;
+        attribute float aSpeed;
+        attribute float aSize;
+        attribute vec3 aColor;
+        uniform float uTime;
+        uniform float uBaseSize;
+        uniform float uReduceEffects;
+        varying vec3 vColor;
+        varying float vAlpha;
+        void main() {
+          vec3 p = position;
+          float t = uTime * (1.0 - uReduceEffects);
+          // Lazy diagonal breeze drift wrapping gently around the can height
+          float span = 3.8;
+          float yRel = p.y - (${SODA_CAN_MIN_Y_SCENE.toFixed(3)});
+          yRel = mod(yRel - t * aSpeed * 1.15 + span, span);
+          p.y = (${SODA_CAN_MIN_Y_SCENE.toFixed(3)}) + yRel;
+          p.x += sin(t * 0.42 + aPhase) * 0.22;
+          p.z += cos(t * 0.31 + aPhase * 1.3) * 0.16;
+
+          vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mvPos;
+          gl_PointSize = clamp(aSize * uBaseSize * (7.5 / max(1.5, -mvPos.z)), 3.0, 32.0);
+          vColor = aColor;
+          float edgeFade = smoothstep(0.0, 0.45, yRel) * smoothstep(span, span - 0.55, yRel);
+          float twinkle = 0.55 + 0.45 * sin(uTime * ${bokehOmega} + aPhase * 2.1);
+          vAlpha = edgeFade * mix(1.0, twinkle, 1.0 - uReduceEffects);
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        varying vec3 vColor;
+        varying float vAlpha;
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
+          if (d > 1.0) discard;
+          float halo = smoothstep(1.0, 0.0, d);
+          float core = exp(-d * d * 5.2);
+          float ring = smoothstep(0.92, 0.72, d) * smoothstep(0.45, 0.72, d) * 0.24;
+          float alpha = (core * 0.52 + halo * 0.22 + ring) * vAlpha * uOpacity;
+          gl_FragColor = vec4(vColor, alpha);
+        }
+      `,
+    });
+    const bokehPoints = new THREE.Points(bokehGeo, bokehMat);
+    bokehPoints.name = 'sakura-bokeh-motes';
+    bokehPoints.frustumCulled = false;
+    bokehPoints.visible = !reduceEffects;
+    root.add(bokehPoints);
 
     // -----------------------------------------------------------------------
     // 5. HOLO Iridescent Foil Collar & Punt Bands (merged = 1 draw call!)
@@ -772,9 +1112,16 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
     const rockyTris = (rockyBaseGeo.index?.count ?? rockyBaseGeo.attributes.position.count) / 3;
     const woodyTris = mergedWoodyGeo.attributes.position.count / 3;
     const blossomTris = (blossomGeo.index?.count ?? blossomGeo.attributes.position.count) / 3;
+    const petalTris = (petalGeo.index?.count ?? petalGeo.attributes.position.count) / 3;
     const foilTris = mergedFoilGeo.attributes.position.count / 3;
     const totalTris = Math.round(
-      rockyTris + woodyTris + blossomTris * totalBlossoms + 2 * strandNodeTotal + 2 * maxPetals + foilTris + 96
+      rockyTris +
+        woodyTris +
+        blossomTris * totalBlossoms +
+        2 * strandNodeTotal +
+        petalTris * maxPetals +
+        foilTris +
+        96
     );
 
     let activeQuality: SkinQualityTier = quality;
@@ -836,11 +1183,11 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
       root,
       portraitCamera,
       stats: {
-        geometries: 6, // rockyBase, mergedWoody, blossom, strand, petal, mergedFoil
-        materials: 6, // rockyBase, bark, blossom, petal, holo, pulseRing
+        geometries: 7, // rockyBase, mergedWoody, blossom, strand, petal, mergedFoil, bokeh
+        materials: 7, // rockyBase, bark, blossom, petal, holo, pulseRing, bokeh
         textures: 5,
         triangles: totalTris,
-        drawCalls: 7,
+        drawCalls: 8,
       },
       update(frame) {
         sm.reducedEffects = frame.reduceEffects;
@@ -918,9 +1265,11 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
           syncStrandInstances();
         }
 
-        // Falling petal pool simulation (scaled by step-down level 1+)
+        // Falling petal pool simulation & subsurface shader uniforms (scaled by step-down level 1+)
+        petalUniforms.uTime.value = frame.elapsedSec;
+        petalUniforms.uReduceEffects.value = frame.reduceEffects ? 1 : 0;
         if (!frame.reduceEffects && explodePose.organicOpacity > 0.05) {
-          const baseSpawn = activeQuality === 'low' ? 3.5 : 8.0;
+          const baseSpawn = activeQuality === 'low' ? 5.5 : 13.5;
           stepPetalPool(
             petalPool,
             frame.dt,
@@ -935,6 +1284,20 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
           activeStepDown,
           explodePose.organicOpacity
         );
+
+        // Ambient luminous bokeh motes (hidden under Reduce effects, explode, or heavy step-down)
+        const allowBokeh =
+          !frame.reduceEffects &&
+          explodePose.organicOpacity > 0.05 &&
+          activeStepDown < 3 &&
+          effDissolve > 0.05;
+        bokehPoints.visible = allowBokeh;
+        if (allowBokeh) {
+          bokehGeo.setDrawRange(0, activeQuality === 'low' ? 16 : maxBokeh);
+          bokehUniforms.uTime.value = frame.elapsedSec;
+          bokehUniforms.uOpacity.value = 0.72 * effDissolve * explodePose.organicOpacity;
+          bokehUniforms.uReduceEffects.value = 0;
+        }
       },
       setQuality,
       setStepDown,
@@ -954,12 +1317,14 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
         blossomGeo.dispose();
         strandGeo.dispose();
         petalGeo.dispose();
+        bokehGeo.dispose();
         mergedFoilGeo.dispose();
         pulseRingGeo.dispose();
         rockyBaseMat.dispose();
         barkMat.dispose();
         blossomMat.dispose();
         petalMat.dispose();
+        bokehMat.dispose();
         pulseRingMat.dispose();
         holoHandle.dispose();
         textures.dispose();
