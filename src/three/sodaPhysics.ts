@@ -556,4 +556,55 @@ export function evaluateTableTurnFrame(
   };
 }
 
+export interface CampaCanBubbleAnchor {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  bobAmp: number;
+  bobSpeed: number;
+  driftAmp: number;
+  phase: number;
+}
 
+export const CAMPA_CAN_STUDIO_BUBBLE_LAYOUT: ReadonlyArray<{
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  fg: boolean;
+}> = [
+  { x: -1.62, y: 0.25, z: 2.02, scale: 0.72, fg: true },
+  { x: 1.56, y: -0.68, z: 2.15, scale: 0.64, fg: true },
+  { x: -0.82, y: 1.28, z: 1.88, scale: 0.56, fg: true },
+  { x: 0.98, y: 1.38, z: 1.76, scale: 0.52, fg: true },
+  { x: 2.18, y: 0.52, z: 1.62, scale: 0.48, fg: true },
+  { x: -2.25, y: -0.58, z: 1.68, scale: 0.5, fg: true },
+  { x: -1.45, y: 0.72, z: -1.75, scale: 0.46, fg: false },
+  { x: 1.38, y: -0.85, z: -1.85, scale: 0.44, fg: false },
+];
+
+export const CAMPA_CAN_TABLE_BUBBLE_ANCHORS: ReadonlyArray<CampaCanBubbleAnchor> = [
+  { x: -0.82, y: 0.52, z: 0.58, scale: 0.56, bobAmp: 0.085, bobSpeed: 1.15, driftAmp: 0.035, phase: 0.2 },
+  { x: -0.64, y: 1.26, z: 0.36, scale: 0.44, bobAmp: 0.095, bobSpeed: 1.32, driftAmp: 0.03, phase: 1.4 },
+  { x: 0.78, y: 0.68, z: 0.48, scale: 0.52, bobAmp: 0.08, bobSpeed: 1.08, driftAmp: 0.035, phase: 2.5 },
+  { x: 0.92, y: 1.42, z: 0.14, scale: 0.42, bobAmp: 0.1, bobSpeed: 1.28, driftAmp: 0.028, phase: 3.6 },
+  { x: -0.98, y: 1.68, z: -0.22, scale: 0.38, bobAmp: 0.09, bobSpeed: 1.42, driftAmp: 0.025, phase: 4.4 },
+  { x: 0.56, y: 1.88, z: -0.34, scale: 0.36, bobAmp: 0.075, bobSpeed: 1.22, driftAmp: 0.025, phase: 5.1 },
+  { x: -0.44, y: 2.02, z: 0.44, scale: 0.34, bobAmp: 0.08, bobSpeed: 1.36, driftAmp: 0.024, phase: 0.9 },
+];
+
+export function evaluateCampaCanBubbleFloat(
+  anchor: CampaCanBubbleAnchor,
+  elapsedSec: number
+): { x: number; y: number; z: number; rotY: number; rotZ: number } {
+  const t = Number.isFinite(elapsedSec) ? elapsedSec : 0;
+  const p = anchor.phase + t * anchor.bobSpeed;
+  return {
+    x: anchor.x + Math.cos(p * 0.72) * anchor.driftAmp,
+    y: anchor.y + Math.sin(p) * anchor.bobAmp,
+    z: anchor.z + Math.sin(p * 0.64 + 0.8) * anchor.driftAmp,
+    rotY: t * 0.45 + anchor.phase,
+    rotZ: Math.sin(p * 0.55) * 0.16,
+  };
+}

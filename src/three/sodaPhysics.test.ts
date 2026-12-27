@@ -21,6 +21,9 @@ import {
   computeSeatWorldTransform,
   evaluateTableTurnFrame,
   PARALLAX_MULTIPLIERS,
+  CAMPA_CAN_STUDIO_BUBBLE_LAYOUT,
+  CAMPA_CAN_TABLE_BUBBLE_ANCHORS,
+  evaluateCampaCanBubbleFloat,
 } from './sodaPhysics';
 
 test('expDamp moves monotonically toward target and handles dt <= 0', () => {
@@ -330,3 +333,25 @@ test('computeCarouselLayout builds even 4-seat beverages ring and 2-seat food ar
   assert.equal(foodPair.visible, true);
   assert.ok(Math.abs(foodPair.scale - TABLE_TURN_CONSTANTS.FLANK_SCALE) < 1e-3);
 });
+
+test('Campa Cola Can floating bubble anchors maintain radial clearance and stay bounded during float', () => {
+  assert.ok(CAMPA_CAN_STUDIO_BUBBLE_LAYOUT.length >= 6);
+  assert.ok(CAMPA_CAN_TABLE_BUBBLE_ANCHORS.length >= 6);
+
+  for (const studioSpot of CAMPA_CAN_STUDIO_BUBBLE_LAYOUT) {
+    assert.ok(studioSpot.scale > 0.3 && studioSpot.scale < 1.0);
+    assert.ok(Math.hypot(studioSpot.x, studioSpot.y) > 0.9);
+  }
+
+  for (const anchor of CAMPA_CAN_TABLE_BUBBLE_ANCHORS) {
+    assert.ok(anchor.y >= 0.4, 'tabletop floating bubble should hover well above coaster');
+    const radialDist = Math.hypot(anchor.x, anchor.z);
+    assert.ok(radialDist > 0.52, 'tabletop floating bubble should clear the can shell');
+    const p0 = evaluateCampaCanBubbleFloat(anchor, 0);
+    const p1 = evaluateCampaCanBubbleFloat(anchor, 2.35);
+    assert.ok(Math.abs(p1.y - anchor.y) <= anchor.bobAmp + 1e-6);
+    assert.ok(Math.abs(p1.x - anchor.x) <= anchor.driftAmp + 1e-6);
+    assert.ok(Math.hypot(p1.x - p0.x, p1.y - p0.y) > 0);
+  }
+});
+

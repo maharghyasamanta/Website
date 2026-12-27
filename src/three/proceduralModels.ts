@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import type { FlavorId } from '../data/flavors';
 import {
+  CAMPA_CAN_TABLE_BUBBLE_ANCHORS,
   computeSeatWorldTransform,
   computeTablePlacement,
+  evaluateCampaCanBubbleFloat,
   stepLiquidSlosh,
   TABLE_TURN_CONSTANTS,
+  type CampaCanBubbleAnchor,
   type LiquidSloshState,
 } from './sodaPhysics';
 
@@ -561,6 +564,62 @@ export interface CampaBottleRig {
   dispose: () => void;
 }
 
+export interface BottleProfilePoint {
+  r: number;
+  y: number;
+}
+
+export const CAMPA_BOTTLE_PET_CONTROL_POINTS: ReadonlyArray<BottleProfilePoint> = [
+  { r: 0.0, y: -1.43 },
+  { r: 0.24, y: -1.52 },
+  { r: 0.385, y: -1.44 },
+  { r: 0.425, y: -1.2 },
+  { r: 0.405, y: -0.98 },
+  { r: 0.355, y: -0.74 },
+  { r: 0.428, y: -0.39 },
+  { r: 0.444, y: 0.38 },
+  { r: 0.436, y: 0.68 },
+  { r: 0.388, y: 0.92 },
+  { r: 0.245, y: 1.18 },
+  { r: 0.195, y: 1.32 },
+  { r: 0.238, y: 1.335 },
+  { r: 0.195, y: 1.355 },
+  { r: 0.195, y: 1.44 },
+];
+
+export const CAMPA_BOTTLE_LABEL_POINTS: ReadonlyArray<BottleProfilePoint> = [
+  { r: 0.431, y: -0.37 },
+  { r: 0.445, y: -0.18 },
+  { r: 0.447, y: 0.18 },
+  { r: 0.444, y: 0.39 },
+];
+
+export const CAMPA_BOTTLE_MODEL_SPEC = {
+  physicalHeightM: 0.2,
+  petControlPoints: CAMPA_BOTTLE_PET_CONTROL_POINTS,
+  labelPoints: CAMPA_BOTTLE_LABEL_POINTS,
+  labelEnvelope: {
+    minY: CAMPA_BOTTLE_LABEL_POINTS[0].y,
+    maxY: CAMPA_BOTTLE_LABEL_POINTS[CAMPA_BOTTLE_LABEL_POINTS.length - 1].y,
+    maxRadius: Math.max(...CAMPA_BOTTLE_LABEL_POINTS.map((p) => p.r)),
+  },
+  cap: {
+    tamperRingCenterY: 1.365,
+    tamperRingMajorRadius: 0.216,
+    tamperRingTubeRadius: 0.017,
+    bodyCenterY: 1.465,
+    bodyHeight: 0.19,
+    topRadius: 0.214,
+    bottomRadius: 0.22,
+    topChamferScale: 0.965,
+    knurlScaleMax: 1.02,
+  },
+  mouthTopLocalY:
+    CAMPA_BOTTLE_PET_CONTROL_POINTS[CAMPA_BOTTLE_PET_CONTROL_POINTS.length - 1].y,
+  neckRadiusLocal:
+    CAMPA_BOTTLE_PET_CONTROL_POINTS[CAMPA_BOTTLE_PET_CONTROL_POINTS.length - 1].r,
+} as const;
+
 /**
  * Builds a photorealistic 200ml Campa Cola PET bottle:
  * ribbed royal-purple screw cap & tamper collar, frosted clear PET shoulder with horizontal grip ribs,
@@ -753,23 +812,9 @@ export function createCampaBottleRig(
   root.add(foamCollar, foamBand);
 
   // 3. Sculpted Chilled Clear PET Bottle Shell with Criss-Cross Embossed Shoulder & Diagonal Lower S-Flutes
-  const petCurve = new THREE.SplineCurve([
-    new THREE.Vector2(0.0, -1.43),
-    new THREE.Vector2(0.24, -1.52),
-    new THREE.Vector2(0.385, -1.44),
-    new THREE.Vector2(0.425, -1.2),
-    new THREE.Vector2(0.405, -0.98),
-    new THREE.Vector2(0.355, -0.74),
-    new THREE.Vector2(0.428, -0.39),
-    new THREE.Vector2(0.444, 0.38),
-    new THREE.Vector2(0.436, 0.68),
-    new THREE.Vector2(0.388, 0.92),
-    new THREE.Vector2(0.245, 1.18),
-    new THREE.Vector2(0.195, 1.32),
-    new THREE.Vector2(0.238, 1.335),
-    new THREE.Vector2(0.195, 1.355),
-    new THREE.Vector2(0.195, 1.44),
-  ]);
+  const petCurve = new THREE.SplineCurve(
+    CAMPA_BOTTLE_MODEL_SPEC.petControlPoints.map((pt) => new THREE.Vector2(pt.r, pt.y))
+  );
   const petProfile = petCurve.getPoints(68);
   const petGeo = new THREE.LatheGeometry(petProfile, 60, -Math.PI, Math.PI * 2);
   const pPos = petGeo.attributes.position;
@@ -829,17 +874,15 @@ export function createCampaBottleRig(
   root.add(petShell);
 
   // 4. Wrap-Around Royal Purple CAMPA COLA Label Sleeve (y = -0.37 .. +0.39)
-  const labelPoints = [
-    new THREE.Vector2(0.431, -0.37),
-    new THREE.Vector2(0.445, -0.18),
-    new THREE.Vector2(0.447, 0.18),
-    new THREE.Vector2(0.444, 0.39),
-  ];
+  const labelPoints = CAMPA_BOTTLE_MODEL_SPEC.labelPoints.map(
+    (pt) => new THREE.Vector2(pt.r, pt.y)
+  );
+  const { minY: labelMinY, maxY: labelMaxY } = CAMPA_BOTTLE_MODEL_SPEC.labelEnvelope;
   const labelGeo = new THREE.LatheGeometry(labelPoints, 60, -Math.PI, Math.PI * 2);
   const lPos = labelGeo.attributes.position;
   const lUv = labelGeo.attributes.uv;
   for (let i = 0; i < lPos.count; i++) {
-    lUv.setY(i, (lPos.getY(i) - -0.37) / (0.39 - -0.37));
+    lUv.setY(i, (lPos.getY(i) - labelMinY) / (labelMaxY - labelMinY));
   }
   lUv.needsUpdate = true;
   smoothLatheSeamNormals(labelGeo, 60, labelPoints.length);
@@ -868,7 +911,15 @@ export function createCampaBottleRig(
     clearcoatRoughness: 0.2,
     envMapIntensity: 1.0,
   });
-  const capGeo = new THREE.CylinderGeometry(0.214, 0.22, 0.19, 64, 2, false);
+  const capSpec = CAMPA_BOTTLE_MODEL_SPEC.cap;
+  const capGeo = new THREE.CylinderGeometry(
+    capSpec.topRadius,
+    capSpec.bottomRadius,
+    capSpec.bodyHeight,
+    64,
+    2,
+    false
+  );
   const capPos = capGeo.attributes.position;
   for (let i = 0; i < capPos.count; i++) {
     const x = capPos.getX(i);
@@ -878,22 +929,27 @@ export function createCampaBottleRig(
     if (r > 0.185) {
       const a = Math.atan2(z, x);
       const ribZone = y > -0.075 && y < 0.075 ? 1 : 0.25;
-      const knurl = 1 + Math.cos(a * 54) * 0.02 * ribZone;
-      const chamfer = y > 0.075 ? 0.965 : 1;
+      const knurl = 1 + Math.cos(a * 54) * (capSpec.knurlScaleMax - 1) * ribZone;
+      const chamfer = y > 0.075 ? capSpec.topChamferScale : 1;
       capPos.setXYZ(i, x * knurl * chamfer, y, z * knurl * chamfer);
     }
   }
   capGeo.computeVertexNormals();
 
-  const tamperRingGeo = new THREE.TorusGeometry(0.216, 0.017, 10, 44);
+  const tamperRingGeo = new THREE.TorusGeometry(
+    capSpec.tamperRingMajorRadius,
+    capSpec.tamperRingTubeRadius,
+    10,
+    44
+  );
   tamperRingGeo.rotateX(Math.PI / 2);
   disposables.push(capMat, capGeo, tamperRingGeo);
 
   const capMesh = new THREE.Mesh(capGeo, capMat);
-  capMesh.position.y = 1.465;
+  capMesh.position.y = capSpec.bodyCenterY;
   capMesh.castShadow = !isSoftwareGl;
   const tamperRing = new THREE.Mesh(tamperRingGeo, capMat);
-  tamperRing.position.y = 1.365;
+  tamperRing.position.y = capSpec.tamperRingCenterY;
   root.add(capMesh, tamperRing);
 
   // 6. Crisp Chilled Condensation Water Droplets hugging PET shoulder, lower waist & label edge
@@ -949,8 +1005,8 @@ export function createCampaBottleRig(
   let explodedOffsetY = 0;
   const setExplodedAmount = (t: number) => {
     const clamped = Math.max(0, Math.min(1, t));
-    capMesh.position.y = 1.465 + clamped * 0.78;
-    tamperRing.position.y = 1.365 + clamped * 0.5;
+    capMesh.position.y = capSpec.bodyCenterY + clamped * 0.78;
+    tamperRing.position.y = capSpec.tamperRingCenterY + clamped * 0.5;
     petShell.position.y = clamped * 0.24;
     labelMesh.scale.set(1 + clamped * 0.14, 1, 1 + clamped * 0.14);
     explodedOffsetY = -clamped * 0.18;
@@ -2962,6 +3018,10 @@ export interface SharedBerryResources {
   iceAirBubbleMat: THREE.MeshPhysicalMaterial;
   icePuddleGeo: THREE.BufferGeometry;
   icePuddleMat: THREE.MeshPhysicalMaterial;
+  sodaBubbleGeo: THREE.BufferGeometry;
+  sodaBubbleShellMat: THREE.MeshPhysicalMaterial;
+  sodaBubbleInnerWallMat: THREE.MeshPhysicalMaterial;
+  sodaBubbleFresnelMat: THREE.ShaderMaterial;
   coffeeBeanGeo: THREE.BufferGeometry;
   coffeeBeanMat: THREE.MeshPhysicalMaterial;
   dispose: () => void;
@@ -3474,6 +3534,70 @@ export function createSharedBerryResources(
   coffeeBeanGeo.computeVertexNormals();
   coffeeBeanGeo.computeBoundingSphere();
 
+  const sodaBubbleGeo = new THREE.SphereGeometry(0.24, 24, 18);
+  const sodaBubbleShellMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf4efff,
+    roughness: 0.03,
+    metalness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.015,
+    ior: 1.33,
+    transparent: true,
+    opacity: 0.2,
+    depthWrite: false,
+    envMapIntensity: 2.8,
+  });
+
+  const sodaBubbleInnerWallMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe9ddff,
+    roughness: 0.04,
+    metalness: 0.08,
+    clearcoat: 0.95,
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+    side: THREE.BackSide,
+    envMapIntensity: 2.6,
+  });
+
+  const sodaBubbleFresnelMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    vertexShader: `
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+      void main() {
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mvPosition.xyz;
+        vNormalView = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vNormalView;
+      varying vec3 vViewPos;
+      void main() {
+        vec3 n = normalize(vNormalView);
+        vec3 v = normalize(vViewPos);
+        float ndotv = clamp(abs(dot(n, v)), 0.0, 1.0);
+        float fresnel = pow(1.0 - ndotv, 2.15);
+
+        vec3 lightDir1 = normalize(vec3(0.52, 0.78, 0.62));
+        vec3 halfVec1 = normalize(lightDir1 + v);
+        float spec1 = pow(max(dot(n, halfVec1), 0.0), 54.0);
+
+        vec3 lightDir2 = normalize(vec3(-0.62, 0.42, 0.35));
+        vec3 halfVec2 = normalize(lightDir2 + v);
+        float spec2 = pow(max(dot(n, halfVec2), 0.0), 34.0) * 0.6;
+
+        vec3 rimTint = mix(vec3(0.84, 0.86, 1.0), vec3(1.0, 0.96, 0.94), clamp(fresnel * 0.7 + spec1, 0.0, 1.0));
+        float alpha = clamp(fresnel * 0.76 + spec1 * 0.95 + spec2 * 0.5, 0.04, 0.92);
+        gl_FragColor = vec4(rimTint, alpha);
+      }
+    `,
+  });
+
   const coffeeBeanMat = new THREE.MeshPhysicalMaterial({
     color: spiceMaps?.coffeeBeanMaps ? 0xffffff : 0x4b2412,
     map: spiceMaps?.coffeeBeanMaps?.map,
@@ -3522,6 +3646,10 @@ export function createSharedBerryResources(
     iceAirBubbleMat,
     icePuddleGeo,
     icePuddleMat,
+    sodaBubbleGeo,
+    sodaBubbleShellMat,
+    sodaBubbleInnerWallMat,
+    sodaBubbleFresnelMat,
     coffeeBeanGeo,
     coffeeBeanMat,
     dispose: () => {
@@ -3560,6 +3688,10 @@ export function createSharedBerryResources(
       iceAirBubbleMat.dispose();
       icePuddleGeo.dispose();
       icePuddleMat.dispose();
+      sodaBubbleGeo.dispose();
+      sodaBubbleShellMat.dispose();
+      sodaBubbleInnerWallMat.dispose();
+      sodaBubbleFresnelMat.dispose();
       coffeeBeanGeo.dispose();
       coffeeBeanMat.dispose();
     },
@@ -3617,6 +3749,54 @@ function populateCrystalIceCube(targetGroup: THREE.Group, res: SharedBerryResour
   fresnelRim.renderOrder = 4;
 
   targetGroup.add(innerWall, outerShell, fresnelRim);
+}
+
+function addSingleCrystalBubble(targetGroup: THREE.Group, res: SharedBerryResources, scale: number, x: number, y: number, z: number) {
+  const bGroup = new THREE.Group();
+  const inner = new THREE.Mesh(res.sodaBubbleGeo, res.sodaBubbleInnerWallMat);
+  inner.scale.setScalar(0.92);
+  inner.renderOrder = 2;
+
+  const shell = new THREE.Mesh(res.sodaBubbleGeo, res.sodaBubbleShellMat);
+  shell.renderOrder = 3;
+
+  const fresnel = new THREE.Mesh(res.sodaBubbleGeo, res.sodaBubbleFresnelMat);
+  fresnel.scale.setScalar(1.004);
+  fresnel.renderOrder = 4;
+
+  bGroup.add(inner, shell, fresnel);
+  bGroup.position.set(x, y, z);
+  // Slight buoyant vertical elongation like rising carbonated fizz spheres
+  bGroup.scale.set(scale, scale * 1.04, scale);
+  targetGroup.add(bGroup);
+}
+
+/**
+ * Builds a sculpted translucent 3D soda bubble cluster (main glossy bubble + clinging micro-bubbles)
+ * for Campa Cola Can, matching the crystal ice cube Fresnel glass finish.
+ */
+export function createFloatingSodaBubbleGroup(
+  res: SharedBerryResources,
+  variantSeed: number = 0
+): THREE.Group {
+  const cluster = new THREE.Group();
+  addSingleCrystalBubble(cluster, res, 1.0, 0, 0, 0);
+
+  const satCount = variantSeed % 2 === 0 ? 2 : 1;
+  for (let i = 0; i < satCount; i++) {
+    const ang = variantSeed * 1.85 + i * 2.4;
+    const dist = 0.24 + i * 0.05;
+    const satScale = i === 0 ? 0.44 : 0.28;
+    addSingleCrystalBubble(
+      cluster,
+      res,
+      satScale,
+      Math.cos(ang) * dist,
+      0.16 - i * 0.26,
+      Math.sin(ang) * dist * 0.85
+    );
+  }
+  return cluster;
 }
 
 /**
@@ -3766,6 +3946,7 @@ export interface TableEnvironmentRig {
     inScale?: number
   ) => void;
   configureCarouselSeats: (seats: CarouselSeatPose[]) => void;
+  updateCampaCanBubbles: (elapsedSec: number) => void;
   setFlavor: (flavor: FlavorId) => void;
   setVisible: (visible: boolean) => void;
   dispose: () => void;
@@ -4219,6 +4400,29 @@ export function createTableEnvironmentRig(
     });
   }
 
+  // Sculpted 3D floating soda bubbles hovering around Campa Cola Can in Table View (just like the crystal ice cubes)
+  const campaCanTableBubbles: Array<{ group: THREE.Group; anchor: CampaCanBubbleAnchor }> = [];
+  CAMPA_CAN_TABLE_BUBBLE_ANCHORS.forEach((anchor, idx) => {
+    const bubbleGroup = createFloatingSodaBubbleGroup(sharedRes, idx + 11);
+    bubbleGroup.scale.setScalar(anchor.scale);
+    const pose0 = evaluateCampaCanBubbleFloat(anchor, 0);
+    bubbleGroup.position.set(pose0.x, tableTopY + pose0.y, pose0.z);
+    bubbleGroup.rotation.set(0.12, pose0.rotY, pose0.rotZ);
+    campaColaCanProps.add(bubbleGroup);
+    campaCanTableBubbles.push({ group: bubbleGroup, anchor });
+  });
+
+  const updateCampaCanBubbles = (elapsedSec: number) => {
+    if (!seatMounts.campaColaCan.visible) return;
+    for (let i = 0; i < campaCanTableBubbles.length; i++) {
+      const item = campaCanTableBubbles[i];
+      const pose = evaluateCampaCanBubbleFloat(item.anchor, elapsedSec);
+      item.group.position.set(pose.x, tableTopY + pose.y, pose.z);
+      item.group.rotation.y = pose.rotY;
+      item.group.rotation.z = pose.rotZ;
+    }
+  };
+
   // Resting dark-roast coffee beans & fresh green leaf garnish for Paper Boat Zero Sparkling Coffee
   const coffeeBeanCoords = [
     { x: -1.18, z: 0.96, yaw: 0.45, scale: 0.62 },
@@ -4353,6 +4557,7 @@ export function createTableEnvironmentRig(
     setTurntableAngle,
     configureSeats,
     configureCarouselSeats,
+    updateCampaCanBubbles,
     setFlavor,
     setVisible: (visible: boolean) => {
       root.visible = visible;

@@ -4647,4 +4647,133 @@ export function createCoffeeBeanMaps(maxAnisotropy: number = 4): {
   return { map, bumpMap };
 }
 
+/**
+ * Generates a luminous, finely veined ruffled ray-floret texture for Cornflowers
+ * so violet-periwinkle and magenta-violet instance colors contrast crisply against
+ * dark cola and deep purple backdrop lighting.
+ */
+export function createCornflowerPetalTexture(maxAnisotropy: number = 4): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = createOffscreenCanvas(size, size);
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  // Ruffled toothed ray-floret silhouette (base at bottom y = size*0.95, notched fringe at top y = size*0.06)
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(size * 0.44, size * 0.96);
+  ctx.quadraticCurveTo(size * 0.25, size * 0.56, size * 0.14, size * 0.2);
+  ctx.lineTo(size * 0.28, size * 0.08);
+  ctx.lineTo(size * 0.38, size * 0.18);
+  ctx.lineTo(size * 0.5, size * 0.04);
+  ctx.lineTo(size * 0.62, size * 0.18);
+  ctx.lineTo(size * 0.72, size * 0.08);
+  ctx.lineTo(size * 0.86, size * 0.2);
+  ctx.quadraticCurveTo(size * 0.75, size * 0.56, size * 0.56, size * 0.96);
+  ctx.closePath();
+
+  const grad = ctx.createLinearGradient(0, size * 0.96, 0, size * 0.04);
+  grad.addColorStop(0, '#c6bfff');
+  grad.addColorStop(0.45, '#eceaff');
+  grad.addColorStop(0.85, '#ffffff');
+  grad.addColorStop(1, '#f4f0ff');
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Subtle botanical striations / petal ridges
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+  ctx.lineWidth = 2.2;
+  for (let i = -3; i <= 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(size * (0.5 + i * 0.015), size * 0.95);
+    ctx.quadraticCurveTo(
+      size * (0.5 + i * 0.045),
+      size * 0.52,
+      size * (0.5 + i * 0.09),
+      size * 0.08
+    );
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates a velvety rounded teardrop petal texture for Forget-Me-Nots with a bright rim
+ * and luminous pale throat near the yellow corona eye.
+ */
+export function createForgetMeNotPetalTexture(maxAnisotropy: number = 4): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = createOffscreenCanvas(size, size);
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(size * 0.5, size * 0.96);
+  ctx.bezierCurveTo(
+    size * 0.1,
+    size * 0.72,
+    size * 0.08,
+    size * 0.14,
+    size * 0.5,
+    size * 0.06
+  );
+  ctx.bezierCurveTo(
+    size * 0.92,
+    size * 0.14,
+    size * 0.9,
+    size * 0.72,
+    size * 0.5,
+    size * 0.96
+  );
+  ctx.closePath();
+
+  const grad = ctx.createRadialGradient(
+    size * 0.5,
+    size * 0.88,
+    size * 0.04,
+    size * 0.5,
+    size * 0.42,
+    size * 0.56
+  );
+  grad.addColorStop(0, '#f4f6ff');
+  grad.addColorStop(0.24, '#e2e9ff');
+  grad.addColorStop(0.84, '#d8e2ff');
+  grad.addColorStop(1, '#eef2ff');
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+  ctx.lineWidth = 2;
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(size * 0.5, size * 0.92);
+    ctx.quadraticCurveTo(
+      size * (0.5 + i * 0.06),
+      size * 0.5,
+      size * (0.5 + i * 0.11),
+      size * 0.14
+    );
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
 

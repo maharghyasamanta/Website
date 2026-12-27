@@ -156,11 +156,24 @@ export default function App() {
   const [tableView, setTableView] = useState(true);
   const [autoSpin, setAutoSpin] = useState(false);
   const [exploded, setExploded] = useState(false);
+  const [botanicalsEnabled, setBotanicalsEnabled] = useState(true);
+  const [reduceEffects, setReduceEffects] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
   const [resetSignal, setResetSignal] = useState(0);
   const [shopOpen, setShopOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [cart, setCart] = useState<Partial<Record<FlavorId, number>>>({});
   const [sceneMounted, setSceneMounted] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => setReduceEffects(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // Only mount the heavy 3D WebGL scene when showcase or scroll story view is active (keeps menu & dining instant)
   useEffect(() => {
@@ -226,8 +239,19 @@ export default function App() {
     document.body.dataset.flavor = flavor;
     document.body.dataset.canExploded = String(exploded);
     document.body.dataset.tableView = String(tableView);
+    document.body.dataset.botanicals = String(botanicalsEnabled);
+    document.body.dataset.reduceEffects = String(reduceEffects);
     document.body.dataset.cartCount = String(cartSummary.totalItems);
-  }, [viewMode, showcaseCategory, flavor, exploded, tableView, cartSummary.totalItems]);
+  }, [
+    viewMode,
+    showcaseCategory,
+    flavor,
+    exploded,
+    tableView,
+    botanicalsEnabled,
+    reduceEffects,
+    cartSummary.totalItems,
+  ]);
 
   // Keep browser Back/Forward and manual hash links in sync
   useEffect(() => {
@@ -436,12 +460,15 @@ export default function App() {
       {sceneMounted && (
         <SodaSceneCanvas
           flavor={viewMode === 'dining' ? 'biriyani' : flavor}
+          viewMode={viewMode}
           itemOrder={viewMode === 'dining' || viewMode === 'story' ? FLAVOR_ORDER : activeOrder}
           entranceSignal={entranceSignal}
           slideDirection={slideDirection}
           tableView={viewMode === 'story' ? false : tableView}
           autoSpin={viewMode === 'dining' || viewMode === 'story' ? false : autoSpin}
           exploded={viewMode === 'dining' || viewMode === 'story' ? false : exploded}
+          botanicalsEnabled={botanicalsEnabled}
+          reduceEffects={reduceEffects}
           resetSignal={resetSignal}
           calloutUpdaterRef={calloutUpdaterRef}
           storyControlRef={storyControlRef}
@@ -554,9 +581,13 @@ export default function App() {
           tableView={tableView}
           autoSpin={autoSpin}
           exploded={exploded}
+          botanicalsEnabled={botanicalsEnabled}
+          reduceEffects={reduceEffects}
           onToggleTableView={() => setTableView((v) => !v)}
           onToggleAutoSpin={() => setAutoSpin((v) => !v)}
           onToggleExploded={() => setExploded((v) => !v)}
+          onToggleBotanicals={() => setBotanicalsEnabled((v) => !v)}
+          onToggleReduceEffects={() => setReduceEffects((v) => !v)}
           onResetCamera={() => setResetSignal((n) => n + 1)}
         />
       )}

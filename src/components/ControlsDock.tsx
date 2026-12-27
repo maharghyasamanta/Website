@@ -1,13 +1,26 @@
 import { useState } from 'react';
-import { SlidersHorizontal, X, RotateCcw, Layers, RefreshCw, Camera } from 'lucide-react';
+import {
+  SlidersHorizontal,
+  X,
+  RotateCcw,
+  Layers,
+  RefreshCw,
+  Camera,
+  Flower2,
+  Sparkles,
+} from 'lucide-react';
 
 interface ControlsDockProps {
   tableView: boolean;
   autoSpin: boolean;
   exploded: boolean;
+  botanicalsEnabled: boolean;
+  reduceEffects: boolean;
   onToggleTableView: () => void;
   onToggleAutoSpin: () => void;
   onToggleExploded: () => void;
+  onToggleBotanicals: () => void;
+  onToggleReduceEffects: () => void;
   onResetCamera: () => void;
 }
 
@@ -15,9 +28,13 @@ export default function ControlsDock({
   tableView,
   autoSpin,
   exploded,
+  botanicalsEnabled,
+  reduceEffects,
   onToggleTableView,
   onToggleAutoSpin,
   onToggleExploded,
+  onToggleBotanicals,
+  onToggleReduceEffects,
   onResetCamera,
 }: ControlsDockProps) {
   const [expanded, setExpanded] = useState(false);
@@ -28,7 +45,7 @@ export default function ControlsDock({
         <div
           role="region"
           aria-label="3D Studio Controls"
-          className="pointer-events-auto mb-2 soda-glass-surface flex flex-col gap-1.5 rounded-2xl p-2.5 min-w-[184px]"
+          className="pointer-events-auto mb-2 soda-glass-surface flex flex-col gap-1.5 rounded-2xl p-2.5 min-w-[196px]"
         >
           <button
             type="button"
@@ -70,6 +87,36 @@ export default function ControlsDock({
           >
             <Layers className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Exploded View</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="toggle-botanicals"
+            onClick={onToggleBotanicals}
+            aria-pressed={botanicalsEnabled}
+            className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+              botanicalsEnabled && !reduceEffects
+                ? 'bg-[#7A5BF0] text-white'
+                : 'bg-white/8 text-white/90 hover:bg-white/15'
+            }`}
+          >
+            <Flower2 className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Botanicals</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="toggle-reduce-effects"
+            onClick={onToggleReduceEffects}
+            aria-pressed={reduceEffects}
+            className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+              reduceEffects
+                ? 'bg-[#d0a473] text-[#15100a]'
+                : 'bg-white/8 text-white/90 hover:bg-white/15'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Reduce effects</span>
           </button>
 
           <button

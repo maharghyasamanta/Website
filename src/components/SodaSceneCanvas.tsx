@@ -41,6 +41,7 @@ import {
   createBengaliBiryaniRig,
   createSharedBerryResources,
   createCompositeBerryGroup,
+  createFloatingSodaBubbleGroup,
   createCompositeLeafGroup,
   createTableEnvironmentRig,
 } from '../three/proceduralModels';
@@ -57,8 +58,18 @@ import {
   computeCarouselLayout,
   computeSeatWorldTransform,
   evaluateTableTurnFrame,
+  CAMPA_CAN_STUDIO_BUBBLE_LAYOUT,
   PARALLAX_MULTIPLIERS,
 } from '../three/sodaPhysics';
+import {
+  BOTANICAL_GPU_DISPOSE_DELAY_SEC,
+  BotanicalSystemController,
+  type BottleWorldPose,
+} from '../three/botanicals';
+import {
+  createThreeBotanicalAdapter,
+  type BotanicalSceneGpuHandle,
+} from '../three/botanicalSceneRig';
 
 function buildSeatAngleMap(order: readonly FlavorId[]): {
   angles: Partial<Record<FlavorId, number>>;
@@ -87,12 +98,15 @@ export interface StorySceneControl {
 
 export interface SodaSceneProps {
   flavor: FlavorId;
+  viewMode?: 'landing' | 'showcase' | 'dining' | 'story';
   itemOrder?: readonly FlavorId[];
   entranceSignal?: number;
   slideDirection: 1 | -1;
   tableView: boolean;
   autoSpin: boolean;
   exploded: boolean;
+  botanicalsEnabled?: boolean;
+  reduceEffects?: boolean;
   resetSignal: number;
   calloutUpdaterRef?: MutableRefObject<CalloutFrameUpdater | null>;
   storyControlRef?: MutableRefObject<StorySceneControl>;
@@ -119,6 +133,19 @@ interface BerryInstanceState {
   index: number;
 }
 
+interface CampaCanBubbleInstanceState {
+  group: THREE.Group;
+  basePos: THREE.Vector3;
+  targetOffset: THREE.Vector2;
+  currentRepulsion: THREE.Vector2;
+  angle: number;
+  baseScale: number;
+  isForeground: boolean;
+  implodeProgress: number;
+  implodeScale: number;
+  index: number;
+}
+
 interface LeafInstanceState {
   group: THREE.Group;
   basePos: THREE.Vector3;
@@ -141,6 +168,9 @@ const _projVec = new THREE.Vector3();
 const _calloutVec = new THREE.Vector3();
 const _targetFogColor = new THREE.Color();
 const _dummy = new THREE.Object3D();
+const _campaWorldPos = new THREE.Vector3();
+const _campaWorldQuat = new THREE.Quaternion();
+const _campaWorldScale = new THREE.Vector3();
 
 const BERRY_LAYOUT: Array<{
   x: number;
@@ -177,12 +207,15 @@ const LEAF_LAYOUT: Array<{
 
 export default function SodaSceneCanvas({
   flavor,
+  viewMode = 'showcase',
   itemOrder = FLAVOR_ORDER,
   entranceSignal = 0,
   slideDirection,
   tableView,
   autoSpin,
   exploded,
+  botanicalsEnabled = true,
+  reduceEffects = false,
   resetSignal,
   calloutUpdaterRef,
   storyControlRef,
@@ -197,6 +230,7 @@ export default function SodaSceneCanvas({
   // Mutable refs so React UI updates never tear down WebGL
   const stateRef = useRef({
     flavor,
+    viewMode,
     activeOrder: itemOrder as readonly FlavorId[],
     carousel: buildSeatAngleMap(itemOrder),
     slideDirection,
@@ -204,14 +238,19 @@ export default function SodaSceneCanvas({
     tableBlend: tableView ? 1 : 0,
     autoSpin,
     exploded,
+    botanicalsEnabled,
+    reduceEffects,
     isSwitching: false,
     switchSpinDeg: 0,
     slideOffsetX: 0,
     explodedValue: 0,
     autoSpinAngle: 0,
   });
+  stateRef.current.viewMode = viewMode;
   stateRef.current.autoSpin = autoSpin;
   stateRef.current.exploded = exploded;
+  stateRef.current.botanicalsEnabled = botanicalsEnabled;
+  stateRef.current.reduceEffects = reduceEffects;
   stateRef.current.slideDirection = slideDirection;
 
   const sceneHooksRef = useRef<{
@@ -761,6 +800,30 @@ export default function SodaSceneCanvas({
       };
     });
 
+    // Dedicated sculpted 3D floating soda bubbles for Campa Cola Can (alongside the crystal ice cubes)
+    const campaCanBubbleStates: CampaCanBubbleInstanceState[] =
+      CAMPA_CAN_STUDIO_BUBBLE_LAYOUT.map((cfg, i) => {
+        const group = createFloatingSodaBubbleGroup(sharedBerryRes, i + 20);
+        const isCampaCan = initialFlavor === 'campaColaCan';
+        group.visible = isCampaCan;
+        group.position.set(cfg.x, cfg.y, cfg.z);
+        group.scale.setScalar(cfg.scale);
+        (cfg.fg ? berriesFGGroup : berriesBGGroup).add(group);
+
+        return {
+          group,
+          basePos: new THREE.Vector3(cfg.x, cfg.y, cfg.z),
+          targetOffset: new THREE.Vector2(0, 0),
+          currentRepulsion: new THREE.Vector2(0, 0),
+          angle: (i * 61) % 360,
+          baseScale: cfg.scale,
+          isForeground: cfg.fg,
+          implodeProgress: isCampaCan ? 0 : 1,
+          implodeScale: isCampaCan ? 1 : 0.08,
+          index: i + BERRY_LAYOUT.length,
+        };
+      });
+
     const leafStates: LeafInstanceState[] = LEAF_LAYOUT.map((cfg, i) => {
       const group = createCompositeLeafGroup(sharedBerryRes);
       group.position.set(cfg.x, cfg.y, cfg.z);
@@ -802,6 +865,62 @@ export default function SodaSceneCanvas({
       scale: 0.45 + ((i * 13) % 10) * 0.095,
       driftPhase: i * 0.7,
     }));
+
+    // Lazy Campa-only 3D Botanicals physics & instancing controller (0 GPU allocations until Campa Cola activates)
+    const botanicalController = new BotanicalSystemController<BotanicalSceneGpuHandle>(
+      createThreeBotanicalAdapter(scene, maxAniso)
+    );
+    let botanicalDisposeTimer: number | null = null;
+    const lastCampaPose: BottleWorldPose = {
+      position: { x: 0, y: -0.08, z: 0 },
+      quaternion: { x: 0, y: 0, z: 0, w: 1 },
+      scale: 0.68,
+      turntableCenter: { x: 0, y: -1.16, z: 0 },
+    };
+    let lastDsMesh = '';
+    let lastDsBodies = '';
+    let lastDsPhase = '';
+    let lastDsAllocs = '';
+    let lastDsDisps = '';
+    const syncBotanicalDataset = () => {
+      const mCount = botanicalController.handle
+        ? String(botanicalController.handle.instancedMeshes.length)
+        : '0';
+      const bCount = String(botanicalController.activeBodyCount);
+      const phaseStr = botanicalController.phase;
+      const allocStr = String(botanicalController.allocationsCount);
+      const dispStr = String(botanicalController.disposalsCount);
+      if (mCount !== lastDsMesh) {
+        lastDsMesh = mCount;
+        document.body.dataset.botanicalMeshCount = mCount;
+      }
+      if (bCount !== lastDsBodies) {
+        lastDsBodies = bCount;
+        document.body.dataset.botanicalBodyCount = bCount;
+      }
+      if (phaseStr !== lastDsPhase) {
+        lastDsPhase = phaseStr;
+        document.body.dataset.botanicalPhase = phaseStr;
+      }
+      if (allocStr !== lastDsAllocs) {
+        lastDsAllocs = allocStr;
+        document.body.dataset.botanicalAllocations = allocStr;
+      }
+      if (dispStr !== lastDsDisps) {
+        lastDsDisps = dispStr;
+        document.body.dataset.botanicalDisposals = dispStr;
+      }
+    };
+    let lastDsCampaCanBubbles = '';
+    const syncCampaCanBubbleDataset = (f: FlavorId) => {
+      const nextVal = f === 'campaColaCan' ? 'active' : 'hidden';
+      if (nextVal !== lastDsCampaCanBubbles) {
+        lastDsCampaCanBubbles = nextVal;
+        document.body.dataset.campaCanBubbles = nextVal;
+      }
+    };
+    syncBotanicalDataset();
+    syncCampaCanBubbleDataset(initialFlavor);
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
@@ -1082,6 +1201,15 @@ export default function SodaSceneCanvas({
       const cfg = FLAVORS[resolvedFlavor];
       applyBodyThemeClass(resolvedFlavor);
       berryStates.forEach((b) => applyOrbiterFlavor(b, resolvedFlavor));
+      campaCanBubbleStates.forEach((bb) => {
+        const active = resolvedFlavor === 'campaColaCan';
+        bb.group.visible = active;
+        bb.implodeProgress = active ? 0 : 1;
+        bb.implodeScale = active ? 1 : 0.08;
+        bb.targetOffset.set(0, 0);
+        bb.currentRepulsion.set(0, 0);
+      });
+      syncCampaCanBubbleDataset(resolvedFlavor);
 
       const targetBg = getBackdropColors(resolvedFlavor, stateRef.current.tableView);
       const targetAngle = -(nextCarousel.angles[resolvedFlavor] ?? 0);
@@ -1227,6 +1355,15 @@ export default function SodaSceneCanvas({
         );
 
         berryStates.forEach((b) => applyOrbiterFlavor(b, nextFlavor));
+        campaCanBubbleStates.forEach((bb) => {
+          const active = nextFlavor === 'campaColaCan';
+          bb.group.visible = active;
+          bb.implodeProgress = active ? 0 : 1;
+          bb.implodeScale = active ? 1 : 0.08;
+          bb.targetOffset.set(0, 0);
+          bb.currentRepulsion.set(0, 0);
+        });
+        syncCampaCanBubbleDataset(nextFlavor);
         stateRef.current.isSwitching = false;
         document.body.dataset.switching = 'false';
         onSwitchingRef.current?.(false);
@@ -1310,6 +1447,44 @@ export default function SodaSceneCanvas({
           });
         activeBerryTls.push(btl);
       });
+
+      syncCampaCanBubbleDataset(nextFlavor);
+      if (prevFlavor === 'campaColaCan' || nextFlavor === 'campaColaCan') {
+        campaCanBubbleStates.forEach((bb) => {
+          const nextOffX = (Math.random() - 0.5) * 0.7;
+          const nextOffY = (Math.random() - 0.5) * 0.7;
+          const bbtl = gsap.timeline();
+          if (nextFlavor === 'campaColaCan') {
+            bb.implodeProgress = 1;
+            bb.implodeScale = 0.08;
+            bb.group.visible = false;
+            bbtl.to(bb, { duration: 0.55 }).to(bb, {
+              implodeProgress: 0,
+              implodeScale: 1,
+              duration: 0.75,
+              ease: 'back.out(1.5)',
+              onStart: () => {
+                bb.group.visible = true;
+                bb.targetOffset.set(nextOffX, nextOffY);
+              },
+              onComplete: () => {
+                bb.currentRepulsion.set(0, 0);
+              },
+            });
+          } else {
+            bbtl.to(bb, {
+              implodeProgress: 1,
+              implodeScale: 0.08,
+              duration: 0.38,
+              ease: 'power2.in',
+              onComplete: () => {
+                bb.group.visible = false;
+              },
+            });
+          }
+          activeBerryTls.push(bbtl);
+        });
+      }
     };
 
     const transitionCameraMode = (
@@ -1647,7 +1822,83 @@ export default function SodaSceneCanvas({
         );
         const impulseZ = THREE.MathUtils.clamp(pointerVel.y * 0.58 + orbitVel.z * 0.52, -1.25, 1.25);
         campaRig.updateLiquid(dt, elapsed, impulseX, impulseZ);
+
+        campaRig.root.updateWorldMatrix(true, false);
+        campaRig.root.matrixWorld.decompose(_campaWorldPos, _campaWorldQuat, _campaWorldScale);
+        const seatAngle = st.carousel.angles.campa ?? 0;
+        const seatWorld =
+          st.tableBlend > 0.04
+            ? computeSeatWorldTransform(
+                seatAngle,
+                turnState.currentAngle,
+                TABLE_TURN_CONSTANTS.PIVOT_Z,
+                TABLE_TURN_CONSTANTS.SEAT_RADIUS,
+                st.carousel.stepAngleRad
+              )
+            : { x: _campaWorldPos.x, z: _campaWorldPos.z };
+        lastCampaPose.position.x = _campaWorldPos.x;
+        lastCampaPose.position.y = _campaWorldPos.y;
+        lastCampaPose.position.z = _campaWorldPos.z;
+        lastCampaPose.quaternion.x = _campaWorldQuat.x;
+        lastCampaPose.quaternion.y = _campaWorldQuat.y;
+        lastCampaPose.quaternion.z = _campaWorldQuat.z;
+        lastCampaPose.quaternion.w = _campaWorldQuat.w;
+        lastCampaPose.scale = _campaWorldScale.x;
+        lastCampaPose.turntableCenter.x = THREE.MathUtils.lerp(
+          _campaWorldPos.x,
+          seatWorld.x,
+          st.tableBlend
+        );
+        lastCampaPose.turntableCenter.y = THREE.MathUtils.lerp(
+          _campaWorldPos.y + botanicalController.colliderSpec.baseLocalY * _campaWorldScale.x,
+          TABLE_TOP_Y,
+          st.tableBlend
+        );
+        lastCampaPose.turntableCenter.z = THREE.MathUtils.lerp(
+          _campaWorldPos.z,
+          seatWorld.z,
+          st.tableBlend
+        );
       }
+
+      const inEligibleBotanicalView = st.viewMode === 'showcase' || st.viewMode === 'story';
+      const viewportWidthForBotanical =
+        typeof window !== 'undefined' ? window.innerWidth : viewW;
+      botanicalController.step(dt, {
+        flavor: activeHero,
+        botanicalsEnabled: st.botanicalsEnabled,
+        reduceEffects: st.reduceEffects || isReducedMotion,
+        isCompactOrLowQuality: viewportWidthForBotanical < 768,
+        inEligibleView: inEligibleBotanicalView,
+        pose: lastCampaPose,
+      });
+      if (botanicalController.handle) {
+        botanicalController.handle.syncBodies(
+          botanicalController.bodies,
+          botanicalController.fadeAlpha
+        );
+      }
+      if (botanicalController.phase === 'idle_waiting_disposal') {
+        if (botanicalDisposeTimer === null) {
+          botanicalDisposeTimer = window.setTimeout(() => {
+            botanicalDisposeTimer = null;
+            if (
+              !disposed &&
+              botanicalController.advanceIdleClock(BOTANICAL_GPU_DISPOSE_DELAY_SEC)
+            ) {
+              syncBotanicalDataset();
+              if (isSoftwareGl) {
+                renderer.render(scene, camera);
+              }
+            }
+          }, Math.ceil(BOTANICAL_GPU_DISPOSE_DELAY_SEC * 1000) + 30);
+        }
+      } else if (botanicalDisposeTimer !== null) {
+        clearTimeout(botanicalDisposeTimer);
+        botanicalDisposeTimer = null;
+      }
+      syncBotanicalDataset();
+
       if (itemPivots.biriyani.visible) {
         biriyaniRig.updateSteam(elapsed);
       }
@@ -1724,22 +1975,27 @@ export default function SodaSceneCanvas({
           ? 0.2
           : st.flavor === 'campa'
           ? 0.42
-          : st.flavor === 'campaLemon' ||
-            st.flavor === 'campaColaCan' ||
-            st.flavor === 'campaOrange'
+          : st.flavor === 'campaColaCan'
+          ? 0.56
+          : st.flavor === 'campaLemon' || st.flavor === 'campaOrange'
           ? 0.4
           : 0.36) * studioWeight,
         3,
         dt
       );
 
+      syncCampaCanBubbleDataset(st.flavor);
+
       // Toggle Table Environment vs Studio floating layers
       tableRig.root.position.y = (1 - st.tableBlend) * -3.5;
       tableRig.setVisible(st.tableBlend > 0.02);
+      if (st.tableBlend > 0.02) {
+        tableRig.updateCampaCanBubbles(elapsed);
+      }
       const showStudioLayers = st.tableBlend < 0.96;
       berriesFGGroup.visible = showStudioLayers;
       berriesBGGroup.visible = showStudioLayers;
-      leavesBGGroup.visible = showStudioLayers;
+      leavesBGGroup.visible = showStudioLayers && st.flavor !== 'campa';
       bubblesInstanced.visible = showStudioLayers;
 
       if (showStudioLayers) {
@@ -1835,6 +2091,68 @@ export default function SodaSceneCanvas({
           b.group.rotation.x = Math.sin(elapsed * 0.8 + i) * 0.18;
         }
 
+        // Update Campa Cola Can sculpted floating 3D soda bubbles (repulsion + harmonic float + implode/explode)
+        for (let i = 0; i < campaCanBubbleStates.length; i++) {
+          const bb = campaCanBubbleStates[i];
+          if (!bb.group.visible) continue;
+
+          let targetX = bb.basePos.x + bb.targetOffset.x;
+          let targetY = bb.basePos.y + bb.targetOffset.y;
+          const targetZ = bb.isForeground ? Math.min(1.85, bb.basePos.z) : bb.basePos.z;
+          if (bb.isForeground) {
+            if (Math.abs(targetX) < 1.05) {
+              targetX = (targetX >= 0 ? 1 : -1) * (1.05 + (Math.abs(targetX) % 0.45));
+            }
+            targetY = Math.max(-1.42, Math.min(1.42, targetY));
+          }
+
+          let repX = 0;
+          let repY = 0;
+          let speedMult = 1;
+
+          if (!st.isSwitching) {
+            _projVec.set(targetX, targetY, targetZ).project(camera);
+            const screenX = ((_projVec.x + 1) * 0.5) * viewW;
+            const screenY = ((-_projVec.y + 1) * 0.5) * viewH;
+
+            const rep = computeBerryRepulsion(pointer.px, pointer.py, screenX, screenY);
+            bb.currentRepulsion.x = expDamp(bb.currentRepulsion.x, rep.targetRx, 6, dt);
+            bb.currentRepulsion.y = expDamp(bb.currentRepulsion.y, rep.targetRy, 6, dt);
+            speedMult = rep.speedMult;
+            repX = bb.currentRepulsion.x * 0.008;
+            repY = -bb.currentRepulsion.y * 0.008;
+          }
+
+          bb.angle += 10 * speedMult * dt;
+          const harmonic = computeBerryFloat(elapsed, bb.index);
+          const floatWorldY = harmonic.floatY * 0.0085;
+
+          const px = THREE.MathUtils.lerp(targetX + repX, 0, bb.implodeProgress);
+          const py = THREE.MathUtils.lerp(targetY + repY + floatWorldY, 0, bb.implodeProgress);
+          const pz = THREE.MathUtils.lerp(targetZ, 0, bb.implodeProgress);
+
+          bb.group.position.set(px, py, pz);
+          const explodeBubbleScale = bb.isForeground
+            ? THREE.MathUtils.lerp(1, 0.52, st.explodedValue)
+            : 1;
+          const winWForBubbles = typeof window !== 'undefined' ? window.innerWidth : viewW;
+          const storyBubbleScale =
+            storyActive && winWForBubbles >= 1280
+              ? 0.68
+              : computeStoryViewportFraming(st.flavor, winWForBubbles, storyActive)
+                  .garnishScaleMultiplier;
+          bb.group.scale.setScalar(
+            bb.baseScale *
+              bb.implodeScale *
+              studioWeight *
+              explodeBubbleScale *
+              storyBubbleScale
+          );
+          bb.group.rotation.y = (bb.angle * Math.PI) / 180;
+          bb.group.rotation.z = (harmonic.floatAngleDeg * Math.PI) / 180;
+          bb.group.rotation.x = Math.sin(elapsed * 0.95 + i) * 0.14;
+        }
+
         // Update background leaves
         const winWForLeaves = typeof window !== 'undefined' ? window.innerWidth : viewW;
         const storyLeafScale =
@@ -1914,6 +2232,7 @@ export default function SodaSceneCanvas({
           turnState.active ||
           st.isSwitching ||
           st.autoSpin ||
+          botanicalController.needsAnimationTick ||
           Math.abs(st.explodedValue - (st.exploded ? 1 : 0)) > 0.005 ||
           performance.now() < softwareActiveUntil;
         if (keepGoing) {
@@ -1936,6 +2255,12 @@ export default function SodaSceneCanvas({
       }
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      if (botanicalDisposeTimer !== null) {
+        clearTimeout(botanicalDisposeTimer);
+        botanicalDisposeTimer = null;
+      }
+      botanicalController.disposeImmediately();
+      syncBotanicalDataset();
       if (isSoftwareGl) {
         controls.removeEventListener('change', handleControlsChange);
         window.removeEventListener('resize', handleControlsChange);
@@ -2065,7 +2390,7 @@ export default function SodaSceneCanvas({
 
   useEffect(() => {
     sceneHooksRef.current?.wakeRender(1600);
-  }, [autoSpin, exploded]);
+  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode]);
 
   return (
     <div
