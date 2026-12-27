@@ -23,8 +23,11 @@ import {
   PARALLAX_MULTIPLIERS,
   CAMPA_CAN_STUDIO_HIBISCUS_LAYOUT,
   CAMPA_CAN_TABLE_HIBISCUS_ANCHORS,
+  COFFEE_STUDIO_FLOWER_LAYOUT,
+  COFFEE_TABLE_FLOWER_ANCHORS,
   createHibiscusSpringState,
   evaluateCampaCanHibiscusFloat,
+  evaluateCoffeeFlowerFloat,
   stepHibiscusSpring,
   triggerHibiscusBloomImpulse,
 } from './sodaPhysics';
@@ -378,4 +381,22 @@ test('Campa Cola Can floating White Hibiscus anchors maintain clearance and resp
   assert.ok(spring.scaleOffset > 0.1);
 });
 
+test('Sparkling Coffee floating Coffee Flower anchors maintain clearance and bounded drift', () => {
+  assert.ok(COFFEE_STUDIO_FLOWER_LAYOUT.length >= 6);
+  assert.ok(COFFEE_TABLE_FLOWER_ANCHORS.length >= 6);
 
+  for (const studioSpot of COFFEE_STUDIO_FLOWER_LAYOUT) {
+    assert.ok(studioSpot.scale > 0.3 && studioSpot.scale < 1.0);
+    assert.ok(Math.hypot(studioSpot.x, studioSpot.y) > 0.9);
+  }
+
+  for (const anchor of COFFEE_TABLE_FLOWER_ANCHORS) {
+    assert.ok(anchor.y >= 0.45, 'tabletop Coffee Flower should hover cleanly above coaster and beans');
+    assert.ok(Math.hypot(anchor.x, anchor.z) > 0.58, 'tabletop Coffee Flower should clear the can shell');
+    const p0 = evaluateCoffeeFlowerFloat(anchor, 0);
+    const p1 = evaluateCoffeeFlowerFloat(anchor, 2.1);
+    assert.ok(Math.abs(p1.y - anchor.y) <= anchor.bobAmp + 1e-6);
+    assert.ok(Math.abs(p1.x - anchor.x) <= anchor.driftAmp + 1e-6);
+    assert.ok(Math.hypot(p1.x - p0.x, p1.y - p0.y) > 0);
+  }
+});

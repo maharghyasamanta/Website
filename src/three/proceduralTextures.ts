@@ -4989,4 +4989,127 @@ export function createWhiteHibiscusPetalMaps(maxAnisotropy: number = 4): {
   return { map, bumpMap };
 }
 
+/**
+ * Generates crisp procedural albedo (alpha-cutout slender lance-shaped petal) and
+ * linear midrib bump maps for a Coffea arabica (Coffee Flower) petal matching the
+ * reference photos: pure waxy ivory-white star lobes, subtle longitudinal midrib,
+ * soft pearl shading at the edges, and a faint pale sage-cream nectar throat.
+ */
+export function createCoffeeFlowerPetalMaps(maxAnisotropy: number = 4): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const canvas = createOffscreenCanvas(size, size);
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
 
+  const bumpCanvas = createOffscreenCanvas(size, size);
+  const bCtx = bumpCanvas.getContext('2d')!;
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Slender oblong-lanceolate coffee blossom petal silhouette:
+  // Narrow base at (0.5, 0.97), gentle convex sides, softly pointed tip at (0.5, 0.05)
+  const tracePetalPath = (c: CanvasRenderingContext2D) => {
+    c.beginPath();
+    c.moveTo(size * 0.5, size * 0.97);
+    c.bezierCurveTo(
+      size * 0.34,
+      size * 0.9,
+      size * 0.19,
+      size * 0.62,
+      size * 0.24,
+      size * 0.28
+    );
+    c.quadraticCurveTo(size * 0.29, size * 0.085, size * 0.5, size * 0.045);
+    c.quadraticCurveTo(size * 0.71, size * 0.085, size * 0.76, size * 0.28);
+    c.bezierCurveTo(
+      size * 0.81,
+      size * 0.62,
+      size * 0.66,
+      size * 0.9,
+      size * 0.5,
+      size * 0.97
+    );
+    c.closePath();
+  };
+
+  ctx.save();
+  tracePetalPath(ctx);
+  ctx.clip();
+
+  // Luminous waxy ivory-white petal surface with delicate pearl-cream depth toward sides
+  const baseGrad = ctx.createLinearGradient(size * 0.26, 0, size * 0.74, 0);
+  baseGrad.addColorStop(0, '#eaeae4');
+  baseGrad.addColorStop(0.2, '#f9f9f6');
+  baseGrad.addColorStop(0.5, '#ffffff');
+  baseGrad.addColorStop(0.8, '#f6f6f2');
+  baseGrad.addColorStop(1, '#e6e7e0');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Delicate pale cream-sage nectar throat glow right at the base tube
+  const throatGrad = ctx.createRadialGradient(
+    size * 0.5,
+    size * 0.96,
+    size * 0.01,
+    size * 0.5,
+    size * 0.91,
+    size * 0.24
+  );
+  throatGrad.addColorStop(0, '#c8cfa0');
+  throatGrad.addColorStop(0.45, '#e7ead1');
+  throatGrad.addColorStop(0.8, 'rgba(248, 249, 244, 0.35)');
+  throatGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = throatGrad;
+  ctx.fillRect(0, size * 0.62, size, size * 0.38);
+
+  // Subtle fine silky longitudinal veins converging gently toward the tip
+  for (let i = -8; i <= 8; i++) {
+    const t = i / 8;
+    const isMid = i === 0;
+    const baseX = size * (0.5 + t * 0.08);
+    const ctrlX = size * (0.5 + t * 0.2);
+    const tipX = size * (0.5 + t * 0.11);
+    const tipY = size * (0.07 + Math.abs(t) * 0.12);
+
+    ctx.beginPath();
+    ctx.moveTo(baseX, size * 0.96);
+    ctx.quadraticCurveTo(ctrlX, size * 0.52, tipX, tipY);
+    ctx.strokeStyle = isMid
+      ? 'rgba(210, 214, 204, 0.42)'
+      : 'rgba(216, 220, 212, 0.24)';
+    ctx.lineWidth = isMid ? 4.2 : 1.8;
+    ctx.stroke();
+
+    bCtx.beginPath();
+    bCtx.moveTo(baseX, size * 0.96);
+    bCtx.quadraticCurveTo(ctrlX, size * 0.52, tipX, tipY);
+    bCtx.strokeStyle = isMid ? 'rgba(235, 235, 235, 0.72)' : 'rgba(190, 190, 190, 0.35)';
+    bCtx.lineWidth = isMid ? 6 : 2.2;
+    bCtx.stroke();
+  }
+
+  // Gentle crisp bright white rim highlight along edges so star petals pop off dark coffee backdrop
+  tracePetalPath(ctx);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.restore();
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.ClampToEdgeWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  map.anisotropy = maxAnisotropy;
+  map.needsUpdate = true;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.ClampToEdgeWrapping;
+  bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+  bumpMap.anisotropy = maxAnisotropy;
+  bumpMap.needsUpdate = true;
+
+  return { map, bumpMap };
+}

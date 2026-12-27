@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import type { FlavorId } from '../data/flavors';
 import {
   CAMPA_CAN_TABLE_HIBISCUS_ANCHORS,
+  COFFEE_TABLE_FLOWER_ANCHORS,
   computeSeatWorldTransform,
   computeTablePlacement,
   createHibiscusSpringState,
   evaluateCampaCanHibiscusFloat,
+  evaluateCoffeeFlowerFloat,
   stepHibiscusSpring,
   stepLiquidSlosh,
   TABLE_TURN_CONSTANTS,
@@ -3036,6 +3038,17 @@ export interface SharedBerryResources {
   hibiscusCalyxMat: THREE.MeshStandardMaterial;
   hibiscusHitGeo: THREE.BufferGeometry;
   hibiscusHitMat: THREE.MeshBasicMaterial;
+  coffeeFlowerPetalGeo: THREE.BufferGeometry;
+  coffeeFlowerPetalMat: THREE.MeshStandardMaterial;
+  coffeeFlowerTubeGeo: THREE.BufferGeometry;
+  coffeeFlowerTubeMat: THREE.MeshStandardMaterial;
+  coffeeFlowerFilamentGeo: THREE.BufferGeometry;
+  coffeeFlowerAntherGeo: THREE.BufferGeometry;
+  coffeeFlowerAntherMat: THREE.MeshStandardMaterial;
+  coffeeFlowerStyleGeo: THREE.BufferGeometry;
+  coffeeFlowerStigmaGeo: THREE.BufferGeometry;
+  coffeeFlowerCalyxGeo: THREE.BufferGeometry;
+  coffeeFlowerCalyxMat: THREE.MeshStandardMaterial;
   coffeeBeanGeo: THREE.BufferGeometry;
   coffeeBeanMat: THREE.MeshPhysicalMaterial;
   dispose: () => void;
@@ -3150,6 +3163,7 @@ export function createSharedBerryResources(
     iceMaps?: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture; frostCoreMap: THREE.Texture };
     coffeeBeanMaps?: { map: THREE.Texture; bumpMap: THREE.Texture };
     hibiscusMaps?: { map: THREE.Texture; bumpMap: THREE.Texture };
+    coffeeFlowerMaps?: { map: THREE.Texture; bumpMap: THREE.Texture };
   }
 ): SharedBerryResources {
   // Smooth Bing Cherry profile via SplineCurve + LatheGeometry + seam normal smoothing
@@ -3647,6 +3661,96 @@ export function createSharedBerryResources(
     depthWrite: false,
   });
 
+  // Sculpted 3D Coffea arabica (Coffee Flower) resources matching the 3 reference photos
+  // Narrow lance-shaped waxy white petal spanning base (y=0, v=0) to pointed tip (y=0.72, v=1)
+  const coffeeFlowerPetalGeo = new THREE.PlaneGeometry(0.48, 0.72, 6, 8);
+  const cfpPos = coffeeFlowerPetalGeo.attributes.position;
+  for (let i = 0; i < cfpPos.count; i++) {
+    const px = cfpPos.getX(i); // -0.24 .. +0.24
+    const py = cfpPos.getY(i) + 0.36; // 0 (base) .. 0.72 (tip)
+    const u = Math.max(-1, Math.min(1, px / 0.24));
+    const v = Math.max(0, Math.min(1, py / 0.72));
+    // Gently rises at base then arches gracefully back at tip like a star blossom
+    const archZ = Math.pow(v, 0.85) * 0.055 - Math.pow(Math.max(0, v - 0.34), 1.65) * 0.2;
+    // Soft waxy spoon concavity along width + subtle star twist
+    const cupZ = u * u * (0.018 + (1 - v) * 0.022);
+    const twistZ = u * v * 0.024;
+    cfpPos.setXYZ(i, px, py, archZ + cupZ + twistZ);
+  }
+  coffeeFlowerPetalGeo.computeVertexNormals();
+  coffeeFlowerPetalGeo.computeBoundingSphere();
+
+  const coffeeFlowerPetalMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: spiceMaps?.coffeeFlowerMaps?.map ?? null,
+    bumpMap: spiceMaps?.coffeeFlowerMaps?.bumpMap ?? null,
+    bumpScale: 0.012,
+    alphaTest: 0.42,
+    roughness: 0.44,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+    envMapIntensity: 0.78,
+  });
+
+  // Slender pale ivory-cream center corolla tube & nectar core
+  const coffeeFlowerTubeGeo = new THREE.CylinderGeometry(0.058, 0.036, 0.14, 8);
+  coffeeFlowerTubeGeo.rotateX(Math.PI / 2);
+  const coffeeFlowerTubeMat = new THREE.MeshStandardMaterial({
+    color: 0xf0f0df,
+    roughness: 0.56,
+    metalness: 0.0,
+    envMapIntensity: 0.55,
+  });
+
+  // 5 slender curving cream filaments alternating between the petals
+  const cfFilCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.015, 0.05, 0.12),
+    new THREE.Vector3(0.035, 0.12, 0.22),
+  ]);
+  const coffeeFlowerFilamentGeo = new THREE.TubeGeometry(cfFilCurve, 7, 0.0085, 5, false);
+
+  // Elongated narrow warm tan-cream/brown pollen anthers curving outward at stamen tips
+  const cfAntherCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, -0.06),
+    new THREE.Vector3(0.012, 0.02, 0.01),
+    new THREE.Vector3(0.006, 0.055, 0.095),
+  ]);
+  const coffeeFlowerAntherGeo = new THREE.TubeGeometry(cfAntherCurve, 6, 0.014, 5, false);
+  const coffeeFlowerAntherMat = new THREE.MeshStandardMaterial({
+    color: 0xb39359,
+    roughness: 0.84,
+    metalness: 0.0,
+    envMapIntensity: 0.42,
+  });
+
+  // Iconic longer central white forked pistil (style) with 2 gracefully curled stigma arms
+  const cfStyleCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.012, 0.01, 0.18),
+    new THREE.Vector3(0.03, 0.04, 0.34),
+    new THREE.Vector3(0.045, 0.07, 0.44),
+  ]);
+  const coffeeFlowerStyleGeo = new THREE.TubeGeometry(cfStyleCurve, 10, 0.013, 6, false);
+
+  const cfStigmaCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.028, 0.042, 0.045),
+    new THREE.Vector3(0.068, 0.065, 0.04),
+    new THREE.Vector3(0.09, 0.038, 0.01),
+  ]);
+  const coffeeFlowerStigmaGeo = new THREE.TubeGeometry(cfStigmaCurve, 7, 0.0095, 5, false);
+
+  // Subtle pale yellow-green floral calyx tube & short pedicel tucked behind the star petals
+  const coffeeFlowerCalyxGeo = new THREE.CylinderGeometry(0.044, 0.022, 0.16, 7);
+  coffeeFlowerCalyxGeo.rotateX(Math.PI / 2);
+  const coffeeFlowerCalyxMat = new THREE.MeshStandardMaterial({
+    color: 0x8ea04e,
+    roughness: 0.65,
+    metalness: 0.0,
+    envMapIntensity: 0.5,
+  });
+
   const coffeeBeanMat = new THREE.MeshPhysicalMaterial({
     color: spiceMaps?.coffeeBeanMaps ? 0xffffff : 0x4b2412,
     map: spiceMaps?.coffeeBeanMaps?.map,
@@ -3709,6 +3813,17 @@ export function createSharedBerryResources(
     hibiscusCalyxMat,
     hibiscusHitGeo,
     hibiscusHitMat,
+    coffeeFlowerPetalGeo,
+    coffeeFlowerPetalMat,
+    coffeeFlowerTubeGeo,
+    coffeeFlowerTubeMat,
+    coffeeFlowerFilamentGeo,
+    coffeeFlowerAntherGeo,
+    coffeeFlowerAntherMat,
+    coffeeFlowerStyleGeo,
+    coffeeFlowerStigmaGeo,
+    coffeeFlowerCalyxGeo,
+    coffeeFlowerCalyxMat,
     coffeeBeanGeo,
     coffeeBeanMat,
     dispose: () => {
@@ -3761,6 +3876,17 @@ export function createSharedBerryResources(
       hibiscusCalyxMat.dispose();
       hibiscusHitGeo.dispose();
       hibiscusHitMat.dispose();
+      coffeeFlowerPetalGeo.dispose();
+      coffeeFlowerPetalMat.dispose();
+      coffeeFlowerTubeGeo.dispose();
+      coffeeFlowerTubeMat.dispose();
+      coffeeFlowerFilamentGeo.dispose();
+      coffeeFlowerAntherGeo.dispose();
+      coffeeFlowerAntherMat.dispose();
+      coffeeFlowerStyleGeo.dispose();
+      coffeeFlowerStigmaGeo.dispose();
+      coffeeFlowerCalyxGeo.dispose();
+      coffeeFlowerCalyxMat.dispose();
       coffeeBeanGeo.dispose();
       coffeeBeanMat.dispose();
     },
@@ -3952,6 +4078,94 @@ export function createLooseHibiscusPetalMesh(res: SharedBerryResources): THREE.M
 }
 
 /**
+ * Builds a sculpted 3D Coffea arabica (Coffee Flower) matching the 3 reference photos:
+ * 5 slender lance-shaped waxy white star petals, pale sage-cream corolla tube core,
+ * 5 curving filaments tipped with narrow tan-cream anthers alternating between petals,
+ * protruding central white forked pistil with 2 gracefully curled stigma arms,
+ * and a tiny pale yellow-green calyx tucked behind the petals.
+ */
+export function createCoffeeFlowerGroup(
+  res: SharedBerryResources,
+  variantSeed: number = 0
+): { group: THREE.Group; blossomHead: THREE.Group; hitTarget: THREE.Mesh } {
+  const group = new THREE.Group();
+  const blossomHead = new THREE.Group();
+  group.add(blossomHead);
+
+  // 1. Five slender lance-shaped pure white star petals
+  for (let i = 0; i < 5; i++) {
+    const petalPivot = new THREE.Group();
+    const angle = (i * Math.PI * 2) / 5 + variantSeed * 0.28;
+    petalPivot.rotation.z = angle;
+    petalPivot.position.z = i * 0.004;
+
+    const petal = new THREE.Mesh(res.coffeeFlowerPetalGeo, res.coffeeFlowerPetalMat);
+    const pScale = 0.94 + Math.sin(variantSeed * 1.9 + i * 2.3) * 0.07;
+    petal.scale.set(pScale, pScale * (0.98 + Math.cos(i * 1.7 + variantSeed) * 0.05), 1);
+    petal.position.y = -0.025;
+    petal.rotation.x = 0.06 + (i % 2 === 0 ? 0.03 : -0.03);
+    petal.rotation.y = 0.06;
+    petalPivot.add(petal);
+    blossomHead.add(petalPivot);
+  }
+
+  // 2. Narrow pale cream-sage corolla throat tube joining the petals cleanly
+  const tube = new THREE.Mesh(res.coffeeFlowerTubeGeo, res.coffeeFlowerTubeMat);
+  tube.position.z = -0.03;
+  blossomHead.add(tube);
+
+  // 3. Five slender curving stamens tipped with narrow tan-cream anthers between the petals
+  for (let i = 0; i < 5; i++) {
+    const stPivot = new THREE.Group();
+    stPivot.rotation.z = (i * Math.PI * 2) / 5 + Math.PI / 5 + variantSeed * 0.28;
+    const fil = new THREE.Mesh(res.coffeeFlowerFilamentGeo, res.coffeeFlowerTubeMat);
+    fil.position.set(0, 0.02, 0.01);
+    stPivot.add(fil);
+
+    const anther = new THREE.Mesh(res.coffeeFlowerAntherGeo, res.coffeeFlowerAntherMat);
+    anther.position.set(0.035, 0.14, 0.23);
+    anther.rotation.set(0.28, 0.22, -0.35 + Math.sin(variantSeed + i) * 0.18);
+    stPivot.add(anther);
+
+    blossomHead.add(stPivot);
+  }
+
+  // 4. Iconic protruding central white forked pistil (style) with 2 gracefully curled stigma arms
+  const styleMesh = new THREE.Mesh(res.coffeeFlowerStyleGeo, res.coffeeFlowerTubeMat);
+  styleMesh.position.z = 0.015;
+  blossomHead.add(styleMesh);
+
+  for (let side = 0; side < 2; side++) {
+    const stigmaArm = new THREE.Mesh(res.coffeeFlowerStigmaGeo, res.coffeeFlowerTubeMat);
+    stigmaArm.position.set(0.045, 0.07, 0.45);
+    stigmaArm.rotation.z = side === 0 ? 0.35 + variantSeed * 0.12 : Math.PI + 0.35 + variantSeed * 0.12;
+    blossomHead.add(stigmaArm);
+  }
+
+  // 5. Tiny pale olive-green floral calyx tucked neatly behind the star petals
+  const calyx = new THREE.Mesh(res.coffeeFlowerCalyxGeo, res.coffeeFlowerCalyxMat);
+  calyx.position.z = -0.145;
+  blossomHead.add(calyx);
+
+  // 6. Invisible generous raycast hit target for effortless interactive hover & click
+  const hitTarget = new THREE.Mesh(res.hibiscusHitGeo, res.hibiscusHitMat);
+  hitTarget.position.set(0, 0, 0.1);
+  hitTarget.userData.coffeeFlowerHit = true;
+  group.add(hitTarget);
+
+  return { group, blossomHead, hitTarget };
+}
+
+/**
+ * Builds a single detached narrow waxy white Coffee Flower petal for click burst particles.
+ */
+export function createLooseCoffeePetalMesh(res: SharedBerryResources): THREE.Mesh {
+  const mesh = new THREE.Mesh(res.coffeeFlowerPetalGeo, res.coffeeFlowerPetalMat);
+  mesh.visible = false;
+  return mesh;
+}
+
+/**
  * Builds a composite 3D floating orbiter Group containing Cherry, Blueberry,
  * Crystal Ice (for Campa Cola), and Star Anise / Cardamom + Clove sub-groups.
  */
@@ -4101,6 +4315,15 @@ export interface TableEnvironmentRig {
   getCampaCanHibiscusHitTargets: () => THREE.Object3D[];
   triggerTableHibiscusImpulse: (index?: number, radialKick?: number) => THREE.Vector3[];
   updateCampaCanHibiscus: (
+    elapsedSec: number,
+    dt: number,
+    windX?: number,
+    windY?: number,
+    hoveredIndex?: number
+  ) => void;
+  getCoffeeFlowerHitTargets: () => THREE.Object3D[];
+  triggerTableCoffeeFlowerImpulse: (index?: number, radialKick?: number) => THREE.Vector3[];
+  updateCoffeeFlowers: (
     elapsedSec: number,
     dt: number,
     windX?: number,
@@ -4674,6 +4897,96 @@ export function createTableEnvironmentRig(
   coffeeProps.add(coffeeTableLeaf);
   addContactShadow(coffeeProps, -1.54, tableTopY + 0.0015, 1.04, 0.44, 0.28);
 
+  // Interactive sculpted 3D Coffea arabica (Coffee Flowers) hovering around Sparkling Coffee in Table View
+  const coffeeFlowerItems: Array<{
+    group: THREE.Group;
+    blossomHead: THREE.Group;
+    hitTarget: THREE.Mesh;
+    anchor: CampaCanHibiscusAnchor;
+    spring: HibiscusSpringState;
+  }> = [];
+  const coffeeFlowerHitTargets: THREE.Object3D[] = [];
+
+  COFFEE_TABLE_FLOWER_ANCHORS.forEach((anchor, idx) => {
+    const { group, blossomHead, hitTarget } = createCoffeeFlowerGroup(sharedRes, idx + 31);
+    hitTarget.userData.tableCoffeeFlowerIndex = idx;
+    group.scale.setScalar(anchor.scale);
+    const pose0 = evaluateCoffeeFlowerFloat(anchor, 0);
+    group.position.set(pose0.x, tableTopY + pose0.y, pose0.z);
+    group.rotation.set(pose0.rotX, pose0.rotY, pose0.rotZ);
+    coffeeProps.add(group);
+    coffeeFlowerItems.push({
+      group,
+      blossomHead,
+      hitTarget,
+      anchor,
+      spring: createHibiscusSpringState(anchor.phase),
+    });
+    coffeeFlowerHitTargets.push(hitTarget);
+  });
+
+  const getCoffeeFlowerHitTargets = (): THREE.Object3D[] =>
+    seatMounts.coffee.visible ? coffeeFlowerHitTargets : [];
+
+  const triggerTableCoffeeFlowerImpulse = (targetIndex?: number, radialKick: number = 2.6): THREE.Vector3[] => {
+    const burstOrigins: THREE.Vector3[] = [];
+    coffeeFlowerItems.forEach((item, idx) => {
+      if (targetIndex !== undefined && idx !== targetIndex) return;
+      const len = Math.hypot(item.anchor.x, item.anchor.z) || 1;
+      const nx = item.anchor.x / len;
+      const nz = item.anchor.z / len;
+      triggerHibiscusBloomImpulse(
+        item.spring,
+        nx * radialKick,
+        1.15 + (idx % 3) * 0.25,
+        nz * radialKick * 0.65,
+        targetIndex !== undefined ? 9.5 : 5.8 + (idx % 3) * 1.2,
+        targetIndex !== undefined ? 4.6 : 3.2
+      );
+      const wp = new THREE.Vector3();
+      item.group.getWorldPosition(wp);
+      burstOrigins.push(wp);
+    });
+    return burstOrigins;
+  };
+
+  const updateCoffeeFlowers = (
+    elapsedSec: number,
+    dt: number,
+    windX: number = 0,
+    windY: number = 0,
+    hoveredIndex: number = -1
+  ) => {
+    if (!seatMounts.coffee.visible) return;
+    for (let i = 0; i < coffeeFlowerItems.length; i++) {
+      const item = coffeeFlowerItems[i];
+      const hovered = i === hoveredIndex;
+      stepHibiscusSpring(
+        item.spring,
+        dt,
+        windX * (0.6 + (i % 3) * 0.22),
+        windY * 0.35,
+        0,
+        hovered
+      );
+      const pose = evaluateCoffeeFlowerFloat(item.anchor, elapsedSec);
+      item.group.position.set(
+        pose.x + item.spring.ox,
+        tableTopY + pose.y + item.spring.oy,
+        pose.z + item.spring.oz
+      );
+      item.group.rotation.set(
+        pose.rotX + Math.sin(item.spring.flutterPhase) * 0.08 * (1 + item.spring.hoverBlend),
+        pose.rotY + item.spring.ox * 0.32,
+        pose.rotZ + item.spring.ox * -0.18
+      );
+      item.blossomHead.rotation.z = item.spring.spinAngle;
+      item.group.scale.setScalar(
+        Math.max(0.15, item.anchor.scale * (1 + item.spring.scaleOffset))
+      );
+    }
+  };
+
   // Rolled cassia cinnamon bark sticks + green cardamom for Bengali Biryani tabletop spread
   const cinnMat = new THREE.MeshStandardMaterial({
     color: 0x7c4a26,
@@ -4787,6 +5100,9 @@ export function createTableEnvironmentRig(
     getCampaCanHibiscusHitTargets,
     triggerTableHibiscusImpulse,
     updateCampaCanHibiscus,
+    getCoffeeFlowerHitTargets,
+    triggerTableCoffeeFlowerImpulse,
+    updateCoffeeFlowers,
     setFlavor,
     setVisible: (visible: boolean) => {
       root.visible = visible;

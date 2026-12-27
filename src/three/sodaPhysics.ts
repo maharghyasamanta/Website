@@ -708,3 +708,31 @@ export function evaluateCampaCanHibiscusFloat(
   };
 }
 
+export const COFFEE_STUDIO_FLOWER_LAYOUT: ReadonlyArray<{
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  fg: boolean;
+}> = [
+  { x: -1.78, y: 0.42, z: 1.88, scale: 0.72, fg: true },
+  { x: 1.72, y: -0.46, z: 1.92, scale: 0.68, fg: true },
+  { x: -1.16, y: 0.94, z: 1.66, scale: 0.54, fg: true },
+  { x: 1.18, y: 0.96, z: 1.62, scale: 0.56, fg: true },
+  { x: 2.34, y: 0.56, z: 1.48, scale: 0.54, fg: true },
+  { x: -2.32, y: -0.68, z: 1.56, scale: 0.6, fg: true },
+  { x: -1.46, y: 0.82, z: -1.62, scale: 0.52, fg: false },
+  { x: 1.52, y: -0.76, z: -1.72, scale: 0.5, fg: false },
+];
+
+export const COFFEE_TABLE_FLOWER_ANCHORS: ReadonlyArray<CampaCanHibiscusAnchor> = [
+  { x: -1.02, y: 0.66, z: 0.58, scale: 0.58, bobAmp: 0.08, bobSpeed: 1.02, driftAmp: 0.036, phase: 0.4, tiltX: 0.24, tiltZ: 0.28 },
+  { x: -0.84, y: 1.38, z: 0.36, scale: 0.48, bobAmp: 0.092, bobSpeed: 1.18, driftAmp: 0.032, phase: 1.6, tiltX: 0.18, tiltZ: -0.2 },
+  { x: 0.96, y: 0.74, z: 0.54, scale: 0.54, bobAmp: 0.078, bobSpeed: 0.98, driftAmp: 0.035, phase: 2.7, tiltX: 0.22, tiltZ: -0.26 },
+  { x: 1.1, y: 1.52, z: 0.18, scale: 0.46, bobAmp: 0.096, bobSpeed: 1.15, driftAmp: 0.03, phase: 3.8, tiltX: 0.15, tiltZ: 0.24 },
+  { x: -1.18, y: 1.76, z: -0.22, scale: 0.42, bobAmp: 0.085, bobSpeed: 1.28, driftAmp: 0.028, phase: 4.7, tiltX: 0.3, tiltZ: 0.16 },
+  { x: 0.78, y: 1.96, z: -0.28, scale: 0.4, bobAmp: 0.074, bobSpeed: 1.12, driftAmp: 0.026, phase: 5.3, tiltX: 0.28, tiltZ: -0.22 },
+  { x: -0.6, y: 2.12, z: 0.42, scale: 0.38, bobAmp: 0.08, bobSpeed: 1.24, driftAmp: 0.025, phase: 1.1, tiltX: 0.2, tiltZ: 0.3 },
+];
+
+export const evaluateCoffeeFlowerFloat = evaluateCampaCanHibiscusFloat;
