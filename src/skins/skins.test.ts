@@ -16,7 +16,10 @@ import {
   CAMPA_COLA_CAN_FLAVOR_ID,
   CAMPA_ORANGE_FLAVOR_ID,
   CAMPA_VIOLET_BLOOM_SKIN_ID,
+  COFFEE_FLAVOR_ID,
+  MIDNIGHT_CAFE_SKIN_ID,
   NAGPUR_SUNRISE_SKIN_ID,
+  ROAST_VORTEX_SKIN_ID,
   getCatalogById,
   getCatalogForItem,
   getCatalogIds,
@@ -613,6 +616,8 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
     'zero-lime-sakura-bonsai',
     CAMPA_VIOLET_BLOOM_SKIN_ID,
     NAGPUR_SUNRISE_SKIN_ID,
+    ROAST_VORTEX_SKIN_ID,
+    MIDNIGHT_CAFE_SKIN_ID,
   ]);
 
   const violet = getCatalogById(CAMPA_VIOLET_BLOOM_SKIN_ID);
@@ -626,6 +631,17 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
   assert.equal(nagpur.targetItemId, CAMPA_ORANGE_FLAVOR_ID);
   assert.equal(nagpur.tier, 'HOLO');
   assert.equal(getCatalogForItem(CAMPA_ORANGE_FLAVOR_ID).length, 1);
+
+  const roast = getCatalogById(ROAST_VORTEX_SKIN_ID);
+  assert.ok(roast);
+  assert.equal(roast.targetItemId, COFFEE_FLAVOR_ID);
+  assert.equal(roast.tier, 'HOLO');
+
+  const cafe = getCatalogById(MIDNIGHT_CAFE_SKIN_ID);
+  assert.ok(cafe);
+  assert.equal(cafe.targetItemId, COFFEE_FLAVOR_ID);
+  assert.equal(cafe.tier, 'HOLO');
+  assert.equal(getCatalogForItem(COFFEE_FLAVOR_ID).length, 2);
 
   const mem = createMemoryStorage();
   assert.equal(readEquippedSkinId(CAMPA_COLA_CAN_FLAVOR_ID, getCatalogIds(), mem), null);

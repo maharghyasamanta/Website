@@ -26,7 +26,10 @@ import {
   CAMPA_COLA_CAN_FLAVOR_ID,
   CAMPA_ORANGE_FLAVOR_ID,
   CAMPA_VIOLET_BLOOM_SKIN_ID,
+  COFFEE_FLAVOR_ID,
+  MIDNIGHT_CAFE_SKIN_ID,
   NAGPUR_SUNRISE_SKIN_ID,
+  ROAST_VORTEX_SKIN_ID,
   ZERO_LIME_FLAVOR_ID,
   getCatalogById,
   getCatalogForItem,
@@ -36,6 +39,7 @@ import {
   writeEquippedSkinId,
   type SkinPerfSnapshot,
 } from './skins/catalog';
+import { createDefaultCanAnchor, type RoastCanAnchor } from './roast/simulation';
 import { createCardCanThumbnailDataUrl } from './three/proceduralTextures';
 
 import {
@@ -51,6 +55,8 @@ import SkinsPanel from './skins/SkinsPanel';
 import { lazyWithRetry } from './utils/lazyRetry';
 
 const SodaSceneCanvas = lazyWithRetry(() => import('./components/SodaSceneCanvas'));
+const RoastVortexOverlay = lazyWithRetry(() => import('./roast/RoastVortexOverlay'));
+const CafeGlassOverlay = lazyWithRetry(() => import('./cafe/CafeGlassOverlay'));
 const SkinTurnaroundView = lazyWithRetry(() => import('./skins/SkinTurnaroundView'));
 const SkinPerfOverlay = import.meta.env.DEV
   ? lazyWithRetry(() => import('./skins/SkinPerfOverlay'))
@@ -222,6 +228,9 @@ export default function App() {
   const [skinPortraits, setSkinPortraits] = useState<Record<string, string>>({});
   const [skinPerfStats, setSkinPerfStats] = useState<SkinPerfSnapshot | null>(null);
   const [nagpurDuskTextAlpha, setNagpurDuskTextAlpha] = useState(0);
+  const [roastDuskTextAlpha, setRoastDuskTextAlpha] = useState(0);
+  const [cafeStayTextAlpha, setCafeStayTextAlpha] = useState(0);
+  const roastCanAnchorRef = useRef<RoastCanAnchor>(createDefaultCanAnchor(1280, 720));
   const [equippedSkins, setEquippedSkins] = useState<Partial<Record<FlavorId, string | null>>>(() => {
     const validIds = getCatalogIds();
     const urlSkin =
@@ -232,15 +241,24 @@ export default function App() {
     const savedBlue = readEquippedSkinId(ZERO_LIME_FLAVOR_ID, validIds);
     const savedCampa = readEquippedSkinId(CAMPA_COLA_CAN_FLAVOR_ID, validIds);
     const savedOrange = readEquippedSkinId(CAMPA_ORANGE_FLAVOR_ID, validIds);
+    const savedCoffee = readEquippedSkinId(COFFEE_FLAVOR_ID, validIds);
     const chosenBlue = urlSkinItem === ZERO_LIME_FLAVOR_ID ? urlSkin : savedBlue;
     const chosenCampa = urlSkinItem === CAMPA_COLA_CAN_FLAVOR_ID ? urlSkin : savedCampa;
     const chosenOrange = urlSkinItem === CAMPA_ORANGE_FLAVOR_ID ? urlSkin : savedOrange;
+    const chosenCoffee = urlSkinItem === COFFEE_FLAVOR_ID ? urlSkin : savedCoffee;
     const initial: Partial<Record<FlavorId, string | null>> = {};
     if (chosenBlue) initial[ZERO_LIME_FLAVOR_ID] = chosenBlue;
     if (chosenCampa) initial[CAMPA_COLA_CAN_FLAVOR_ID] = chosenCampa;
     if (chosenOrange) initial[CAMPA_ORANGE_FLAVOR_ID] = chosenOrange;
+    if (chosenCoffee) initial[COFFEE_FLAVOR_ID] = chosenCoffee;
     return initial;
   });
+  const [roastApplyToken, setRoastApplyToken] = useState<number>(() =>
+    equippedSkins[COFFEE_FLAVOR_ID] === ROAST_VORTEX_SKIN_ID ? 1 : 0
+  );
+  const [cafeApplyToken, setCafeApplyToken] = useState<number>(() =>
+    equippedSkins[COFFEE_FLAVOR_ID] === MIDNIGHT_CAFE_SKIN_ID ? 1 : 0
+  );
   const [cart, setCart] = useState<Partial<Record<FlavorId, number>>>({});
   const [sceneMounted, setSceneMounted] = useState(false);
 
@@ -516,6 +534,13 @@ export default function App() {
       writeEquippedSkinId(itemId, skinId);
       return next;
     });
+    if (itemId === COFFEE_FLAVOR_ID && skinId === ROAST_VORTEX_SKIN_ID) {
+      setRoastApplyToken((n) => n + 1);
+      setSkinsOpen(false);
+    } else if (itemId === COFFEE_FLAVOR_ID && skinId === MIDNIGHT_CAFE_SKIN_ID) {
+      setCafeApplyToken((n) => n + 1);
+      setSkinsOpen(false);
+    }
   }, []);
 
   const handleOpenTurnaround = useCallback(() => {
@@ -639,6 +664,11 @@ export default function App() {
             studioControllerRef={studioControllerRef}
             onStudioStatus={setStudioStatus}
             onNagpurDuskAlpha={setNagpurDuskTextAlpha}
+            roastApplyToken={roastApplyToken}
+            roastCanAnchorRef={roastCanAnchorRef}
+            onRoastDuskAlpha={setRoastDuskTextAlpha}
+            cafeApplyToken={cafeApplyToken}
+            onCafeStayAlpha={setCafeStayTextAlpha}
             onCanvasReady={(c) => {
               webglCanvasRef.current = c;
             }}
@@ -717,6 +747,13 @@ export default function App() {
             priceOverrides={dining.priceOverrides}
             slideDirection={slideDirection}
             paused={overlayPaused || exploded}
+            disableAutoplay={
+              (flavor === COFFEE_FLAVOR_ID &&
+                (activeFlavorSkinId === ROAST_VORTEX_SKIN_ID ||
+                  activeFlavorSkinId === MIDNIGHT_CAFE_SKIN_ID)) ||
+              (flavor === CAMPA_ORANGE_FLAVOR_ID &&
+                activeFlavorSkinId === NAGPUR_SUNRISE_SKIN_ID)
+            }
             exploded={exploded}
             hasSkins={activeFlavorSkins.length > 0}
             activeSkinName={activeFlavorSkinName}
@@ -755,6 +792,38 @@ export default function App() {
           >
             <p className="font-serif text-sm tracking-[0.22em] text-[#FEF3C7]/90 uppercase drop-shadow-[0_2px_10px_rgba(11,13,28,0.85)] sm:text-base">
               Until the next sunrise.
+            </p>
+          </div>
+        )}
+
+      {viewMode === 'showcase' &&
+        flavor === COFFEE_FLAVOR_ID &&
+        activeFlavorSkinId === ROAST_VORTEX_SKIN_ID &&
+        roastDuskTextAlpha > 0.01 && (
+          <div
+            aria-live="polite"
+            data-testid="roast-dusk-message"
+            className="pointer-events-none fixed inset-x-0 bottom-[26%] z-30 flex justify-center px-6"
+            style={{ opacity: roastDuskTextAlpha }}
+          >
+            <p className="font-serif text-sm tracking-[0.22em] text-[#FDE6C4]/90 uppercase drop-shadow-[0_2px_12px_rgba(12,6,3,0.92)] sm:text-base">
+              Roasted. Chilled. Sparkling.
+            </p>
+          </div>
+        )}
+
+      {viewMode === 'showcase' &&
+        flavor === COFFEE_FLAVOR_ID &&
+        activeFlavorSkinId === MIDNIGHT_CAFE_SKIN_ID &&
+        cafeStayTextAlpha > 0.01 && (
+          <div
+            aria-live="polite"
+            data-testid="cafe-stay-message"
+            className="pointer-events-none fixed inset-x-0 bottom-[26%] z-30 flex justify-center px-6"
+            style={{ opacity: cafeStayTextAlpha }}
+          >
+            <p className="font-serif text-sm tracking-[0.22em] text-[#FDEBD2]/92 uppercase drop-shadow-[0_2px_12px_rgba(9,9,18,0.92)] sm:text-base">
+              Stay a little longer.
             </p>
           </div>
         )}
@@ -870,6 +939,37 @@ export default function App() {
         }
         reduceEffects={reduceEffects}
       />
+
+      {equippedSkins[COFFEE_FLAVOR_ID] === ROAST_VORTEX_SKIN_ID && (
+        <Suspense fallback={null}>
+          <RoastVortexOverlay
+            active={
+              (viewMode === 'showcase' || viewMode === 'story') &&
+              flavor === COFFEE_FLAVOR_ID &&
+              equippedSkins[COFFEE_FLAVOR_ID] === ROAST_VORTEX_SKIN_ID
+            }
+            applyToken={roastApplyToken}
+            reduceEffects={reduceEffects}
+            canAnchorRef={roastCanAnchorRef}
+          />
+        </Suspense>
+      )}
+
+      {equippedSkins[COFFEE_FLAVOR_ID] === MIDNIGHT_CAFE_SKIN_ID && (
+        <Suspense fallback={null}>
+          <CafeGlassOverlay
+            active={
+              (viewMode === 'showcase' || viewMode === 'story') &&
+              flavor === COFFEE_FLAVOR_ID &&
+              equippedSkins[COFFEE_FLAVOR_ID] === MIDNIGHT_CAFE_SKIN_ID
+            }
+            applyToken={cafeApplyToken}
+            reduceEffects={reduceEffects}
+            canAnchorRef={roastCanAnchorRef}
+            onStayTextAlpha={setCafeStayTextAlpha}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

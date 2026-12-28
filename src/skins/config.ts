@@ -23,6 +23,15 @@ export const CAMPA_ORANGE_FLAVOR_ID = 'campaOrange';
 /** Equippable HOLO skin id for Campa Orange */
 export const NAGPUR_SUNRISE_SKIN_ID = 'campa-orange-nagpur-sunrise';
 
+/** Target flavor id for Paper Boat Zero Sparkling Coffee read verbatim from src/data/flavors.ts */
+export const COFFEE_FLAVOR_ID = 'coffee';
+
+/** Equippable HOLO skin id for Sparkling Coffee */
+export const ROAST_VORTEX_SKIN_ID = 'coffee-roast-vortex';
+
+/** Second equippable HOLO skin id for Sparkling Coffee */
+export const MIDNIGHT_CAFE_SKIN_ID = 'coffee-midnight-cafe';
+
 /** Physical height of the 350 ml aluminum beverage can in meters. */
 export const CAN_PHYSICAL_HEIGHT_M = 0.122;
 

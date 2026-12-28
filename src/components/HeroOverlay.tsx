@@ -20,6 +20,7 @@ interface HeroOverlayProps {
   priceOverrides?: Partial<Record<FlavorId, number>>;
   slideDirection: 1 | -1;
   paused: boolean;
+  disableAutoplay?: boolean;
   exploded: boolean;
   hasSkins?: boolean;
   activeSkinName?: string | null;
@@ -216,6 +217,7 @@ export default function HeroOverlay({
   priceOverrides,
   slideDirection,
   paused,
+  disableAutoplay = false,
   exploded,
   hasSkins = false,
   activeSkinName,
@@ -279,6 +281,7 @@ export default function HeroOverlay({
     }
     if (
       paused ||
+      disableAutoplay ||
       itemOrderRef.current.length <= 1 ||
       prefersReducedMotion() ||
       (typeof document !== 'undefined' && document.hidden)
@@ -290,7 +293,7 @@ export default function HeroOverlay({
       const next = getNextFlavorId(order, prevFlavorRef.current, 1);
       onSelectFlavor(next, 1);
     }, SLIDER_CONSTANTS.AUTOPLAY_MS);
-  }, [paused, onSelectFlavor]);
+  }, [paused, disableAutoplay, onSelectFlavor]);
 
   // Reset autoplay whenever flavor changes or pause state changes
   useEffect(() => {
@@ -313,7 +316,7 @@ export default function HeroOverlay({
         autoplayTimerRef.current = null;
       }
     };
-  }, [flavor, paused, scheduleAutoplay]);
+  }, [flavor, paused, disableAutoplay, scheduleAutoplay]);
 
   // Signature Nocturne sideways slide-switch rAF motion with ghosted streaks
   useEffect(() => {

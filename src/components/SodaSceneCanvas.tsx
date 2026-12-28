@@ -9,7 +9,10 @@ import {
   CAMPA_COLA_CAN_FLAVOR_ID,
   CAMPA_ORANGE_FLAVOR_ID,
   CAMPA_VIOLET_BLOOM_SKIN_ID,
+  COFFEE_FLAVOR_ID,
+  MIDNIGHT_CAFE_SKIN_ID,
   NAGPUR_SUNRISE_SKIN_ID,
+  ROAST_VORTEX_SKIN_ID,
   ZERO_LIME_FLAVOR_ID,
   type SkinPerfSnapshot,
 } from '../skins/catalog';
@@ -17,6 +20,9 @@ import type { ItemSkinManager } from '../skins/skinManager';
 import { STAR_SKY_TIMING, evaluateStarSkyAlpha } from '../skins/screenOverlayMath';
 import type { CampaStudioController, StudioStatusSnapshot } from '../studio/StudioController';
 import type { NagpurController } from '../nagpur/NagpurController';
+import type { RoastController } from '../roast/RoastController';
+import type { CafeController } from '../cafe/CafeController';
+import type { RoastCanAnchor } from '../roast/simulation';
 import { importWithRetry } from '../utils/lazyRetry';
 import type { CalloutFrameUpdater } from './IngredientCalloutOverlay';
 import {
@@ -144,6 +150,11 @@ export interface SodaSceneProps {
   studioControllerRef?: MutableRefObject<CampaStudioController | null>;
   onStudioStatus?: (status: StudioStatusSnapshot | null) => void;
   onNagpurDuskAlpha?: (alpha: number) => void;
+  roastApplyToken?: number;
+  roastCanAnchorRef?: MutableRefObject<RoastCanAnchor>;
+  onRoastDuskAlpha?: (alpha: number) => void;
+  cafeApplyToken?: number;
+  onCafeStayAlpha?: (alpha: number) => void;
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
 }
 
@@ -218,6 +229,9 @@ const _campaWorldScale = new THREE.Vector3();
 const _burstOrigin = new THREE.Vector3();
 const _raycaster = new THREE.Raycaster();
 const _ndcPointer = new THREE.Vector2();
+const _roastCenterVec = new THREE.Vector3();
+const _roastTopVec = new THREE.Vector3();
+const _roastRimEdgeVec = new THREE.Vector3();
 
 const BERRY_LAYOUT: Array<{
   x: number;
@@ -277,6 +291,11 @@ export default function SodaSceneCanvas({
   studioControllerRef,
   onStudioStatus,
   onNagpurDuskAlpha,
+  roastApplyToken = 0,
+  roastCanAnchorRef,
+  onRoastDuskAlpha,
+  cafeApplyToken = 0,
+  onCafeStayAlpha,
   onCanvasReady,
 }: SodaSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -291,6 +310,12 @@ export default function SodaSceneCanvas({
   onStudioStatusRef.current = onStudioStatus;
   const onNagpurDuskAlphaRef = useRef(onNagpurDuskAlpha);
   onNagpurDuskAlphaRef.current = onNagpurDuskAlpha;
+  const roastCanAnchorRefRef = useRef(roastCanAnchorRef);
+  roastCanAnchorRefRef.current = roastCanAnchorRef;
+  const onRoastDuskAlphaRef = useRef(onRoastDuskAlpha);
+  onRoastDuskAlphaRef.current = onRoastDuskAlpha;
+  const onCafeStayAlphaRef = useRef(onCafeStayAlpha);
+  onCafeStayAlphaRef.current = onCafeStayAlpha;
   const onCanvasReadyRef = useRef(onCanvasReady);
   onCanvasReadyRef.current = onCanvasReady;
 
@@ -308,6 +333,8 @@ export default function SodaSceneCanvas({
     botanicalsEnabled,
     reduceEffects,
     activeSkins: activeSkins ?? {},
+    roastApplyToken,
+    cafeApplyToken,
     overlayOpen,
     isSwitching: false,
     switchSpinDeg: 0,
@@ -321,6 +348,8 @@ export default function SodaSceneCanvas({
   stateRef.current.botanicalsEnabled = botanicalsEnabled;
   stateRef.current.reduceEffects = reduceEffects;
   stateRef.current.activeSkins = activeSkins ?? {};
+  stateRef.current.roastApplyToken = roastApplyToken;
+  stateRef.current.cafeApplyToken = cafeApplyToken;
   stateRef.current.overlayOpen = overlayOpen;
   stateRef.current.slideDirection = slideDirection;
 
@@ -785,6 +814,7 @@ export default function SodaSceneCanvas({
       rimLight,
       pinkAccentLight,
     ];
+    const baseLightIntensities = baseLights.map((l) => l.intensity);
 
     // 4. Procedural Textures & Composite Models
     const maxAniso = isSoftwareGl ? 1 : Math.min(16, renderer.capabilities.getMaxAnisotropy());
@@ -1079,6 +1109,82 @@ export default function SodaSceneCanvas({
       pivot.position.set(0, initialIsTable ? placement.pivotY : -0.08, 0);
       scene.add(pivot);
     });
+
+    let roastCtrl: RoastController | null = null;
+    let roastLoading = false;
+    let prevRoastActiveNow = false;
+    const isRoastVortexEquipped = () =>
+      stateRef.current.flavor === COFFEE_FLAVOR_ID &&
+      stateRef.current.activeSkins[COFFEE_FLAVOR_ID] === ROAST_VORTEX_SKIN_ID;
+    const ensureRoast = () => {
+      if (roastCtrl || roastLoading || disposed) return;
+      roastLoading = true;
+      void importWithRetry(() => import('../roast/RoastController'), 2, 250)
+        .then((mod) => {
+          if (disposed) return;
+          roastCtrl = new mod.RoastController({
+            scene,
+            canRoot: coffeeCanRig.root,
+            pivotRoot: itemPivots[COFFEE_FLAVOR_ID],
+            reducedMotion: stateRef.current.reduceEffects,
+            onStatus: (st) => {
+              document.body.dataset.roastPhase = st.phase;
+              document.body.dataset.roastActive = String(st.active);
+            },
+            onDuskTextAlpha: (alpha) => {
+              onRoastDuskAlphaRef.current?.(alpha);
+            },
+          });
+          roastCtrl.setState(
+            isRoastVortexEquipped() ? COFFEE_FLAVOR_ID : '__off__',
+            stateRef.current.roastApplyToken
+          );
+          wakeRender(2400);
+        })
+        .catch((err) => {
+          console.warn('[RoastVortex] unavailable after retry:', err);
+          roastLoading = false;
+        });
+    };
+
+    let cafeCtrl: CafeController | null = null;
+    let cafeLoading = false;
+    let prevCafeActiveNow = false;
+    const isMidnightCafeEquipped = () =>
+      stateRef.current.flavor === COFFEE_FLAVOR_ID &&
+      stateRef.current.activeSkins[COFFEE_FLAVOR_ID] === MIDNIGHT_CAFE_SKIN_ID;
+    const ensureCafe = () => {
+      if (cafeCtrl || cafeLoading || disposed) return;
+      cafeLoading = true;
+      void importWithRetry(() => import('../cafe/CafeController'), 2, 250)
+        .then((mod) => {
+          if (disposed) return;
+          const isMobileLike = (typeof window !== 'undefined' ? window.innerWidth : 1280) < 768;
+          cafeCtrl = new mod.CafeController({
+            scene,
+            canRoot: coffeeCanRig.root,
+            pivotRoot: itemPivots[COFFEE_FLAVOR_ID],
+            lowTier: isSoftwareGl || isMobileLike,
+            reducedMotion: stateRef.current.reduceEffects,
+            onStatus: (st) => {
+              document.body.dataset.cafePhase = st.phase;
+              document.body.dataset.cafeActive = String(st.active);
+            },
+            onStayTextAlpha: (alpha) => {
+              onCafeStayAlphaRef.current?.(alpha);
+            },
+          });
+          cafeCtrl.setState(
+            isMidnightCafeEquipped() ? COFFEE_FLAVOR_ID : '__off__',
+            stateRef.current.cafeApplyToken
+          );
+          wakeRender(2600);
+        })
+        .catch((err) => {
+          console.warn('[MidnightCafe] unavailable after retry:', err);
+          cafeLoading = false;
+        });
+    };
 
     const sharedBerryRes = createSharedBerryResources(cherrySkinTex, blueberryBloomTex, {
       aniseMaps,
@@ -1579,6 +1685,12 @@ export default function SodaSceneCanvas({
         nagpurCtrl.setPointerParallax(pointer.x * 2, -pointer.y * 2);
         nagpurCtrl.recordInput(false);
       }
+      if (isRoastVortexEquipped() && roastCtrl) {
+        roastCtrl.recordInput(false);
+      }
+      if (isMidnightCafeEquipped() && cafeCtrl) {
+        cafeCtrl.recordInput(false);
+      }
     };
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     const handleDeviceOrientation = (e: DeviceOrientationEvent) => {
@@ -1603,6 +1715,12 @@ export default function SodaSceneCanvas({
       if (nagpurCtrl?.recordInput(true)) {
         wakeRender(1600);
       }
+      if (roastCtrl?.recordInput(true)) {
+        wakeRender(1600);
+      }
+      if (cafeCtrl?.recordInput(true)) {
+        wakeRender(2400);
+      }
     };
     const handleIntroSkipKey = () => {
       if (blueSkinManager?.skipIntro()) {
@@ -1611,6 +1729,12 @@ export default function SodaSceneCanvas({
       }
       if (nagpurCtrl?.recordInput(true)) {
         wakeRender(1600);
+      }
+      if (roastCtrl?.recordInput(true)) {
+        wakeRender(1600);
+      }
+      if (cafeCtrl?.recordInput(true)) {
+        wakeRender(2400);
       }
     };
     window.addEventListener('keydown', handleIntroSkipKey);
@@ -1802,6 +1926,36 @@ export default function SodaSceneCanvas({
     let viewW = width;
     let viewH = height;
 
+    const updateRoastCanAnchor = () => {
+      const ref = roastCanAnchorRefRef.current;
+      if (!ref) return;
+      coffeeCanRig.root.updateWorldMatrix(true, false);
+      _roastCenterVec.set(0, 0.05, 0).applyMatrix4(coffeeCanRig.root.matrixWorld).project(camera);
+      _roastTopVec.set(0, 1.4, 0).applyMatrix4(coffeeCanRig.root.matrixWorld).project(camera);
+      _roastRimEdgeVec
+        .set(0.462, 1.4, 0)
+        .applyMatrix4(coffeeCanRig.root.matrixWorld)
+        .project(camera);
+
+      const centerX = ((_roastCenterVec.x + 1) * 0.5) * viewW;
+      const centerY = ((-_roastCenterVec.y + 1) * 0.5) * viewH;
+      const topX = ((_roastTopVec.x + 1) * 0.5) * viewW;
+      const topY = ((-_roastTopVec.y + 1) * 0.5) * viewH;
+      const rimEdgeX = ((_roastRimEdgeVec.x + 1) * 0.5) * viewW;
+      const rimEdgeY = ((-_roastRimEdgeVec.y + 1) * 0.5) * viewH;
+      const rimRadiusPx = Math.max(18, Math.hypot(rimEdgeX - topX, rimEdgeY - topY));
+      const tiltAngleRad = Math.atan2(topX - centerX, -(topY - centerY));
+
+      ref.current = {
+        centerX,
+        centerY,
+        topX,
+        topY,
+        rimRadiusPx,
+        tiltAngleRad,
+      };
+    };
+
     const handleResize = () => {
       if (!container) return;
       const rect = container.getBoundingClientRect();
@@ -1818,6 +1972,7 @@ export default function SodaSceneCanvas({
       campaStudio?.resize(viewW, viewH, safeDpr);
       nagpurCtrl?.resize(viewW, viewH, safeDpr);
       controls.update();
+      updateRoastCanAnchor();
       if (isSoftwareGl) {
         renderer.render(scene, camera);
       }
@@ -1841,6 +1996,8 @@ export default function SodaSceneCanvas({
               }
               isStageVisible = nextVis;
               nagpurCtrl?.setPaused(document.hidden || !isStageVisible);
+              roastCtrl?.setPaused(document.hidden || !isStageVisible);
+              cafeCtrl?.setPaused(document.hidden || !isStageVisible);
             },
             { threshold: 0.01 }
           )
@@ -1849,6 +2006,8 @@ export default function SodaSceneCanvas({
 
     const handleVisibilityChange = () => {
       nagpurCtrl?.setPaused(document.hidden || !isStageVisible);
+      roastCtrl?.setPaused(document.hidden || !isStageVisible);
+      cafeCtrl?.setPaused(document.hidden || !isStageVisible);
       if (!document.hidden) {
         lastTime = performance.now();
         wakeRender(500);
@@ -1867,6 +2026,8 @@ export default function SodaSceneCanvas({
       });
       campaStudio?.handleContextRestored();
       nagpurCtrl?.handleContextRestored();
+      roastCtrl?.handleContextRestored();
+      cafeCtrl?.handleContextRestored();
       portraitsGenerated = false;
       ensurePortraits();
       lastTime = performance.now();
@@ -2689,9 +2850,12 @@ export default function SodaSceneCanvas({
         activeHero === 'campaOrange' ? tilt.pitchRad + nagpurWobble.rotX : 0;
       campaOrangeRig.root.rotation.z =
         activeHero === 'campaOrange' ? nagpurWobble.rotZ : 0;
+      const roastShake = roastCtrl?.getCanShake() ?? { rotZ: 0, posY: 0 };
       coffeeCanRig.root.rotation.y =
         activeHero === 'coffee' ? tilt.yawRad + canSpinKickAngle : 0;
       coffeeCanRig.root.rotation.x = activeHero === 'coffee' ? tilt.pitchRad : 0;
+      coffeeCanRig.root.rotation.z = activeHero === 'coffee' ? roastShake.rotZ : 0;
+      coffeeCanRig.root.position.y = activeHero === 'coffee' ? roastShake.posY : 0;
       biriyaniRig.root.rotation.y = activeHero === 'biriyani' ? tilt.yawRad : 0;
       biriyaniRig.root.rotation.x = activeHero === 'biriyani' ? tilt.pitchRad : 0;
       biriyaniRig.setTableModeAmount(st.tableBlend);
@@ -3503,6 +3667,7 @@ export default function SodaSceneCanvas({
         if (prevNagpurActiveNow) {
           for (let i = 0; i < baseLights.length; i++) {
             baseLights[i].visible = !studioActiveNow;
+            baseLights[i].intensity = baseLightIntensities[i];
           }
           tableRig.setVisible(st.tableBlend > 0.02);
           syncCarouselScene(
@@ -3520,6 +3685,118 @@ export default function SodaSceneCanvas({
         }
       }
       prevNagpurActiveNow = nagpurActiveNow;
+
+      const roastSkinEquipped =
+        st.flavor === COFFEE_FLAVOR_ID &&
+        st.activeSkins[COFFEE_FLAVOR_ID] === ROAST_VORTEX_SKIN_ID;
+      if (roastSkinEquipped) {
+        ensureRoast();
+      }
+      if (roastCtrl) {
+        roastCtrl.setReducedMotion(st.reduceEffects);
+        roastCtrl.setState(roastSkinEquipped ? COFFEE_FLAVOR_ID : '__off__', st.roastApplyToken);
+      }
+      const roastActiveNow = roastSkinEquipped && Boolean(roastCtrl);
+      if (roastActiveNow) {
+        roastCtrl!.update(dt);
+        const dim = roastCtrl!.getEspressoDim();
+        const lightScale = 1 - dim * 0.72;
+        for (let i = 0; i < baseLights.length; i++) {
+          baseLights[i].visible = true;
+          baseLights[i].intensity = baseLightIntensities[i] * lightScale;
+        }
+        bgUniforms.uRayIntensity.value = Math.max(0.08, 0.36 * (1 - dim * 0.76));
+        bgUniforms.uMistStrength.value = 0.28 * (1 - dim * 0.75);
+        berriesFGGroup.visible = false;
+        berriesBGGroup.visible = false;
+        bubblesInstanced.visible = false;
+        leavesBGGroup.visible = false;
+        for (let i = 0; i < coffeeFlowerStates.length; i++) {
+          coffeeFlowerStates[i].group.visible = false;
+        }
+        updateRoastCanAnchor();
+      } else {
+        if (st.flavor === COFFEE_FLAVOR_ID) {
+          updateRoastCanAnchor();
+        }
+        if (prevRoastActiveNow) {
+          for (let i = 0; i < baseLights.length; i++) {
+            baseLights[i].intensity = baseLightIntensities[i];
+          }
+          const poster = getPosterConfig(st.flavor);
+          bgUniforms.uRayIntensity.value = poster.intensity;
+          bgUniforms.uMistStrength.value = poster.mistStrength;
+          document.body.dataset.roastActive = 'false';
+          document.body.dataset.roastPhase = 'idle';
+          onRoastDuskAlphaRef.current?.(0);
+        }
+      }
+      prevRoastActiveNow = roastActiveNow;
+
+      const cafeSkinEquipped =
+        st.flavor === COFFEE_FLAVOR_ID &&
+        st.activeSkins[COFFEE_FLAVOR_ID] === MIDNIGHT_CAFE_SKIN_ID;
+      if (cafeSkinEquipped) {
+        ensureCafe();
+      }
+      if (cafeCtrl) {
+        cafeCtrl.setReducedMotion(st.reduceEffects);
+        cafeCtrl.setState(cafeSkinEquipped ? COFFEE_FLAVOR_ID : '__off__', st.cafeApplyToken);
+      }
+      const cafeActiveNow = cafeSkinEquipped && Boolean(cafeCtrl);
+      if (cafeSkinEquipped) {
+        if (cafeActiveNow) {
+          if (!prevCafeActiveNow) wakeRender(2800);
+          cafeCtrl!.update(dt);
+          const dimScale = cafeCtrl!.getLightDimScale();
+          // Keep base lighting subtle so Midnight Café's warm-left & cool-neon-right lights sculpt the can
+          for (let i = 0; i < baseLights.length; i++) {
+            baseLights[i].visible = true;
+            baseLights[i].intensity = baseLightIntensities[i] * 0.28 * dimScale;
+          }
+          updateRoastCanAnchor();
+        }
+        tableRig.setVisible(false);
+        berriesFGGroup.visible = false;
+        berriesBGGroup.visible = false;
+        bubblesInstanced.visible = false;
+        leavesBGGroup.visible = false;
+        bgUniforms.uRayIntensity.value = 0;
+        bgUniforms.uMistStrength.value = 0;
+        bgUniforms.uPosterOpacity.value = 0.04;
+        for (const k of Object.keys(itemPivots) as FlavorId[]) {
+          if (k !== COFFEE_FLAVOR_ID) itemPivots[k].visible = false;
+        }
+        for (let i = 0; i < coffeeFlowerStates.length; i++) {
+          coffeeFlowerStates[i].group.visible = false;
+        }
+      } else if (prevCafeActiveNow) {
+        for (let i = 0; i < baseLights.length; i++) {
+          baseLights[i].visible = !studioActiveNow && !nagpurActiveNow;
+          baseLights[i].intensity = baseLightIntensities[i];
+        }
+        if (!nagpurActiveNow && !studioActiveNow) {
+          tableRig.setVisible(st.tableBlend > 0.02);
+        }
+        const poster = getPosterConfig(st.flavor);
+        bgUniforms.uRayIntensity.value = poster.intensity;
+        bgUniforms.uMistStrength.value = poster.mistStrength;
+        bgUniforms.uPosterOpacity.value = poster.wordOpacity;
+        syncCarouselScene(
+          turnState.currentAngle,
+          st.flavor,
+          st.tableBlend,
+          st.explodedValue,
+          0,
+          turnState.progress,
+          turnState.active,
+          1
+        );
+        document.body.dataset.cafeActive = 'false';
+        document.body.dataset.cafePhase = 'idle';
+        onCafeStayAlphaRef.current?.(0);
+      }
+      prevCafeActiveNow = cafeActiveNow;
 
       if (!renderedByStudio) {
         renderer.render(scene, camera);
@@ -3568,6 +3845,9 @@ export default function SodaSceneCanvas({
           Boolean(campaStudio?.isFadingOut()) ||
           (nagpurSkinEquipped && nagpurLoading && !nagpurCtrl) ||
           Boolean(nagpurCtrl?.isExiting()) ||
+          (roastSkinEquipped && roastLoading && !roastCtrl) ||
+          (cafeSkinEquipped && cafeLoading && !cafeCtrl) ||
+          Boolean(cafeCtrl?.isIntroOrTransition()) ||
           Math.abs(st.explodedValue - (st.exploded ? 1 : 0)) > 0.005 ||
           performance.now() < softwareActiveUntil;
         if (keepGoing) {
@@ -3618,6 +3898,10 @@ export default function SodaSceneCanvas({
       campaStudio = null;
       nagpurCtrl?.dispose();
       nagpurCtrl = null;
+      roastCtrl?.dispose();
+      roastCtrl = null;
+      cafeCtrl?.dispose();
+      cafeCtrl = null;
       if (studioControllerRef) studioControllerRef.current = null;
       onCanvasReadyRef.current?.(null);
       controls.dispose();
@@ -3745,7 +4029,7 @@ export default function SodaSceneCanvas({
 
   useEffect(() => {
     sceneHooksRef.current?.wakeRender(1600);
-  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode, activeSkins]);
+  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode, activeSkins, roastApplyToken, cafeApplyToken]);
 
   useEffect(() => {
     if (skinCartPulseSignal !== lastSkinCartPulseRef.current) {
