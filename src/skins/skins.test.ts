@@ -14,7 +14,9 @@ import {
 } from './config';
 import {
   CAMPA_COLA_CAN_FLAVOR_ID,
+  CAMPA_ORANGE_FLAVOR_ID,
   CAMPA_VIOLET_BLOOM_SKIN_ID,
+  NAGPUR_SUNRISE_SKIN_ID,
   getCatalogById,
   getCatalogForItem,
   getCatalogIds,
@@ -610,6 +612,7 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
     'zero-lime-classic-foil',
     'zero-lime-sakura-bonsai',
     CAMPA_VIOLET_BLOOM_SKIN_ID,
+    NAGPUR_SUNRISE_SKIN_ID,
   ]);
 
   const violet = getCatalogById(CAMPA_VIOLET_BLOOM_SKIN_ID);
@@ -617,6 +620,12 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
   assert.equal(violet.targetItemId, CAMPA_COLA_CAN_FLAVOR_ID);
   assert.equal(violet.tier, 'HOLO');
   assert.equal(getCatalogForItem(CAMPA_COLA_CAN_FLAVOR_ID).length, 1);
+
+  const nagpur = getCatalogById(NAGPUR_SUNRISE_SKIN_ID);
+  assert.ok(nagpur);
+  assert.equal(nagpur.targetItemId, CAMPA_ORANGE_FLAVOR_ID);
+  assert.equal(nagpur.tier, 'HOLO');
+  assert.equal(getCatalogForItem(CAMPA_ORANGE_FLAVOR_ID).length, 1);
 
   const mem = createMemoryStorage();
   assert.equal(readEquippedSkinId(CAMPA_COLA_CAN_FLAVOR_ID, getCatalogIds(), mem), null);

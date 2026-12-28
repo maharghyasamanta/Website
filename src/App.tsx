@@ -24,7 +24,9 @@ import IngredientCalloutOverlay, {
 import { SectionDrawer, ShopModal, ContactModal } from './components/SectionDrawer';
 import {
   CAMPA_COLA_CAN_FLAVOR_ID,
+  CAMPA_ORANGE_FLAVOR_ID,
   CAMPA_VIOLET_BLOOM_SKIN_ID,
+  NAGPUR_SUNRISE_SKIN_ID,
   ZERO_LIME_FLAVOR_ID,
   getCatalogById,
   getCatalogForItem,
@@ -219,6 +221,7 @@ export default function App() {
   const [skinCartPulseSignal, setSkinCartPulseSignal] = useState(0);
   const [skinPortraits, setSkinPortraits] = useState<Record<string, string>>({});
   const [skinPerfStats, setSkinPerfStats] = useState<SkinPerfSnapshot | null>(null);
+  const [nagpurDuskTextAlpha, setNagpurDuskTextAlpha] = useState(0);
   const [equippedSkins, setEquippedSkins] = useState<Partial<Record<FlavorId, string | null>>>(() => {
     const validIds = getCatalogIds();
     const urlSkin =
@@ -228,11 +231,14 @@ export default function App() {
     const urlSkinItem = urlSkin ? getCatalogById(urlSkin)?.targetItemId ?? null : null;
     const savedBlue = readEquippedSkinId(ZERO_LIME_FLAVOR_ID, validIds);
     const savedCampa = readEquippedSkinId(CAMPA_COLA_CAN_FLAVOR_ID, validIds);
+    const savedOrange = readEquippedSkinId(CAMPA_ORANGE_FLAVOR_ID, validIds);
     const chosenBlue = urlSkinItem === ZERO_LIME_FLAVOR_ID ? urlSkin : savedBlue;
     const chosenCampa = urlSkinItem === CAMPA_COLA_CAN_FLAVOR_ID ? urlSkin : savedCampa;
+    const chosenOrange = urlSkinItem === CAMPA_ORANGE_FLAVOR_ID ? urlSkin : savedOrange;
     const initial: Partial<Record<FlavorId, string | null>> = {};
     if (chosenBlue) initial[ZERO_LIME_FLAVOR_ID] = chosenBlue;
     if (chosenCampa) initial[CAMPA_COLA_CAN_FLAVOR_ID] = chosenCampa;
+    if (chosenOrange) initial[CAMPA_ORANGE_FLAVOR_ID] = chosenOrange;
     return initial;
   });
   const [cart, setCart] = useState<Partial<Record<FlavorId, number>>>({});
@@ -632,6 +638,7 @@ export default function App() {
             onSkinPerfUpdate={import.meta.env.DEV ? setSkinPerfStats : undefined}
             studioControllerRef={studioControllerRef}
             onStudioStatus={setStudioStatus}
+            onNagpurDuskAlpha={setNagpurDuskTextAlpha}
             onCanvasReady={(c) => {
               webglCanvasRef.current = c;
             }}
@@ -735,6 +742,22 @@ export default function App() {
         onAddToCart={handleAddToCart}
         onOpenCart={() => setShopOpen(true)}
       />
+
+      {viewMode === 'showcase' &&
+        flavor === CAMPA_ORANGE_FLAVOR_ID &&
+        activeFlavorSkinId === NAGPUR_SUNRISE_SKIN_ID &&
+        nagpurDuskTextAlpha > 0.01 && (
+          <div
+            aria-live="polite"
+            data-testid="nagpur-dusk-message"
+            className="pointer-events-none fixed inset-x-0 bottom-[26%] z-30 flex justify-center px-6"
+            style={{ opacity: nagpurDuskTextAlpha }}
+          >
+            <p className="font-serif text-sm tracking-[0.22em] text-[#FEF3C7]/90 uppercase drop-shadow-[0_2px_10px_rgba(11,13,28,0.85)] sm:text-base">
+              Until the next sunrise.
+            </p>
+          </div>
+        )}
 
       {!overlayPaused && (
         <ControlsDock

@@ -7,13 +7,16 @@ import { FLAVOR_ORDER, FLAVORS, type FlavorId } from '../data/flavors';
 import { computeResponsiveCamZ, computeStoryViewportFraming } from '../utils/scrollStory';
 import {
   CAMPA_COLA_CAN_FLAVOR_ID,
+  CAMPA_ORANGE_FLAVOR_ID,
   CAMPA_VIOLET_BLOOM_SKIN_ID,
+  NAGPUR_SUNRISE_SKIN_ID,
   ZERO_LIME_FLAVOR_ID,
   type SkinPerfSnapshot,
 } from '../skins/catalog';
 import type { ItemSkinManager } from '../skins/skinManager';
 import { STAR_SKY_TIMING, evaluateStarSkyAlpha } from '../skins/screenOverlayMath';
 import type { CampaStudioController, StudioStatusSnapshot } from '../studio/StudioController';
+import type { NagpurController } from '../nagpur/NagpurController';
 import { importWithRetry } from '../utils/lazyRetry';
 import type { CalloutFrameUpdater } from './IngredientCalloutOverlay';
 import {
@@ -140,6 +143,7 @@ export interface SodaSceneProps {
   onSkinPerfUpdate?: (snapshot: SkinPerfSnapshot | null) => void;
   studioControllerRef?: MutableRefObject<CampaStudioController | null>;
   onStudioStatus?: (status: StudioStatusSnapshot | null) => void;
+  onNagpurDuskAlpha?: (alpha: number) => void;
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
 }
 
@@ -272,6 +276,7 @@ export default function SodaSceneCanvas({
   onSkinPerfUpdate,
   studioControllerRef,
   onStudioStatus,
+  onNagpurDuskAlpha,
   onCanvasReady,
 }: SodaSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -284,6 +289,8 @@ export default function SodaSceneCanvas({
   onSkinPerfUpdateRef.current = onSkinPerfUpdate;
   const onStudioStatusRef = useRef(onStudioStatus);
   onStudioStatusRef.current = onStudioStatus;
+  const onNagpurDuskAlphaRef = useRef(onNagpurDuskAlpha);
+  onNagpurDuskAlphaRef.current = onNagpurDuskAlpha;
   const onCanvasReadyRef = useRef(onCanvasReady);
   onCanvasReadyRef.current = onCanvasReady;
 
@@ -940,6 +947,47 @@ export default function SodaSceneCanvas({
       isSoftwareGl,
       'metallic'
     );
+    let nagpurCtrl: NagpurController | null = null;
+    let nagpurLoading = false;
+    let prevNagpurActiveNow = false;
+    const isNagpurSunriseEquipped = () =>
+      stateRef.current.flavor === CAMPA_ORANGE_FLAVOR_ID &&
+      stateRef.current.activeSkins[CAMPA_ORANGE_FLAVOR_ID] === NAGPUR_SUNRISE_SKIN_ID;
+    const ensureNagpur = () => {
+      if (nagpurCtrl || nagpurLoading || disposed) return;
+      nagpurLoading = true;
+      void importWithRetry(() => import('../nagpur/NagpurController'), 2, 250)
+        .then((mod) => {
+          if (disposed) return;
+          const dprNow = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+          const initRect = container.getBoundingClientRect();
+          nagpurCtrl = new mod.NagpurController({
+            scene,
+            isSoftwareGl,
+            width: Math.max(1, Math.round(initRect.width) || width),
+            height: Math.max(1, Math.round(initRect.height) || height),
+            dpr: dprNow,
+            reducedMotion: stateRef.current.reduceEffects,
+            wordmarkTexture: posterTextures.campaOrange,
+            onStatus: (st) => {
+              document.body.dataset.nagpurPhase = st.phase;
+              document.body.dataset.nagpurTier = st.tier;
+              document.body.dataset.nagpurActive = String(st.active);
+            },
+            onDuskTextAlpha: (alpha) => {
+              onNagpurDuskAlphaRef.current?.(alpha);
+            },
+          });
+          nagpurCtrl.setActiveItem(
+            isNagpurSunriseEquipped() ? CAMPA_ORANGE_FLAVOR_ID : '__off__'
+          );
+          wakeRender(3400);
+        })
+        .catch((err) => {
+          console.warn('[NagpurSunrise] unavailable after retry:', err);
+          nagpurLoading = false;
+        });
+    };
     const campaRig = createCampaBottleRig(
       campaLabelTex,
       colaFoamTex,
@@ -1527,8 +1575,19 @@ export default function SodaSceneCanvas({
         lastHoverRaycastMs = nowMs;
         updateHibiscusHover(e.clientX, e.clientY);
       }
+      if (isNagpurSunriseEquipped() && nagpurCtrl) {
+        nagpurCtrl.setPointerParallax(pointer.x * 2, -pointer.y * 2);
+        nagpurCtrl.recordInput(false);
+      }
     };
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    const handleDeviceOrientation = (e: DeviceOrientationEvent) => {
+      if (isNagpurSunriseEquipped() && nagpurCtrl) {
+        nagpurCtrl.setDeviceTilt(e.beta, e.gamma);
+        nagpurCtrl.recordInput(false);
+      }
+    };
+    window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
 
     // Click / tap interactivity on White Hibiscus flowers and Campa Cola Can body (distinguished from drag)
     let downX = 0;
@@ -1541,17 +1600,36 @@ export default function SodaSceneCanvas({
         syncSkinDataset();
         wakeRender(400);
       }
+      if (nagpurCtrl?.recordInput(true)) {
+        wakeRender(1600);
+      }
     };
     const handleIntroSkipKey = () => {
       if (blueSkinManager?.skipIntro()) {
         syncSkinDataset();
         wakeRender(400);
       }
+      if (nagpurCtrl?.recordInput(true)) {
+        wakeRender(1600);
+      }
     };
     window.addEventListener('keydown', handleIntroSkipKey);
     const handlePointerUp = (e: PointerEvent) => {
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
       const curFlavor = stateRef.current.flavor;
+      if (curFlavor === CAMPA_ORANGE_FLAVOR_ID && !stateRef.current.isSwitching) {
+        if (isNagpurSunriseEquipped() && nagpurCtrl) {
+          const rect = renderer.domElement.getBoundingClientRect();
+          _ndcPointer.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+          _ndcPointer.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+          _raycaster.setFromCamera(_ndcPointer, camera);
+          if (_raycaster.intersectObject(campaOrangeRig.root, true).length > 0) {
+            nagpurCtrl.triggerCanTap();
+            wakeRender(2400);
+            return;
+          }
+        }
+      }
       if (
         (curFlavor !== 'campaColaCan' && curFlavor !== 'coffee') ||
         stateRef.current.isSwitching
@@ -1736,7 +1814,9 @@ export default function SodaSceneCanvas({
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(viewW, viewH, false);
-      campaStudio?.resize(viewW, viewH, isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      const safeDpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+      campaStudio?.resize(viewW, viewH, safeDpr);
+      nagpurCtrl?.resize(viewW, viewH, safeDpr);
       controls.update();
       if (isSoftwareGl) {
         renderer.render(scene, camera);
@@ -1760,6 +1840,7 @@ export default function SodaSceneCanvas({
                 wakeRender(500);
               }
               isStageVisible = nextVis;
+              nagpurCtrl?.setPaused(document.hidden || !isStageVisible);
             },
             { threshold: 0.01 }
           )
@@ -1767,6 +1848,7 @@ export default function SodaSceneCanvas({
     intersectionObserver?.observe(container);
 
     const handleVisibilityChange = () => {
+      nagpurCtrl?.setPaused(document.hidden || !isStageVisible);
       if (!document.hidden) {
         lastTime = performance.now();
         wakeRender(500);
@@ -1784,6 +1866,7 @@ export default function SodaSceneCanvas({
         isCompactViewport: (typeof window !== 'undefined' ? window.innerWidth : viewW) < 768,
       });
       campaStudio?.handleContextRestored();
+      nagpurCtrl?.handleContextRestored();
       portraitsGenerated = false;
       ensurePortraits();
       lastTime = performance.now();
@@ -2156,6 +2239,12 @@ export default function SodaSceneCanvas({
         stateRef.current.activeSkins[CAMPA_COLA_CAN_FLAVOR_ID] === CAMPA_VIOLET_BLOOM_SKIN_ID
       ) {
         ensureCampaStudio();
+      }
+      if (
+        nextFlavor === CAMPA_ORANGE_FLAVOR_ID &&
+        stateRef.current.activeSkins[CAMPA_ORANGE_FLAVOR_ID] === NAGPUR_SUNRISE_SKIN_ID
+      ) {
+        ensureNagpur();
       }
       if (reducedMotion) {
         turnState.active = false;
@@ -2594,8 +2683,12 @@ export default function SodaSceneCanvas({
       campaColaCanRig.root.rotation.y =
         activeHero === 'campaColaCan' ? tilt.yawRad + canSpinKickAngle : 0;
       campaColaCanRig.root.rotation.x = activeHero === 'campaColaCan' ? tilt.pitchRad : 0;
+      const nagpurWobble = nagpurCtrl?.getCanWobble() ?? { rotX: 0, rotZ: 0 };
       campaOrangeRig.root.rotation.y = activeHero === 'campaOrange' ? tilt.yawRad : 0;
-      campaOrangeRig.root.rotation.x = activeHero === 'campaOrange' ? tilt.pitchRad : 0;
+      campaOrangeRig.root.rotation.x =
+        activeHero === 'campaOrange' ? tilt.pitchRad + nagpurWobble.rotX : 0;
+      campaOrangeRig.root.rotation.z =
+        activeHero === 'campaOrange' ? nagpurWobble.rotZ : 0;
       coffeeCanRig.root.rotation.y =
         activeHero === 'coffee' ? tilt.yawRad + canSpinKickAngle : 0;
       coffeeCanRig.root.rotation.x = activeHero === 'coffee' ? tilt.pitchRad : 0;
@@ -3371,6 +3464,63 @@ export default function SodaSceneCanvas({
       if (!studioActiveNow && campaStudio?.isFadingOut()) {
         campaStudio.advanceFade(dt);
       }
+
+      const nagpurSkinEquipped =
+        st.flavor === CAMPA_ORANGE_FLAVOR_ID &&
+        st.activeSkins[CAMPA_ORANGE_FLAVOR_ID] === NAGPUR_SUNRISE_SKIN_ID;
+      if (nagpurSkinEquipped) {
+        ensureNagpur();
+      }
+      nagpurCtrl?.setReducedMotion(st.reduceEffects);
+      nagpurCtrl?.setActiveItem(nagpurSkinEquipped ? CAMPA_ORANGE_FLAVOR_ID : '__off__');
+      const nagpurActiveNow = nagpurSkinEquipped && Boolean(nagpurCtrl);
+      if (nagpurActiveNow) {
+        for (let i = 0; i < baseLights.length; i++) {
+          baseLights[i].visible = false;
+        }
+        tableRig.setVisible(false);
+        leavesBGGroup.visible = false;
+        berriesFGGroup.visible = false;
+        berriesBGGroup.visible = false;
+        bubblesInstanced.visible = false;
+        bgUniforms.uRayIntensity.value = 0;
+        bgUniforms.uMistStrength.value = 0;
+        bgUniforms.uPosterOpacity.value = 0.05;
+        for (const k of Object.keys(itemPivots) as FlavorId[]) {
+          if (k !== CAMPA_ORANGE_FLAVOR_ID) itemPivots[k].visible = false;
+        }
+        for (let i = 0; i < campaCanHibiscusStates.length; i++) {
+          campaCanHibiscusStates[i].group.visible = false;
+        }
+        for (let i = 0; i < coffeeFlowerStates.length; i++) {
+          coffeeFlowerStates[i].group.visible = false;
+        }
+        nagpurCtrl!.update(dt, dt * 1000);
+      } else {
+        if (nagpurCtrl?.isExiting()) {
+          nagpurCtrl.update(dt, dt * 1000);
+        }
+        if (prevNagpurActiveNow) {
+          for (let i = 0; i < baseLights.length; i++) {
+            baseLights[i].visible = !studioActiveNow;
+          }
+          tableRig.setVisible(st.tableBlend > 0.02);
+          syncCarouselScene(
+            turnState.currentAngle,
+            st.flavor,
+            st.tableBlend,
+            st.explodedValue,
+            0,
+            turnState.progress,
+            turnState.active,
+            1
+          );
+          document.body.dataset.nagpurActive = 'false';
+          onNagpurDuskAlphaRef.current?.(0);
+        }
+      }
+      prevNagpurActiveNow = nagpurActiveNow;
+
       if (!renderedByStudio) {
         renderer.render(scene, camera);
       }
@@ -3416,6 +3566,8 @@ export default function SodaSceneCanvas({
           starSkyElapsedSec >= 0 ||
           (campaSkinEquipped && campaStudioLoading && !campaStudio) ||
           Boolean(campaStudio?.isFadingOut()) ||
+          (nagpurSkinEquipped && nagpurLoading && !nagpurCtrl) ||
+          Boolean(nagpurCtrl?.isExiting()) ||
           Math.abs(st.explodedValue - (st.exploded ? 1 : 0)) > 0.005 ||
           performance.now() < softwareActiveUntil;
         if (keepGoing) {
@@ -3449,6 +3601,7 @@ export default function SodaSceneCanvas({
         window.removeEventListener('resize', handleControlsChange);
       }
       window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('deviceorientation', handleDeviceOrientation);
       window.removeEventListener('keydown', handleIntroSkipKey);
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
@@ -3463,6 +3616,8 @@ export default function SodaSceneCanvas({
       blueSkinManager = null;
       campaStudio?.dispose();
       campaStudio = null;
+      nagpurCtrl?.dispose();
+      nagpurCtrl = null;
       if (studioControllerRef) studioControllerRef.current = null;
       onCanvasReadyRef.current?.(null);
       controls.dispose();

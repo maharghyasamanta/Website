@@ -5,7 +5,9 @@
 
 import {
   CAMPA_COLA_CAN_FLAVOR_ID,
+  CAMPA_ORANGE_FLAVOR_ID,
   CAMPA_VIOLET_BLOOM_SKIN_ID,
+  NAGPUR_SUNRISE_SKIN_ID,
   SKINS_REQUIRE_UNLOCK,
   SKIN_TOP_TIER_TAG,
   SKIN_UI_LABEL,
@@ -49,6 +51,16 @@ export const SKIN_CATALOG: readonly SkinMetadata[] = [
     accentHex: '#A78BFA',
     previewSwatch: ['#7A5BF0', '#F4D9FF', '#B3122F'],
   },
+  {
+    id: NAGPUR_SUNRISE_SKIN_ID,
+    version: 1,
+    name: 'Nagpur Sunrise',
+    subtitle: 'Golden-hour orchard, translucent orange slices, blossoms & fireflies',
+    targetItemId: CAMPA_ORANGE_FLAVOR_ID,
+    tier: 'HOLO',
+    accentHex: '#F59E0B',
+    previewSwatch: ['#D97706', '#FEF3C7', '#1E293B'],
+  },
 ] as const;
 
 export function getCatalogIds(): string[] {
@@ -67,7 +79,9 @@ export type { SkinPerfSnapshot } from './types';
 
 export {
   CAMPA_COLA_CAN_FLAVOR_ID,
+  CAMPA_ORANGE_FLAVOR_ID,
   CAMPA_VIOLET_BLOOM_SKIN_ID,
+  NAGPUR_SUNRISE_SKIN_ID,
   SKINS_REQUIRE_UNLOCK,
   SKIN_TOP_TIER_TAG,
   SKIN_UI_LABEL,

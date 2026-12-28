@@ -17,6 +17,12 @@ export const CAMPA_COLA_CAN_FLAVOR_ID = 'campaColaCan';
 /** Equippable HOLO studio skin id for Campa Cola Can */
 export const CAMPA_VIOLET_BLOOM_SKIN_ID = 'campa-cola-violet-bloom';
 
+/** Target flavor id for Campa Orange read verbatim from src/data/flavors.ts */
+export const CAMPA_ORANGE_FLAVOR_ID = 'campaOrange';
+
+/** Equippable HOLO skin id for Campa Orange */
+export const NAGPUR_SUNRISE_SKIN_ID = 'campa-orange-nagpur-sunrise';
+
 /** Physical height of the 350 ml aluminum beverage can in meters. */
 export const CAN_PHYSICAL_HEIGHT_M = 0.122;
 
