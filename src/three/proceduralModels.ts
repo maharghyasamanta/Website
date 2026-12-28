@@ -4364,7 +4364,7 @@ export function createTableEnvironmentRig(
   const plankDeckGroup = new THREE.Group();
   root.add(plankDeckGroup);
 
-  const plankThickness = 0.56;
+  const plankThickness = 0.2;
   const plankDepth = 10.4; // z: -8.0 (rear) to +2.4 (front edge)
   const plankCenterZ = -2.8;
   const frontBevelH = 0.04;
@@ -4410,9 +4410,9 @@ export function createTableEnvironmentRig(
     envMapIntensity: 0.72,
   });
 
-  const subDeckGeo = new THREE.BoxGeometry(18.6, 0.34, plankDepth - 0.18);
+  const subDeckGeo = new THREE.BoxGeometry(18.6, 0.1, plankDepth - 0.18);
   const subDeckMesh = new THREE.Mesh(subDeckGeo, subDeckMat);
-  subDeckMesh.position.set(0, tableTopY - 0.31, plankCenterZ - 0.06);
+  subDeckMesh.position.set(0, tableTopY - 0.13, plankCenterZ - 0.06);
   plankDeckGroup.add(subDeckMesh);
 
   disposables.push(...plankMats, plankEndGrainMat, subDeckMat, brassInlayMat, subDeckGeo);
