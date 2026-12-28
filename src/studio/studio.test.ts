@@ -41,6 +41,7 @@ import {
   resolveElasticPairCollision,
   type HibiscusBody,
 } from './hibiscusPhysics';
+import { FlowerOrbitChoreographer } from './flowerOrbit';
 import {
   CAN_BASE_POINT,
   MIN_CAN_BASE_CLEARANCE,
@@ -726,3 +727,67 @@ test('switching items fades botanicals over ~0.4 s then frees all bodies permane
     assert.equal(sim.getBodies().length, 0, `expected 0 bodies persisting on ${target}`);
   }
 });
+
+test('FlowerOrbitChoreographer enforces strict item gating, SI physics bounds, rotation, front-facing normals, and interactive impulses', () => {
+  // 1. Every item except campaColaCan yields strictly 0 orbiting flowers
+  for (const id of FLAVOR_ORDER) {
+    const orbit = new FlowerOrbitChoreographer({ itemId: id, count: 10 });
+    if (id === 'campaColaCan') {
+      assert.ok(orbit.getCount() > 0);
+    } else {
+      assert.equal(orbit.getCount(), 0, `expected 0 orbit flowers for ${id}`);
+    }
+  }
+
+  // 2. Active campaColaCan flowers orbit continuously, stay clear of can cylinder, face forward, and remain NaN-free
+  const orbit = new FlowerOrbitChoreographer({ itemId: 'campaColaCan', count: 8, seed: 77 });
+  const initialAngles = orbit.getFlowers().map((f) => Math.atan2(f.pos.z, f.pos.x));
+  const initialSpins = orbit.getFlowers().map((f) => f.spinAngle);
+
+  for (let i = 0; i < 240; i++) {
+    orbit.step(1 / 60, { pointerX: 0.1, pointerY: 0.05 });
+    for (const f of orbit.getFlowers()) {
+      assert.ok(Number.isFinite(f.pos.x) && Number.isFinite(f.pos.y) && Number.isFinite(f.pos.z));
+      assert.ok(Number.isFinite(f.vel.x) && Number.isFinite(f.vel.y) && Number.isFinite(f.vel.z));
+      assert.ok(Number.isFinite(f.quat.x) && Number.isFinite(f.quat.y) && Number.isFinite(f.quat.z) && Number.isFinite(f.quat.w));
+      const rXZ = Math.hypot(f.pos.x, f.pos.z);
+      assert.ok(rXZ >= 0.031, `flower clipped into can cylinder: rXZ=${rXZ}`);
+      assert.ok(f.pos.y >= 0.025 && f.pos.y <= 0.146, `flower escaped altitude band: y=${f.pos.y}`);
+      // Blossom cup faces local +Y; world normal Z must stay positive (no stuck green calyx backsides!)
+      const nWorld = new THREE.Vector3(0, 1, 0).applyQuaternion(
+        new THREE.Quaternion(f.quat.x, f.quat.y, f.quat.z, f.quat.w)
+      );
+      assert.ok(nWorld.z > 0.4, `flower facing backward: nWorld.z=${nWorld.z}`);
+    }
+  }
+
+  let movedCount = 0;
+  let spunCount = 0;
+  orbit.getFlowers().forEach((f, idx) => {
+    const angleNow = Math.atan2(f.pos.z, f.pos.x);
+    if (Math.abs(angleNow - initialAngles[idx]) > 0.2) movedCount++;
+    if (Math.abs(f.spinAngle - initialSpins[idx]) > 0.5) spunCount++;
+  });
+  assert.ok(movedCount >= 6, `expected flowers to orbit around can, moved=${movedCount}`);
+  assert.ok(spunCount >= 6, `expected flowers to self-rotate, spun=${spunCount}`);
+
+  // 3. Hover raises hoverBlend and scaleOffset; click impulse increases linear speed & spinOmega
+  orbit.setHoveredIndex(0);
+  const preClickSpeed = Math.hypot(orbit.getFlowers()[0].vel.x, orbit.getFlowers()[0].vel.y, orbit.getFlowers()[0].vel.z);
+  const preClickOmega = Math.abs(orbit.getFlowers()[0].spinOmega);
+  for (let i = 0; i < 20; i++) orbit.step(1 / 60);
+  assert.ok(orbit.getFlowers()[0].hoverBlend > 0.5);
+  assert.ok(orbit.getFlowers()[0].scaleOffset > 0.05);
+
+  orbit.triggerFlowerImpulse(0, 1.2);
+  const postClickSpeed = Math.hypot(orbit.getFlowers()[0].vel.x, orbit.getFlowers()[0].vel.y, orbit.getFlowers()[0].vel.z);
+  const postClickOmega = Math.abs(orbit.getFlowers()[0].spinOmega);
+  assert.ok(postClickSpeed > preClickSpeed, 'expected click linear impulse to accelerate flower');
+  assert.ok(postClickOmega > preClickOmega, 'expected click torque impulse to increase spin rate');
+
+  // 4. Switching off clears all flowers immediately
+  orbit.setActiveItem('campaLemon', 0);
+  assert.equal(orbit.getCount(), 0);
+  assert.equal(orbit.writeSnapshot().length, 0);
+});
+

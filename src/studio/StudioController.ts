@@ -34,6 +34,7 @@ import {
   SNAPSHOT_STRIDE,
 } from './hibiscusPhysics';
 import { directComposition, getLabelExclusionRect } from './compositionDirector';
+import { FlowerOrbitChoreographer } from './flowerOrbit';
 import { createStudioHibiscusRig, type HibiscusRigHandle } from './hibiscusRig';
 import { createCanUpgrade, type CanUpgradeHandle } from './canUpgrade';
 import {
@@ -88,6 +89,7 @@ export class CampaStudioController {
   private active = false;
   private activeItemId: string = TARGET_ITEM_ID;
   private fadeCtrl = new BotanicalFadeController(BOTANICAL_FADE_DURATION_SEC);
+  private orbitChoreographer: FlowerOrbitChoreographer;
   private directedBuf: Float32Array = new Float32Array(0);
   private readonly tmpProjVec = new THREE.Vector3();
   private idleTimer: number | null = null;
@@ -130,6 +132,10 @@ export class CampaStudioController {
       itemId: TARGET_ITEM_ID,
       tier: this.activeTier,
       updraftW0: this.tuning.windW0,
+    });
+    this.orbitChoreographer = new FlowerOrbitChoreographer({
+      itemId: TARGET_ITEM_ID,
+      count: TIER_SPECS[this.activeTier].flowerCount,
     });
   }
 
@@ -222,8 +228,11 @@ export class CampaStudioController {
 
     this.canUpgrade?.dispose();
     this.canUpgrade = null;
-    this.hibiscusRig?.dispose();
-    this.hibiscusRig = null;
+    if (this.hibiscusRig) {
+      this.scene.remove(this.hibiscusRig.group);
+      this.hibiscusRig.dispose();
+      this.hibiscusRig = null;
+    }
     this.postStack?.dispose();
     this.postStack = null;
     if (this.envHandle) {
@@ -247,6 +256,7 @@ export class CampaStudioController {
         const hadAllocated = Boolean(this.envHandle);
         this.active = true;
         this.sim.setActiveItem(itemId);
+        this.orbitChoreographer.setActiveItem(itemId, TIER_SPECS[this.activeTier].flowerCount);
         this.worker?.postMessage({ type: 'setActiveItem', itemId });
         this.ensureGpuAllocated();
         if (this.envHandle) {
@@ -290,10 +300,11 @@ export class CampaStudioController {
         this.envHandle.root.visible = false;
       }
       if (this.hibiscusRig) {
-        this.hibiscusRig.group.visible = false;
+        this.hibiscusRig.clearInstances();
         this.hibiscusRig.setFadeAlpha(0);
       }
       this.sim.setActiveItem(itemId);
+      this.orbitChoreographer.setActiveItem(itemId, 0);
       this.snapshotBuf = new Float32Array(0);
       this.directedBuf = new Float32Array(0);
       this.worker?.postMessage({ type: 'setActiveItem', itemId });
@@ -310,13 +321,19 @@ export class CampaStudioController {
     const finished = this.fadeCtrl.step(Math.max(0, Math.min(0.05, dtSec)));
     const alpha = this.fadeCtrl.getAlpha();
     if (this.hibiscusRig) {
-      this.hibiscusRig.group.visible = !finished && alpha > 0;
-      this.hibiscusRig.setFadeAlpha(alpha);
+      if (finished || alpha <= 0.001) {
+        this.hibiscusRig.clearInstances();
+        this.hibiscusRig.setFadeAlpha(0);
+      } else {
+        this.hibiscusRig.group.visible = true;
+        this.hibiscusRig.setFadeAlpha(alpha);
+      }
     }
     if (finished) {
       const nextItem = this.fadeCtrl.getPendingItemId() ?? '__off__';
       this.activeItemId = nextItem;
       this.sim.setActiveItem(nextItem);
+      this.orbitChoreographer.setActiveItem(nextItem, 0);
       this.snapshotBuf = new Float32Array(0);
       this.directedBuf = new Float32Array(0);
       this.worker?.postMessage({ type: 'setActiveItem', itemId: nextItem });
@@ -360,6 +377,7 @@ export class CampaStudioController {
     if (tier === this.activeTier && this.envHandle) return;
     this.activeTier = tier;
     this.sim.setTier(tier);
+    this.orbitChoreographer.setActiveItem(this.activeItemId, TIER_SPECS[tier].flowerCount);
     this.worker?.postMessage({ type: 'setTier', tier });
     if (this.active) {
       this.releaseGpu();
@@ -370,7 +388,48 @@ export class CampaStudioController {
   /** Trigger manual explode gust impulse */
   triggerExplodeGust(): void {
     this.sim.triggerExplodeGust(1.0);
+    this.orbitChoreographer.triggerAllImpulse(1.0);
     this.worker?.postMessage({ type: 'gust', strength: 1.0 });
+  }
+
+  /** Interactive hit spheres for raycasting studio floating flowers */
+  getInteractiveHitTargets(): THREE.Object3D[] {
+    if (!this.active || !this.hibiscusRig || !this.hibiscusRig.group.visible) return [];
+    return this.hibiscusRig.getHitTargets();
+  }
+
+  setHoveredFlower(index: number): void {
+    this.orbitChoreographer.setHoveredIndex(index);
+  }
+
+  triggerFlowerImpulse(index: number, strength: number = 1.0): THREE.Vector3 | null {
+    if (!this.active) return null;
+    this.orbitChoreographer.triggerFlowerImpulse(index, strength);
+    const f = this.orbitChoreographer.getFlowers()[index];
+    if (!f) return null;
+    return new THREE.Vector3(
+      this.canBottomPos.x + f.pos.x * this.unitsPerMeter,
+      this.canBottomPos.y + f.pos.y * this.unitsPerMeter,
+      this.canBottomPos.z + f.pos.z * this.unitsPerMeter
+    );
+  }
+
+  triggerAllFlowersImpulse(strength: number = 1.0): THREE.Vector3[] {
+    if (!this.active) return [];
+    this.orbitChoreographer.triggerAllImpulse(strength);
+    return this.orbitChoreographer.getFlowers().slice(0, 4).map(
+      (f) =>
+        new THREE.Vector3(
+          this.canBottomPos.x + f.pos.x * this.unitsPerMeter,
+          this.canBottomPos.y + f.pos.y * this.unitsPerMeter,
+          this.canBottomPos.z + f.pos.z * this.unitsPerMeter
+        )
+    );
+  }
+
+  addOrbitSwirl(deltaRadPerSec: number): void {
+    if (!this.active) return;
+    this.orbitChoreographer.addOrbitSwirl(deltaRadPerSec);
   }
 
   resize(width: number, height: number, pixelRatio: number): void {
@@ -430,30 +489,23 @@ export class CampaStudioController {
       pitchRad: this.canRoot.rotation.x,
     };
 
-    // Update hibiscus physics
-    const showFlowers = params.botanicalsEnabled && !params.reduceEffects && TIER_SPECS[this.activeTier].flowerCount > 0;
+    // Update interactive floating/orbiting hibiscus flowers around the can
+    const showFlowers =
+      params.botanicalsEnabled &&
+      this.orbitChoreographer.getCount() > 0;
     this.hibiscusRig.group.visible = showFlowers;
 
     if (showFlowers) {
-      if (this.snapshotBuf.length === 0) {
-        this.snapshotBuf = this.sim.writeSnapshot();
-      }
-      if (this.worker && !this.workerBusy) {
-        this.workerBusy = true;
-        this.worker.postMessage({
-          type: 'step',
-          dtSec: clampedDt,
-          canPos: [0, 0, 0],
-          canYaw: this.canRoot.rotation.y,
-          canPitch: this.canRoot.rotation.x,
-        });
-      } else if (!this.worker) {
-        this.sim.advance(clampedDt);
-        this.snapshotBuf = this.sim.writeSnapshot(this.snapshotBuf);
-      }
-
+      this.orbitChoreographer.step(clampedDt, {
+        pointerX: params.parallaxX * 3.0,
+        pointerY: params.parallaxY * 3.0,
+        reduceEffects: params.reduceEffects,
+        exploded: params.exploded,
+      });
+      this.snapshotBuf = this.orbitChoreographer.writeSnapshot(this.snapshotBuf);
       const count = Math.floor(this.snapshotBuf.length / SNAPSHOT_STRIDE);
-      // Apply live label exclusion & composition director through the real active camera
+
+      // Keep projected label exclusion active through the real camera without distorting Z depth
       if (this.directedBuf.length < this.snapshotBuf.length) {
         this.directedBuf = new Float32Array(this.snapshotBuf.length);
       }
@@ -467,35 +519,44 @@ export class CampaStudioController {
           radiusScreen: number;
           depthBand: 0 | 1 | 2;
           ndcZ: number;
+          worldZ: number;
         }> = [];
         for (let i = 0; i < count; i++) {
           const o = i * SNAPSHOT_STRIDE;
+          const worldZ = this.canBottomPos.z + this.snapshotBuf[o + 2] * this.unitsPerMeter;
           this.tmpProjVec
             .set(
               this.canBottomPos.x + this.snapshotBuf[o + 0] * this.unitsPerMeter,
               this.canBottomPos.y + this.snapshotBuf[o + 1] * this.unitsPerMeter,
-              this.canBottomPos.z + this.snapshotBuf[o + 2] * this.unitsPerMeter
+              worldZ
             )
             .project(this.camera);
           projected.push({
             id: i,
             screenX: (this.tmpProjVec.x + 1) * 0.5,
             screenY: (1 - this.tmpProjVec.y) * 0.5,
-            radiusScreen: 0.032,
+            radiusScreen: 0.026,
             depthBand: Math.min(2, Math.max(0, Math.round(this.snapshotBuf[o + 11]))) as 0 | 1 | 2,
             ndcZ: this.tmpProjVec.z,
+            worldZ,
           });
         }
-        const comp = directComposition(projected, getLabelExclusionRect(this.activeItemId), 0.06);
+        const comp = directComposition(projected, getLabelExclusionRect(this.activeItemId), 0.04);
         for (let i = 0; i < comp.flowers.length; i++) {
           const p = projected[i];
           const df = comp.flowers[i];
-          if (Math.abs(df.screenX - p.screenX) > 1e-4 || Math.abs(df.screenY - p.screenY) > 1e-4) {
+          // Only nudge flowers passing in FRONT of the can — behind-the-can flowers sweep freely!
+          if (
+            p.worldZ > this.canBottomPos.z + 0.15 &&
+            (Math.abs(df.screenX - p.screenX) > 1e-4 || Math.abs(df.screenY - p.screenY) > 1e-4)
+          ) {
             this.tmpProjVec.set(df.screenX * 2 - 1, 1 - df.screenY * 2, p.ndcZ).unproject(this.camera);
             const o = i * SNAPSHOT_STRIDE;
             this.directedBuf[o + 0] = (this.tmpProjVec.x - this.canBottomPos.x) / this.unitsPerMeter;
             this.directedBuf[o + 1] = (this.tmpProjVec.y - this.canBottomPos.y) / this.unitsPerMeter;
-            this.directedBuf[o + 2] = (this.tmpProjVec.z - this.canBottomPos.z) / this.unitsPerMeter;
+            // Clamp Z so unprojection never brings a flower unnaturally close to the camera
+            const rawZ = (this.tmpProjVec.z - this.canBottomPos.z) / this.unitsPerMeter;
+            this.directedBuf[o + 2] = Math.max(-0.085, Math.min(0.085, rawZ));
           }
         }
       }
@@ -508,6 +569,8 @@ export class CampaStudioController {
         this.unitsPerMeter,
         this.envHandle.backLightDir
       );
+    } else {
+      this.hibiscusRig.clearInstances();
     }
 
     // Update can condensation drips + fizz bubbles from real opening
@@ -537,7 +600,7 @@ export class CampaStudioController {
       active: this.active,
       tier: this.activeTier,
       preference: this.preference,
-      flowerCount: spec.flowerCount,
+      flowerCount: this.orbitChoreographer.getCount(),
       drawCalls: this.hibiscusRig?.getDrawCallCount() ?? 0,
       trisPerBloom: this.hibiscusRig?.getTrianglesPerBloom() ?? 0,
       p90FrameMs: Number(this.governor.getP90Ms().toFixed(2)),

@@ -1428,6 +1428,29 @@ export default function SodaSceneCanvas({
       if (curFlavor === 'campaColaCan') {
         hoveredStudioCoffeeFlowerIdx = -1;
         hoveredTableCoffeeFlowerIdx = -1;
+        if (isCampaVioletBloomEquipped() && campaStudio) {
+          const studioTargets = campaStudio.getInteractiveHitTargets();
+          const hits = _raycaster.intersectObjects(studioTargets, false);
+          if (hits.length > 0) {
+            const idx =
+              typeof hits[0].object.userData.studioOrbitFlowerIndex === 'number'
+                ? hits[0].object.userData.studioOrbitFlowerIndex
+                : -1;
+            campaStudio.setHoveredFlower(idx);
+            hoveredStudioHibiscusIdx = idx;
+            hoveredTableHibiscusIdx = -1;
+            syncHoveredDataset(idx >= 0, false);
+            wakeRender(1100);
+          } else {
+            const wasHovered = hoveredStudioHibiscusIdx !== -1;
+            campaStudio.setHoveredFlower(-1);
+            hoveredStudioHibiscusIdx = -1;
+            hoveredTableHibiscusIdx = -1;
+            syncHoveredDataset(false, false);
+            if (wasHovered) wakeRender(800);
+          }
+          return;
+        }
         const targets = inTable
           ? tableRig.getCampaCanHibiscusHitTargets()
           : studioHibiscusHitTargets.filter((_, idx) => campaCanHibiscusStates[idx].group.visible);
@@ -1542,6 +1565,29 @@ export default function SodaSceneCanvas({
 
       const inTable = stateRef.current.tableBlend > 0.5;
       if (curFlavor === 'campaColaCan') {
+        if (isCampaVioletBloomEquipped() && campaStudio) {
+          const studioTargets = campaStudio.getInteractiveHitTargets();
+          const studioHits = _raycaster.intersectObjects(studioTargets, false);
+          if (studioHits.length > 0) {
+            const idx = studioHits[0].object.userData.studioOrbitFlowerIndex as number;
+            const origin = campaStudio.triggerFlowerImpulse(idx, 1.15);
+            if (origin) spawnPetalBurst(origin, 6);
+            hibiscusInteractionCount += 1;
+            document.body.dataset.hibiscusInteractions = String(hibiscusInteractionCount);
+            wakeRender(2200);
+            return;
+          }
+          const canHits = _raycaster.intersectObject(campaColaCanRig.root, true);
+          if (canHits.length > 0) {
+            canSpinKickVel += 14;
+            const origins = campaStudio.triggerAllFlowersImpulse(1.0);
+            origins.forEach((origin) => spawnPetalBurst(origin, 3));
+            hibiscusInteractionCount += 1;
+            document.body.dataset.hibiscusInteractions = String(hibiscusInteractionCount);
+            wakeRender(2400);
+          }
+          return;
+        }
         const hibiscusTargets = inTable
           ? tableRig.getCampaCanHibiscusHitTargets()
           : studioHibiscusHitTargets.filter((_, idx) => campaCanHibiscusStates[idx].group.visible);
@@ -3307,6 +3353,9 @@ export default function SodaSceneCanvas({
         }
       }
       prevStudioActiveNow = studioActiveNow;
+      if (studioActiveNow && Math.abs(orbitVel.x) > 0.04) {
+        campaStudio!.addOrbitSwirl(orbitVel.x * 0.14);
+      }
       const renderedByStudio = studioActiveNow
         ? campaStudio!.updateAndMaybeRender({
             dtSec: dt,
@@ -3366,6 +3415,7 @@ export default function SodaSceneCanvas({
           botanicalController.needsAnimationTick ||
           starSkyElapsedSec >= 0 ||
           (campaSkinEquipped && campaStudioLoading && !campaStudio) ||
+          Boolean(campaStudio?.isFadingOut()) ||
           Math.abs(st.explodedValue - (st.exploded ? 1 : 0)) > 0.005 ||
           performance.now() < softwareActiveUntil;
         if (keepGoing) {

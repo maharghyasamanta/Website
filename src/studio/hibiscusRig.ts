@@ -36,6 +36,8 @@ export interface HibiscusRigHandle {
   ) => void;
   setTextureResolution: (size: 512 | 1024, maxAniso: number) => void;
   setFadeAlpha: (alpha: number) => void;
+  clearInstances: () => void;
+  getHitTargets: () => THREE.Object3D[];
   getDrawCallCount: () => number;
   getTrianglesPerBloom: () => number;
   dispose: () => void;
@@ -405,6 +407,24 @@ export function createStudioHibiscusRig(
   if (bloomPetalsMesh.instanceColor) bloomPetalsMesh.instanceColor.needsUpdate = true;
   if (budPetalsMesh.instanceColor) budPetalsMesh.instanceColor.needsUpdate = true;
 
+  // Lightweight invisible raycast spheres for hover/click interactivity (zero visible pixels)
+  const hitGeo = new THREE.SphereGeometry(0.55, 6, 4);
+  const hitMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    colorWrite: false,
+  });
+  const hitTargets: THREE.Mesh[] = [];
+  for (let i = 0; i < maxInstances; i++) {
+    const hit = new THREE.Mesh(hitGeo, hitMat);
+    hit.visible = false;
+    hit.frustumCulled = false;
+    hit.userData.studioOrbitFlowerIndex = i;
+    group.add(hit);
+    hitTargets.push(hit);
+  }
+
   const trisPerBloom =
     ((bloomGeo.petalsGeo.index?.count ?? bloomGeo.petalsGeo.attributes.position.count) +
       (bloomGeo.stamenGeo.index?.count ?? bloomGeo.stamenGeo.attributes.position.count) +
@@ -464,6 +484,17 @@ export function createStudioHibiscusRig(
       if (hasLeaves) {
         leavesMesh.setMatrixAt(leafIdx++, _mat);
       }
+
+      const hit = hitTargets[i];
+      if (hit) {
+        hit.visible = true;
+        hit.position.copy(_pos);
+        hit.scale.setScalar(Math.max(0.28, s * 1.15));
+      }
+    }
+
+    for (let i = clamped; i < hitTargets.length; i++) {
+      hitTargets[i].visible = false;
     }
 
     bloomPetalsMesh.count = bloomIdx;
@@ -489,7 +520,21 @@ export function createStudioHibiscusRig(
     textureSet = next;
   };
 
+  const clearInstances = () => {
+    group.visible = false;
+    for (let i = 0; i < allMeshes.length; i++) {
+      allMeshes[i].count = 0;
+    }
+    for (let i = 0; i < hitTargets.length; i++) {
+      hitTargets[i].visible = false;
+    }
+  };
+
   const dispose = () => {
+    clearInstances();
+    group.removeFromParent();
+    hitGeo.dispose();
+    hitMat.dispose();
     bloomGeo.petalsGeo.dispose();
     bloomGeo.stamenGeo.dispose();
     bloomGeo.calyxGeo.dispose();
@@ -507,6 +552,7 @@ export function createStudioHibiscusRig(
   };
 
   let currentFadeTransparent = false;
+  const baseAlphaTest = useMSAA ? 0.14 : 0.42;
   const fadeMats = [petalMat, stamenMat, calyxMat, leafMat];
   const setFadeAlpha = (alpha: number) => {
     const a = Math.max(0, Math.min(1, alpha));
@@ -518,7 +564,14 @@ export function createStudioHibiscusRig(
       m.opacity = a;
       m.transparent = wantTransparent;
       m.depthWrite = !wantTransparent;
+      if (m === petalMat || m === leafMat) {
+        m.alphaToCoverage = wantTransparent ? false : useMSAA;
+        m.alphaTest = wantTransparent ? 0.0 : baseAlphaTest;
+      }
       if (toggleChanged) m.needsUpdate = true;
+    }
+    if (a <= 0.001) {
+      group.visible = false;
     }
   };
 
@@ -530,6 +583,8 @@ export function createStudioHibiscusRig(
     updateFromSnapshot,
     setTextureResolution,
     setFadeAlpha,
+    clearInstances,
+    getHitTargets: () => hitTargets.filter((h) => h.visible),
     getDrawCallCount: () => allMeshes.filter((m) => m.count > 0).length,
     getTrianglesPerBloom: () => Math.round(trisPerBloom),
     dispose,
