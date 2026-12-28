@@ -18,6 +18,7 @@ import {
   SKIN_BUDGETS,
   SKIN_FREQUENCIES_HZ,
   SKIN_PALETTE,
+  SKIN_TIMING,
   SODA_CAN_BODY_POINTS,
   SODA_CAN_MIN_Y_SCENE,
   ZERO_LIME_FLAVOR_ID,
@@ -48,6 +49,7 @@ import {
   triggerSkinAnimation,
 } from '../stateMachine';
 import { createSakuraTextureBundle } from '../textures';
+import { evaluateRevealRingState } from '../screenOverlayMath';
 import type {
   BuiltSkinHandle,
   SkinAnimationName,
@@ -323,15 +325,15 @@ function createAtlasUvMaterial(
 ): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({
     map: blossomAtlas,
-    alphaTest: 0.22,
+    alphaTest: 0.30,
     side: THREE.DoubleSide,
-    roughness: 0.88,
+    roughness: 0.72,
     metalness: 0.0,
-    emissive: new THREE.Color('#fff2f6'),
-    emissiveIntensity: 0.015,
+    emissive: new THREE.Color('#ffebf2'),
+    emissiveIntensity: 0.012,
   });
 
-  mat.customProgramCacheKey = () => 'sakura-blossom-card-v4';
+  mat.customProgramCacheKey = () => 'sakura-blossom-card-v5';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uDissolve = uDissolve;
     shader.vertexShader = shader.vertexShader
@@ -354,13 +356,14 @@ function createAtlasUvMaterial(
         float instSeed = fract(sin(dot(aAtlasOffset + float(gl_InstanceID) * 0.137, vec2(12.9898, 78.233))) * 43758.5453);
         #ifdef USE_INSTANCING
           vec4 instWorld = instanceMatrix * vec4(transformed, 1.0);
-          float h = instWorld.y + 2.65;
-          vCardUp = clamp((instWorld.y - 0.1) * 0.65 + 0.5, 0.0, 1.0);
+          float worldLocalY = instWorld.y + (${ (SODA_CAN_MIN_Y_SCENE + 0.120 * SCENE_UNITS_PER_METER).toFixed(3) });
+          float h = worldLocalY - (${SODA_CAN_MIN_Y_SCENE.toFixed(3)});
+          vCardUp = clamp((instWorld.y + 0.25) * 1.4 + 0.5, 0.0, 1.0);
         #else
-          float h = transformed.y + 1.28;
+          float h = transformed.y - (${SODA_CAN_MIN_Y_SCENE.toFixed(3)});
           vCardUp = clamp(transformed.y * 0.5 + 0.5, 0.0, 1.0);
         #endif
-        vCardHeightNorm = clamp(h / 4.3 + (instSeed - 0.5) * 0.08, 0.0, 1.0);`
+        vCardHeightNorm = clamp(h / 3.18 + (instSeed - 0.5) * 0.14, 0.0, 1.0);`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -383,15 +386,14 @@ function createAtlasUvMaterial(
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-        // Soft cotton-cloud subsurface wrap lighting: snowy white crown tops,
-        // gentle blush shadow pockets underneath, vivid coral-red flecks intact!
-        float crownLift = mix(0.82, 1.04, vCardUp);
+        // Crisp 5-petal cherry blossom lighting with delicate rose-blush translucency
+        float crownLift = mix(0.92, 1.14, vCardUp);
         float blossomEdge = (uDissolve < 0.999 && uDissolve > 0.001)
-          ? smoothstep(0.08, 0.0, abs(vCardHeightNorm - uDissolve))
+          ? smoothstep(0.085, 0.0, abs(vCardHeightNorm - uDissolve))
           : 0.0;
         reflectedLight.directDiffuse = reflectedLight.directDiffuse * crownLift
-          + diffuseColor.rgb * mix(vec3(0.05, 0.04, 0.045), vec3(0.12, 0.10, 0.11), vCardUp)
-          + vec3(1.0, 0.88, 0.92) * blossomEdge * 1.1;`
+          + diffuseColor.rgb * mix(vec3(0.09, 0.06, 0.08), vec3(0.18, 0.14, 0.16), vCardUp)
+          + vec3(1.0, 0.80, 0.90) * blossomEdge * 1.25;`
       );
   };
 
@@ -486,6 +488,25 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
       transparent: true,
       opacity: 1,
     });
+    rockyBaseMat.customProgramCacheKey = () => 'sakura-rock-dissolve-v1';
+    rockyBaseMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uDissolve = uDissolve;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\nvarying float vRockHeightNorm;`)
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>\nvRockHeightNorm = clamp((position.y - (${SODA_CAN_MIN_Y_SCENE.toFixed(3)})) / 3.18, 0.0, 1.0);`
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\nuniform float uDissolve;\nvarying float vRockHeightNorm;`)
+        .replace(
+          '#include <dithering_fragment>',
+          `if (uDissolve < 0.999 && vRockHeightNorm > uDissolve + 0.04) { discard; }
+           float rockEdge = (uDissolve < 0.999 && uDissolve > 0.001) ? smoothstep(0.07, 0.0, abs(vRockHeightNorm - uDissolve)) : 0.0;
+           gl_FragColor.rgb += vec3(1.0, 0.78, 0.88) * rockEdge * 0.95;
+           #include <dithering_fragment>`
+        );
+    };
     const rockyBaseMesh = new THREE.Mesh(rockyBaseGeo, rockyBaseMat);
     rockyBaseMesh.name = 'sakura-rocky-base';
     root.add(rockyBaseMesh);
@@ -572,7 +593,7 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
       transparent: true,
       opacity: 1,
     });
-    barkMat.customProgramCacheKey = () => 'sakura-bark-dissolve-v2';
+    barkMat.customProgramCacheKey = () => 'sakura-bark-dissolve-v3';
     barkMat.onBeforeCompile = (shader) => {
       shader.uniforms.uDissolve = uDissolve;
       shader.vertexShader = shader.vertexShader
@@ -584,7 +605,7 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          vBarkHeightNorm = clamp((position.y - (${SODA_CAN_MIN_Y_SCENE.toFixed(3)})) / 3.7, 0.0, 1.0);`
+          vBarkHeightNorm = clamp((position.y - (${SODA_CAN_MIN_Y_SCENE.toFixed(3)})) / 3.18, 0.0, 1.0);`
         );
       shader.fragmentShader = shader.fragmentShader
         .replace(
@@ -600,9 +621,9 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
             discard;
           }
           float barkEdge = (uDissolve < 0.999 && uDissolve > 0.001)
-            ? smoothstep(0.07, 0.0, abs(vBarkHeightNorm - uDissolve))
+            ? smoothstep(0.075, 0.0, abs(vBarkHeightNorm - uDissolve))
             : 0.0;
-          gl_FragColor.rgb += vec3(1.0, 0.85, 0.9) * barkEdge * 1.15;
+          gl_FragColor.rgb += vec3(1.0, 0.80, 0.90) * barkEdge * 1.25;
           #include <dithering_fragment>`
         );
     };
@@ -623,12 +644,12 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
       isCrown: boolean;
     }> = [];
 
-    // Airy snow-white & whisper-pink palette matching reference bonsai photograph!
+    // Delicate blush-pink & pearl-white cherry blossom tints for strong contrast against dark night & blue sky
     const tints = [
       new THREE.Color('#FFFFFF'),
-      new THREE.Color('#FFF3F7'),
-      new THREE.Color('#FADEE8'),
-      new THREE.Color('#F3C4D5'),
+      new THREE.Color('#FDE2EC'),
+      new THREE.Color('#F6BFD3'),
+      new THREE.Color('#EE9BB9'),
     ];
 
     for (const puff of skeleton.puffs) {
@@ -659,15 +680,15 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
                 ? 1
                 : 0;
         const cardScaleM = puff.isLowerAccent
-          ? 0.0135 + rng() * 0.005
-          : (0.0165 + rng() * 0.0115) * (shellR > 0.78 ? 0.92 : 1.04);
+          ? 0.0155 + rng() * 0.0055
+          : (0.0165 + rng() * 0.0075) * (shellR > 0.72 ? 0.92 : 1.05);
 
         cardData.push({
           pos: new THREE.Vector3(px, py, pz),
           rot: new THREE.Euler(
-            (rng() - 0.5) * 1.4,
+            (rng() - 0.5) * 1.15,
             rng() * Math.PI * 2,
-            (rng() - 0.5) * 1.4
+            (rng() - 0.5) * 1.05
           ),
           scale: cardScaleM * SCENE_UNITS_PER_METER,
           tint: baseTint,
@@ -701,8 +722,8 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
     blossomInstanced.name = 'sakura-blossom-canopy';
 
     const dummy = new THREE.Object3D();
-    // Place crown cards on canopyPivot origin (slightly above lid rim) so gentle sway pivots naturally
-    const pivotOrigin = new THREE.Vector3(0, SODA_CAN_MIN_Y_SCENE + 0.125 * SCENE_UNITS_PER_METER, -0.005 * SCENE_UNITS_PER_METER);
+    // Place crown cards on canopyPivot origin (just above lid rim) so gentle sway pivots naturally
+    const pivotOrigin = new THREE.Vector3(0, SODA_CAN_MIN_Y_SCENE + 0.120 * SCENE_UNITS_PER_METER, -0.005 * SCENE_UNITS_PER_METER);
     canopyPivot.position.copy(pivotOrigin);
 
     for (let i = 0; i < totalBlossoms; i++) {
@@ -1089,7 +1110,7 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
     // -----------------------------------------------------------------------
     // 6. Intro / Cart Pulse Base Ring (1 draw call, hidden when idle)
     // -----------------------------------------------------------------------
-    const pulseRingGeo = new THREE.RingGeometry(0.84, 1.04, 48);
+    const pulseRingGeo = new THREE.RingGeometry(0.88, 0.98, 64);
     pulseRingGeo.rotateX(-Math.PI / 2);
     const pulseRingMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(SKIN_PALETTE.holoRim),
@@ -1105,8 +1126,8 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
     root.add(pulseRing);
 
     const portraitCamera = new THREE.PerspectiveCamera(34, 512 / 640, 0.1, 30);
-    portraitCamera.position.set(0.65, 0.85, 7.6);
-    portraitCamera.lookAt(0, 0.56, 0);
+    portraitCamera.position.set(0.55, 0.52, 7.2);
+    portraitCamera.lookAt(0, 0.28, 0);
 
     // Compute accurate triangle count
     const rockyTris = (rockyBaseGeo.index?.count ?? rockyBaseGeo.attributes.position.count) / 3;
@@ -1199,9 +1220,17 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
         }
         applyLodVisibility();
 
+        const isLobbyIntro = sm.anim === 'lobbyIntro' && !frame.reduceEffects;
+        const introProgress = isLobbyIntro
+          ? Math.min(1, sm.animTimeSec / Math.max(0.01, SKIN_TIMING.equipSequenceSec))
+          : 1;
+        // During the 1.2s equip sequence, sweep reveal monotonically bottom-to-top
+        // instead of letting the faster 0.5s lifecycle crossfade clamp it.
         const pose = stepSkinStateMachine(sm, frame.dt);
         const explodePose = computeExplodeSkinLayerPose(frame.explodedAmount);
-        const effDissolve = Math.min(sm.dissolve, frame.dissolve);
+        const effDissolve = isLobbyIntro
+          ? Math.max(0.004, introProgress)
+          : Math.min(sm.dissolve, frame.dissolve);
         const organicDissolve = effDissolve * explodePose.organicOpacity;
 
         setDissolve(effDissolve);
@@ -1212,12 +1241,12 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
 
         // Explode layer tracking: rocky base follows bottomChime (-0.34*t), foil bands hug bodyMesh (0)
         rockyBaseMesh.position.y = explodePose.bottomBaseOffsetY;
-        rockyBaseMat.opacity = effDissolve * explodePose.rockBaseOpacity;
+        rockyBaseMat.opacity = (isLobbyIntro ? 1 : effDissolve) * explodePose.rockBaseOpacity;
         rockyBaseMesh.visible = rockyBaseMat.opacity > 0.01;
         holoBandMesh.position.y = explodePose.bandOffsetY;
 
         // Organic trunk & canopy fade gracefully before metal layers separate
-        barkMat.opacity = organicDissolve;
+        barkMat.opacity = isLobbyIntro ? explodePose.organicOpacity : organicDissolve;
         woodyMesh.visible = organicDissolve > 0.01;
         uDissolve.value = organicDissolve;
         canopyPivot.visible = organicDissolve > 0.01;
@@ -1226,12 +1255,23 @@ export const SAKURA_BONSAI_SKIN: SkinDefinition<THREE.Group, THREE.PerspectiveCa
         canopyPivot.rotation.set(pose.canopySwayRadX, 0, pose.canopySwayRadZ);
         canopyPivot.scale.setScalar(pose.blossomScaleFactor * explodePose.canopyScale);
 
-        // Intro yaw flourish on the whole skin wrapper (0 under Reduce effects)
-        root.rotation.y = pose.introYawRad;
+        // Keep bonsai anchored strictly behind the can (-Z arc) during reveal so trunk never crosses front label
+        root.rotation.y = 0;
 
-        // Intro / cart base petal ring pulse
-        if (pose.baseRingPulse > 0.01 && !frame.reduceEffects && explodePose.organicOpacity > 0.25) {
+        // Rising luminous ring from base to canopy top over 1.2s during equip; flat base pulse on cart/select
+        if (isLobbyIntro && explodePose.organicOpacity > 0.25) {
+          const revealRing = evaluateRevealRingState(
+            introProgress,
+            SODA_CAN_MIN_Y_SCENE - 0.01,
+            SODA_CAN_MIN_Y_SCENE + 0.145 * SCENE_UNITS_PER_METER
+          );
+          pulseRing.visible = revealRing.opacity > 0.01;
+          pulseRing.position.y = revealRing.yScene;
+          pulseRing.scale.setScalar(revealRing.scale);
+          pulseRingMat.opacity = revealRing.opacity * 0.68;
+        } else if (pose.baseRingPulse > 0.01 && !frame.reduceEffects && explodePose.organicOpacity > 0.25) {
           pulseRing.visible = true;
+          pulseRing.position.y = SODA_CAN_MIN_Y_SCENE - 0.01;
           const expand = 1 + (1 - pose.baseRingPulse * 0.55) * 0.9;
           pulseRing.scale.setScalar(expand);
           pulseRingMat.opacity = pose.baseRingPulse * 0.65 * effDissolve;

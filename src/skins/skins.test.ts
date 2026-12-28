@@ -6,8 +6,11 @@ import {
   MAX_SAFE_FLICKER_HZ,
   SKIN_BUDGETS,
   SKIN_FREQUENCIES_HZ,
+  SKIN_TIMING,
   SODA_CAN_MAX_Y_SCENE,
+  SODA_CAN_MIN_Y_SCENE,
   ZERO_LIME_FLAVOR_ID,
+  sceneYToCanHeightMeters,
 } from './config';
 import {
   CAMPA_COLA_CAN_FLAVOR_ID,
@@ -59,6 +62,18 @@ import {
   stepSkinStateMachine,
   triggerSkinAnimation,
 } from './stateMachine';
+import {
+  SCREEN_PETAL_LIMITS,
+  STAR_SKY_TIMING,
+  computeStarBrightness,
+  createScreenPetalPool,
+  evaluateRevealRingState,
+  evaluateStarSkyAlpha,
+  getTargetScreenPetalCount,
+  resizeScreenPetalPool,
+  sampleScreenWindPxPerSec,
+  stepScreenPetals,
+} from './screenOverlayMath';
 import type { BuiltSkinHandle, SkinDefinition } from './types';
 
 function makeMockHandle(statsOverride?: Partial<BuiltSkinHandle['stats']>): BuiltSkinHandle {
@@ -605,4 +620,116 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
 
   const mem = createMemoryStorage();
   assert.equal(readEquippedSkinId(CAMPA_COLA_CAN_FLAVOR_ID, getCatalogIds(), mem), null);
+});
+
+// ---------------------------------------------------------------------------
+// 12. Opening Starry Sky, Full-Screen Petal Overlay & 1.2 s Reveal Ring
+// ---------------------------------------------------------------------------
+test('Opening starry sky follows exact 0.6s fade-in, 4.0s hold, 1.6s fade-out timeline', () => {
+  assert.equal(STAR_SKY_TIMING.fadeInSec, 0.6);
+  assert.equal(STAR_SKY_TIMING.holdSec, 4.0);
+  assert.equal(STAR_SKY_TIMING.fadeOutSec, 1.6);
+  assert.equal(STAR_SKY_TIMING.totalSec, 6.2);
+
+  assert.equal(evaluateStarSkyAlpha(-0.5), 0);
+  assert.equal(evaluateStarSkyAlpha(0), 0);
+
+  // Fade in is monotonically increasing from 0 to 1
+  const a1 = evaluateStarSkyAlpha(0.15);
+  const a2 = evaluateStarSkyAlpha(0.3);
+  const a3 = evaluateStarSkyAlpha(0.45);
+  assert.ok(a1 > 0 && a1 < a2 && a2 < a3 && a3 < 1);
+
+  // Full hold across 0.6s .. 4.6s
+  assert.equal(evaluateStarSkyAlpha(0.6), 1);
+  assert.equal(evaluateStarSkyAlpha(2.5), 1);
+  assert.equal(evaluateStarSkyAlpha(4.6), 1);
+
+  // Fade out is monotonically decreasing from 1 to 0 across 4.6s .. 6.2s
+  const f1 = evaluateStarSkyAlpha(5.0);
+  const f2 = evaluateStarSkyAlpha(5.4);
+  const f3 = evaluateStarSkyAlpha(5.9);
+  assert.ok(f1 < 1 && f1 > f2 && f2 > f3 && f3 > 0);
+  assert.equal(evaluateStarSkyAlpha(6.2), 0);
+  assert.equal(evaluateStarSkyAlpha(10), 0);
+
+  // Star twinkle stays strictly static under reduceEffects
+  for (let t = 0; t < 5; t += 0.25) {
+    assert.equal(computeStarBrightness(0.85, 1.2, t, 2.0, true), 0.85);
+  }
+  const bMin = computeStarBrightness(1.0, 0, 0.75, 1.0, false);
+  const bMax = computeStarBrightness(1.0, 0, 0.25, 1.0, false);
+  assert.ok(bMax > bMin && bMin > 0);
+});
+
+test('Full-screen petal overlay scales responsively, drifts left-to-right, and respects reduceEffects', () => {
+  // Counts
+  assert.equal(getTargetScreenPetalCount(1440, true), 0);
+  assert.equal(getTargetScreenPetalCount(390, true), 0);
+  assert.equal(getTargetScreenPetalCount(360, false), SCREEN_PETAL_LIMITS.mobileMax);
+  assert.equal(getTargetScreenPetalCount(767, false), 30);
+  assert.equal(getTargetScreenPetalCount(1440, false), 110);
+  assert.ok(getTargetScreenPetalCount(1920, false) <= 110);
+
+  // Wind strictly left-to-right across full cycle
+  for (let t = 0; t < 30; t += 0.2) {
+    const w = sampleScreenWindPxPerSec(t);
+    assert.ok(w.windX > 0, `Expected positive left-to-right wind at t=${t}, got ${w.windX}`);
+  }
+
+  // Deterministic left-to-right physics and respawn on right/bottom exit
+  const poolA = createScreenPetalPool(48, 1280, 720, 777);
+  const poolB = createScreenPetalPool(48, 1280, 720, 777);
+  let meanVx = 0;
+  for (let i = 0; i < 120; i++) {
+    stepScreenPetals(poolA, 1 / 60, i / 60, 1280, 720);
+    stepScreenPetals(poolB, 1 / 60, i / 60, 1280, 720);
+  }
+  for (let i = 0; i < poolA.petals.length; i++) {
+    const pa = poolA.petals[i];
+    const pb = poolB.petals[i];
+    assert.equal(pa.x, pb.x);
+    assert.equal(pa.y, pb.y);
+    assert.ok(Number.isFinite(pa.x) && Number.isFinite(pa.y) && Number.isFinite(pa.angle));
+    meanVx += pa.vx;
+  }
+  meanVx /= poolA.petals.length;
+  assert.ok(meanVx > 50, `Expected strong left-to-right drift, got meanVx=${meanVx}`);
+
+  // Force one petal past right edge and confirm it respawns on the left
+  poolA.petals[0].x = 2000;
+  stepScreenPetals(poolA, 1 / 60, 2.5, 1280, 720);
+  assert.ok(poolA.petals[0].x < 1280, 'Expected petal exiting right edge to wrap back to left/upper-left');
+
+  // Resize clamps cleanly
+  resizeScreenPetalPool(poolA, 30, 390, 844);
+  assert.equal(poolA.petals.length, 30);
+  resizeScreenPetalPool(poolA, 0, 390, 844);
+  assert.equal(poolA.petals.length, 0);
+});
+
+test('Sakura Bonsai reveal ring rises smoothly in 1.2s and crown stays below top menu clearance', () => {
+  assert.equal(SKIN_TIMING.equipSequenceSec, 1.2);
+
+  const minY = SODA_CAN_MIN_Y_SCENE - 0.01;
+  const maxY = SODA_CAN_MIN_Y_SCENE + 3.0;
+  const r0 = evaluateRevealRingState(0, minY, maxY);
+  const r1 = evaluateRevealRingState(0.35, minY, maxY);
+  const r2 = evaluateRevealRingState(0.7, minY, maxY);
+  const r3 = evaluateRevealRingState(1, minY, maxY);
+  assert.equal(r0.yScene, minY);
+  assert.equal(r0.opacity, 0);
+  assert.ok(r1.yScene > r0.yScene && r2.yScene > r1.yScene && r3.yScene >= r2.yScene);
+  assert.ok(r1.opacity > 0.3 && r2.opacity > 0.3);
+  assert.equal(r3.opacity, 0);
+
+  // Verify crown puff centers stay compact (<= 0.135 m above base) so canopy clears top Header menu
+  const skel = buildSakuraBonsaiSkeleton();
+  for (const puff of skel.puffs.filter((p) => !p.isLowerAccent)) {
+    const heightM = sceneYToCanHeightMeters(puff.center.y);
+    assert.ok(
+      heightM <= 0.135,
+      `Crown puff ${puff.id} center height ${heightM.toFixed(4)} m exceeds 0.135 m clearance cap`
+    );
+  }
 });

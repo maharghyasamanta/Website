@@ -44,6 +44,7 @@ import {
 } from './studio/qualityGovernor';
 import { exportCanvasPhoto, playProceduralFizz, triggerHapticTap } from './studio/extras';
 import type { CampaStudioController, StudioStatusSnapshot } from './studio/StudioController';
+import SakuraPetalOverlay from './skins/SakuraPetalOverlay';
 
 const SodaSceneCanvas = lazy(() => import('./components/SodaSceneCanvas'));
 const SkinsPanel = lazy(() => import('./skins/SkinsPanel'));
@@ -615,6 +616,7 @@ export default function App() {
             reduceEffects={reduceEffects}
             activeSkins={equippedSkins}
             skinCartPulseSignal={skinCartPulseSignal}
+            overlayOpen={overlayPaused}
             resetSignal={resetSignal}
             calloutUpdaterRef={calloutUpdaterRef}
             storyControlRef={storyControlRef}
@@ -833,6 +835,16 @@ export default function App() {
       <ContactModal
         open={contactOpen}
         onClose={() => setContactOpen(false)}
+      />
+
+      <SakuraPetalOverlay
+        active={
+          viewMode === 'showcase' &&
+          flavor === ZERO_LIME_FLAVOR_ID &&
+          equippedSkins[ZERO_LIME_FLAVOR_ID] === 'zero-lime-sakura-bonsai' &&
+          !overlayPaused
+        }
+        reduceEffects={reduceEffects}
       />
     </div>
   );

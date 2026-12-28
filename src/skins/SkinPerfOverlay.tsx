@@ -17,7 +17,7 @@ export default function SkinPerfOverlay({ stats }: SkinPerfOverlayProps) {
     <aside
       aria-label="Holo Skin dev performance overlay"
       data-testid="skin-perf-overlay"
-      className="fixed bottom-3 left-3 z-40 pointer-events-none rounded-lg border border-white/15 bg-black/75 backdrop-blur-md px-2.5 py-2 font-mono text-[10px] leading-relaxed text-white/90 shadow-lg"
+      className="hidden sm:block fixed bottom-3 left-3 z-40 pointer-events-none rounded-lg border border-white/15 bg-black/75 backdrop-blur-md px-2.5 py-2 font-mono text-[10px] leading-relaxed text-white/90 shadow-lg"
     >
       <div className="flex items-center justify-between gap-4 text-[#F4B6C8] font-bold">
         <span>SKIN PERF (DEV)</span>

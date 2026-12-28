@@ -274,27 +274,27 @@ export function buildSakuraBonsaiSkeleton(): BonsaiSkeletonSpec {
     // Sweeps back gracefully across the upper back toward center-left (second S-bend!)
     { angleDeg: 152, yM: 0.088, clearanceM: 0.0074, t: 0.58 },
     // Arches upward and subtly left along the shoulder neck (clears rolled rim cleanly!)
-    { angleDeg: -168, yM: 0.110, clearanceM: 0.0112, t: 0.72 },
-    // Clears the top rim on the back-left side, fanning upward into the main crown
+    { angleDeg: -168, yM: 0.110, clearanceM: 0.0128, t: 0.72 },
+    // Clears the top rim on the back-left side, fanning gracefully into a low horizontal crown
     {
       angleDeg: -154,
-      yM: 0.125,
-      clearanceM: 0.0115,
-      freeOffset: { x: -0.006, y: 0.0, z: -0.010 },
+      yM: 0.1245,
+      clearanceM: 0.0132,
+      freeOffset: { x: -0.006, y: 0.0, z: -0.011 },
       t: 0.83,
     },
-    // Bends softly right above the lid center to cradle the asymmetric apex
+    // Bends softly right just above the lid rim to keep the entire crown below the top Header menu
     {
       angleDeg: 120,
-      yM: 0.140,
+      yM: 0.129,
       clearanceM: 0.0,
-      freeOffset: { x: -0.006, y: 0.0, z: -0.006 },
+      freeOffset: { x: -0.006, y: 0.0, z: -0.008 },
       t: 0.92,
     },
-    // Delicate apex tip lifting into the central cloud pad
+    // Delicate compact apex tip lifting softly above the rim
     {
       angleDeg: 25,
-      yM: 0.152,
+      yM: 0.133,
       clearanceM: 0.0,
       freeOffset: { x: -0.005, y: 0.0, z: -0.006 },
       t: 1.0,
@@ -318,8 +318,8 @@ export function buildSakuraBonsaiSkeleton(): BonsaiSkeletonSpec {
         };
       }
     } else {
-      const baseX = Math.sin(rad) * mm(0.017);
-      const baseZ = Math.cos(rad) * mm(0.014);
+      const baseX = Math.sin(rad) * mm(0.016);
+      const baseZ = Math.cos(rad) * mm(0.013);
       p = {
         x: baseX + mm(node.freeOffset?.x ?? 0),
         y: yScene + mm(node.freeOffset?.y ?? 0),
@@ -332,106 +332,122 @@ export function buildSakuraBonsaiSkeleton(): BonsaiSkeletonSpec {
 
   const pAt = (t: number) => evaluateCatmullRom(trunkPoints, t);
 
-  // 5 primary sculptural branches (preserves exact root/branch test sampling count = 5,000!)
+  // 5 primary sculptural branches sweeping horizontally (preserves exact root/branch test sampling count = 5,000!)
   const branchCurves: BonsaiSkeletonSpec['branchCurves'] = [
-    // 1. Broad sweeping left upper bough (frames the wide overhanging left cloud pad!)
+    // 1. Broad sweeping left horizontal bough framing the left shoulder
     {
       points: [
         pAt(0.76),
-        { x: mm(-0.019), y: SODA_CAN_MIN_Y_SCENE + mm(0.130), z: mm(-0.021) },
-        { x: mm(-0.036), y: SODA_CAN_MIN_Y_SCENE + mm(0.137), z: mm(-0.010) },
-        { x: mm(-0.050), y: SODA_CAN_MIN_Y_SCENE + mm(0.133), z: mm(0.002) },
+        { x: mm(-0.022), y: SODA_CAN_MIN_Y_SCENE + mm(0.124), z: mm(-0.020) },
+        { x: mm(-0.044), y: SODA_CAN_MIN_Y_SCENE + mm(0.126), z: mm(-0.008) },
+        { x: mm(-0.064), y: SODA_CAN_MIN_Y_SCENE + mm(0.118), z: mm(0.002) },
       ],
-      radii: [mm(0.0028), mm(0.0021), mm(0.0015), mm(0.00095)],
+      radii: [mm(0.0028), mm(0.0021), mm(0.00145), mm(0.00085)],
     },
-    // 2. Cascading sweeping right upper bough (arches gracefully outward right & drops slightly!)
+    // 2. Cascading sweeping right horizontal bough arching out past the rim
     {
       points: [
         pAt(0.84),
-        { x: mm(0.016), y: SODA_CAN_MIN_Y_SCENE + mm(0.134), z: mm(-0.016) },
-        { x: mm(0.038), y: SODA_CAN_MIN_Y_SCENE + mm(0.132), z: mm(-0.006) },
-        { x: mm(0.054), y: SODA_CAN_MIN_Y_SCENE + mm(0.123), z: mm(0.002) },
+        { x: mm(0.020), y: SODA_CAN_MIN_Y_SCENE + mm(0.126), z: mm(-0.016) },
+        { x: mm(0.045), y: SODA_CAN_MIN_Y_SCENE + mm(0.122), z: mm(-0.005) },
+        { x: mm(0.066), y: SODA_CAN_MIN_Y_SCENE + mm(0.109), z: mm(0.002) },
       ],
-      radii: [mm(0.0027), mm(0.0020), mm(0.00145), mm(0.0009)],
+      radii: [mm(0.0027), mm(0.0020), mm(0.0014), mm(0.0008)],
     },
-    // 3. Upper crown V-fork lifting delicately toward the high feathery apex peak
+    // 3. Low sculpted upper fork supporting the compact central apex blossoms
     {
       points: [
         pAt(0.88),
-        { x: mm(-0.007), y: SODA_CAN_MIN_Y_SCENE + mm(0.151), z: mm(-0.017) },
-        { x: mm(-0.010), y: SODA_CAN_MIN_Y_SCENE + mm(0.164), z: mm(-0.010) },
+        { x: mm(-0.006), y: SODA_CAN_MIN_Y_SCENE + mm(0.130), z: mm(-0.016) },
+        { x: mm(-0.008), y: SODA_CAN_MIN_Y_SCENE + mm(0.134), z: mm(-0.009) },
       ],
-      radii: [mm(0.00145), mm(0.0010), mm(0.00062)],
+      radii: [mm(0.00145), mm(0.00098), mm(0.00058)],
     },
     // 4. Lower-right secondary branch growing out of the strong right S-bend elbow!
     {
       points: [
         pAt(0.41),
         polarSurfacePoint((108 * Math.PI) / 180, SODA_CAN_MIN_Y_SCENE + mm(0.068), 0.0115),
-        polarSurfacePoint((98 * Math.PI) / 180, SODA_CAN_MIN_Y_SCENE + mm(0.072), 0.0205),
+        polarSurfacePoint((98 * Math.PI) / 180, SODA_CAN_MIN_Y_SCENE + mm(0.072), 0.0245),
       ],
-      radii: [mm(0.0024), mm(0.00165), mm(0.00095)],
+      radii: [mm(0.0024), mm(0.00165), mm(0.0009)],
     },
-    // 5. Lower-left small spur branch hugging the lower left curve (mirrors ref photo!)
+    // 5. Lower-left small spur branch hugging the lower left curve
     {
       points: [
         pAt(0.20),
         polarSurfacePoint((-148 * Math.PI) / 180, SODA_CAN_MIN_Y_SCENE + mm(0.036), 0.0105),
-        polarSurfacePoint((-132 * Math.PI) / 180, SODA_CAN_MIN_Y_SCENE + mm(0.043), 0.0185),
+        polarSurfacePoint((-132 * Math.PI) / 180, SODA_CAN_MIN_Y_SCENE + mm(0.043), 0.0215),
       ],
-      radii: [mm(0.00195), mm(0.00135), mm(0.00085)],
+      radii: [mm(0.00195), mm(0.00135), mm(0.0008)],
     },
   ];
 
-  // Delicate dark inner twigs peeking organically inside the airy sakura fluff (like ref photo!)
+  // Delicate dark branching twigs spreading across the airy 5-petal sakura clusters
   const twigs: BonsaiSkeletonSpec['twigs'] = [
     {
       points: [
         branchCurves[0].points[2],
-        { x: mm(-0.042), y: SODA_CAN_MIN_Y_SCENE + mm(0.148), z: mm(-0.002) },
-        { x: mm(-0.048), y: SODA_CAN_MIN_Y_SCENE + mm(0.156), z: mm(0.004) },
+        { x: mm(-0.048), y: SODA_CAN_MIN_Y_SCENE + mm(0.131), z: mm(-0.001) },
+        { x: mm(-0.059), y: SODA_CAN_MIN_Y_SCENE + mm(0.132), z: mm(0.005) },
       ],
-      radii: [mm(0.0011), mm(0.0007), mm(0.00045)],
+      radii: [mm(0.0011), mm(0.00068), mm(0.0004)],
     },
     {
       points: [
         branchCurves[0].points[1],
-        { x: mm(-0.028), y: SODA_CAN_MIN_Y_SCENE + mm(0.149), z: mm(-0.016) },
-        { x: mm(-0.032), y: SODA_CAN_MIN_Y_SCENE + mm(0.161), z: mm(-0.011) },
+        { x: mm(-0.030), y: SODA_CAN_MIN_Y_SCENE + mm(0.130), z: mm(-0.015) },
+        { x: mm(-0.038), y: SODA_CAN_MIN_Y_SCENE + mm(0.133), z: mm(-0.008) },
       ],
-      radii: [mm(0.0010), mm(0.00065), mm(0.0004)],
+      radii: [mm(0.0010), mm(0.00062), mm(0.00038)],
     },
     {
       points: [
         branchCurves[1].points[1],
-        { x: mm(0.029), y: SODA_CAN_MIN_Y_SCENE + mm(0.147), z: mm(-0.010) },
-        { x: mm(0.041), y: SODA_CAN_MIN_Y_SCENE + mm(0.154), z: mm(-0.003) },
+        { x: mm(0.032), y: SODA_CAN_MIN_Y_SCENE + mm(0.130), z: mm(-0.010) },
+        { x: mm(0.046), y: SODA_CAN_MIN_Y_SCENE + mm(0.131), z: mm(-0.002) },
       ],
-      radii: [mm(0.0011), mm(0.0007), mm(0.00042)],
+      radii: [mm(0.0011), mm(0.00065), mm(0.0004)],
     },
     {
       points: [
         branchCurves[1].points[2],
-        { x: mm(0.049), y: SODA_CAN_MIN_Y_SCENE + mm(0.138), z: mm(0.003) },
-        { x: mm(0.058), y: SODA_CAN_MIN_Y_SCENE + mm(0.133), z: mm(0.008) },
-      ],
-      radii: [mm(0.00095), mm(0.0006), mm(0.00038)],
-    },
-    {
-      points: [
-        branchCurves[2].points[1],
-        { x: mm(0.008), y: SODA_CAN_MIN_Y_SCENE + mm(0.161), z: mm(-0.004) },
-        { x: mm(0.016), y: SODA_CAN_MIN_Y_SCENE + mm(0.169), z: mm(-0.002) },
+        { x: mm(0.056), y: SODA_CAN_MIN_Y_SCENE + mm(0.120), z: mm(0.004) },
+        { x: mm(0.068), y: SODA_CAN_MIN_Y_SCENE + mm(0.114), z: mm(0.009) },
       ],
       radii: [mm(0.00095), mm(0.00058), mm(0.00036)],
     },
     {
       points: [
-        pAt(0.68),
-        { x: mm(-0.012), y: SODA_CAN_MIN_Y_SCENE + mm(0.130), z: mm(-0.028) },
-        { x: mm(-0.006), y: SODA_CAN_MIN_Y_SCENE + mm(0.143), z: mm(-0.036) },
+        branchCurves[2].points[1],
+        { x: mm(0.010), y: SODA_CAN_MIN_Y_SCENE + mm(0.132), z: mm(-0.005) },
+        { x: mm(0.020), y: SODA_CAN_MIN_Y_SCENE + mm(0.133), z: mm(-0.001) },
       ],
-      radii: [mm(0.00125), mm(0.00078), mm(0.00042)],
+      radii: [mm(0.00092), mm(0.00056), mm(0.00035)],
+    },
+    {
+      points: [
+        pAt(0.68),
+        { x: mm(-0.012), y: SODA_CAN_MIN_Y_SCENE + mm(0.123), z: mm(-0.026) },
+        { x: mm(-0.006), y: SODA_CAN_MIN_Y_SCENE + mm(0.129), z: mm(-0.036) },
+      ],
+      radii: [mm(0.00125), mm(0.00075), mm(0.0004)],
+    },
+    {
+      points: [
+        branchCurves[0].points[3],
+        { x: mm(-0.068), y: SODA_CAN_MIN_Y_SCENE + mm(0.109), z: mm(0.005) },
+        { x: mm(-0.073), y: SODA_CAN_MIN_Y_SCENE + mm(0.101), z: mm(0.008) },
+      ],
+      radii: [mm(0.0008), mm(0.00052), mm(0.00032)],
+    },
+    {
+      points: [
+        branchCurves[1].points[3],
+        { x: mm(0.070), y: SODA_CAN_MIN_Y_SCENE + mm(0.098), z: mm(0.004) },
+        { x: mm(0.074), y: SODA_CAN_MIN_Y_SCENE + mm(0.089), z: mm(0.006) },
+      ],
+      radii: [mm(0.00078), mm(0.0005), mm(0.0003)],
     },
   ];
 
@@ -495,105 +511,113 @@ export function buildSakuraBonsaiSkeleton(): BonsaiSkeletonSpec {
     };
   });
 
-  // Tiered, asymmetric, airy cloud-pad canopy (8 crown puffs + 2 lower accents)
-  // Carefully spaced so dark trunk forks & airy breathing room show between pads!
+  // Compact horizontal tiered sakura blossom canopy (7 crown pads STRICTLY > 122 mm lid rim,
+  // yet capped at <= 132 mm centers so blossoms never cover the top 72 px Header menu!)
   const puffs: CrownPuffSpec[] = [
-    // Tall feathery central apex peak (offset slightly left like reference photo!)
+    // Low sculptural central apex dome right above the lid rim (clears Header & subhead)
     {
       id: 'crown-apex',
-      center: { x: mm(-0.006), y: SODA_CAN_MIN_Y_SCENE + mm(0.165), z: mm(-0.006) },
-      radii: { x: mm(0.022), y: mm(0.015), z: mm(0.018) },
-      cardCount: 112,
+      center: { x: mm(-0.004), y: SODA_CAN_MIN_Y_SCENE + mm(0.1285), z: mm(-0.007) },
+      radii: { x: mm(0.023), y: mm(0.0085), z: mm(0.017) },
+      cardCount: 44,
     },
-    // Main upper-left broad cloud pad
+    // Main wide horizontal upper-left blossom bough
     {
       id: 'crown-upper-left',
-      center: { x: mm(-0.032), y: SODA_CAN_MIN_Y_SCENE + mm(0.148), z: mm(-0.006) },
-      radii: { x: mm(0.023), y: mm(0.0135), z: mm(0.019) },
-      cardCount: 104,
+      center: { x: mm(-0.036), y: SODA_CAN_MIN_Y_SCENE + mm(0.126), z: mm(-0.006) },
+      radii: { x: mm(0.022), y: mm(0.0085), z: mm(0.016) },
+      cardCount: 46,
     },
-    // Sweeping far-left airy wing tip
+    // Sweeping far-left cascading wing framing left side of the can
     {
       id: 'crown-far-left',
-      center: { x: mm(-0.052), y: SODA_CAN_MIN_Y_SCENE + mm(0.135), z: mm(0.002) },
-      radii: { x: mm(0.017), y: mm(0.0115), z: mm(0.014) },
-      cardCount: 74,
+      center: { x: mm(-0.062), y: SODA_CAN_MIN_Y_SCENE + mm(0.123), z: mm(0.003) },
+      radii: { x: mm(0.018), y: mm(0.0085), z: mm(0.014) },
+      cardCount: 36,
     },
-    // Upper-right cloud dome
+    // Upper-right horizontal blossom tier
     {
       id: 'crown-upper-right',
-      center: { x: mm(0.024), y: SODA_CAN_MIN_Y_SCENE + mm(0.151), z: mm(-0.007) },
-      radii: { x: mm(0.021), y: mm(0.013), z: mm(0.017) },
-      cardCount: 98,
+      center: { x: mm(0.030), y: SODA_CAN_MIN_Y_SCENE + mm(0.126), z: mm(-0.007) },
+      radii: { x: mm(0.021), y: mm(0.0085), z: mm(0.015) },
+      cardCount: 44,
     },
-    // Cascading far-right drooping cloud pad (matches reference right sweep!)
+    // Cascading far-right bough pad
     {
       id: 'crown-far-right',
-      center: { x: mm(0.050), y: SODA_CAN_MIN_Y_SCENE + mm(0.129), z: mm(0.002) },
-      radii: { x: mm(0.020), y: mm(0.012), z: mm(0.016) },
-      cardCount: 92,
+      center: { x: mm(0.059), y: SODA_CAN_MIN_Y_SCENE + mm(0.123), z: mm(0.003) },
+      radii: { x: mm(0.018), y: mm(0.0085), z: mm(0.014) },
+      cardCount: 38,
     },
-    // Back depth cloud pad
+    // Back depth blossom shelf
     {
       id: 'crown-back-center',
-      center: { x: mm(-0.002), y: SODA_CAN_MIN_Y_SCENE + mm(0.143), z: mm(-0.028) },
-      radii: { x: mm(0.025), y: mm(0.014), z: mm(0.017) },
-      cardCount: 88,
+      center: { x: mm(-0.001), y: SODA_CAN_MIN_Y_SCENE + mm(0.1245), z: mm(-0.028) },
+      radii: { x: mm(0.025), y: mm(0.0085), z: mm(0.014) },
+      cardCount: 38,
     },
-    // Low front-left brow edge hovering cleanly above the top rim
-    {
-      id: 'crown-front-brow-left',
-      center: { x: mm(-0.017), y: SODA_CAN_MIN_Y_SCENE + mm(0.135), z: mm(0.008) },
-      radii: { x: mm(0.016), y: mm(0.0095), z: mm(0.012) },
-      cardCount: 62,
-    },
-    // Low front-right brow edge
+    // Subtle front-edge brow hovering cleanly above the rim
     {
       id: 'crown-front-brow-right',
-      center: { x: mm(0.022), y: SODA_CAN_MIN_Y_SCENE + mm(0.134), z: mm(0.007) },
-      radii: { x: mm(0.016), y: mm(0.0095), z: mm(0.012) },
-      cardCount: 58,
+      center: { x: mm(0.020), y: SODA_CAN_MIN_Y_SCENE + mm(0.1235), z: mm(0.006) },
+      radii: { x: mm(0.016), y: mm(0.0068), z: mm(0.011) },
+      cardCount: 28,
     },
-    // Distinct lower-right accent blossom pad on the secondary right S-bend branch
+    // Distinct lower-right accent blossom cluster on the secondary right S-bend branch
     {
       id: 'lower-accent-right',
-      center: polarSurfacePoint((98 * Math.PI) / 180, SODA_CAN_MIN_Y_SCENE + mm(0.072), 0.021),
-      radii: { x: mm(0.0145), y: mm(0.0095), z: mm(0.014) },
-      cardCount: 52,
+      center: polarSurfacePoint((98 * Math.PI) / 180, SODA_CAN_MIN_Y_SCENE + mm(0.072), 0.025),
+      radii: { x: mm(0.016), y: mm(0.009), z: mm(0.015) },
+      cardCount: 32,
       isLowerAccent: true,
     },
-    // Delicate smaller lower-left blossom tuft (exact balance of reference photo!)
+    // Delicate smaller lower-left blossom branch cluster
     {
       id: 'lower-accent-left',
-      center: polarSurfacePoint((-132 * Math.PI) / 180, SODA_CAN_MIN_Y_SCENE + mm(0.044), 0.019),
-      radii: { x: mm(0.0115), y: mm(0.008), z: mm(0.0115) },
-      cardCount: 38,
+      center: polarSurfacePoint((-132 * Math.PI) / 180, SODA_CAN_MIN_Y_SCENE + mm(0.044), 0.022),
+      radii: { x: mm(0.014), y: mm(0.008), z: mm(0.014) },
+      cardCount: 26,
+      isLowerAccent: true,
+    },
+    // Cascading left & right shoulder blossom clusters hanging below the rim line
+    {
+      id: 'lower-cascade-left',
+      center: { x: mm(-0.068), y: SODA_CAN_MIN_Y_SCENE + mm(0.106), z: mm(0.006) },
+      radii: { x: mm(0.013), y: mm(0.009), z: mm(0.012) },
+      cardCount: 24,
+      isLowerAccent: true,
+    },
+    {
+      id: 'lower-cascade-right',
+      center: { x: mm(0.068), y: SODA_CAN_MIN_Y_SCENE + mm(0.095), z: mm(0.005) },
+      radii: { x: mm(0.013), y: mm(0.010), z: mm(0.012) },
+      cardCount: 26,
       isLowerAccent: true,
     },
   ];
 
-  // 3 short delicate feathery edge wisps (NO heavy detached rope tassels!)
+  // 3 short delicate hanging cherry blossom twigs along outer tips
   const strands: StrandAnchorSpec[] = [
     {
       id: 'strand-left',
-      anchor: { x: mm(-0.052), y: SODA_CAN_MIN_Y_SCENE + mm(0.129), z: mm(0.002) },
+      anchor: { x: mm(-0.066), y: SODA_CAN_MIN_Y_SCENE + mm(0.106), z: mm(0.005) },
       jointCount: 4,
-      segmentLenM: 0.0048,
-      blossomScaleM: 0.0078,
+      segmentLenM: 0.0052,
+      blossomScaleM: 0.0085,
     },
     {
       id: 'strand-right',
-      anchor: { x: mm(0.053), y: SODA_CAN_MIN_Y_SCENE + mm(0.122), z: mm(0.002) },
+      anchor: { x: mm(0.068), y: SODA_CAN_MIN_Y_SCENE + mm(0.094), z: mm(0.004) },
       jointCount: 4,
-      segmentLenM: 0.0052,
-      blossomScaleM: 0.0082,
+      segmentLenM: 0.0054,
+      blossomScaleM: 0.0088,
     },
     {
       id: 'strand-back',
-      anchor: { x: mm(0.004), y: SODA_CAN_MIN_Y_SCENE + mm(0.132), z: mm(-0.036) },
+      anchor: { x: mm(0.004), y: SODA_CAN_MIN_Y_SCENE + mm(0.120), z: mm(-0.036) },
       jointCount: 4,
-      segmentLenM: 0.0046,
-      blossomScaleM: 0.0075,
+      segmentLenM: 0.0048,
+      blossomScaleM: 0.0080,
     },
   ];
 

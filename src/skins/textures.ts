@@ -49,218 +49,285 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
 }
 
 /**
- * Draw one airy, irregular, feathery flocked sakura tuft matching the client's
- * miniature bonsai reference photo:
- * - Asymmetric multi-lobe snow-white & whisper-pink cottony clouds (NOT round discs!)
- * - Crisp radiating micro-fibers & delicate barbed wisps breaking the silhouette
- * - Vivid angular coral-red / vermilion blossom chips (#F25E44 / #E0422B) nestled unevenly
- * - Optional faint dark twig line peeking through the center for unmistakable realism
+ * Draw a single crisp, botanical 5-petal cherry blossom (*sakura*) floret
+ * with notched obovate petals, translucent blush shading, rose-crimson throat,
+ * and radiating golden-tipped stamens.
  */
-function drawFrostedBlossomTuft(
+function drawFivePetalBlossom(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  rotationRad: number,
+  squashX: number,
+  palette: { tip: string; mid: string; base: string; throat: string; stamen: string },
+  rng: () => number
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rotationRad);
+  ctx.scale(squashX, 1);
+
+  for (let p = 0; p < 5; p++) {
+    ctx.save();
+    ctx.rotate((p * Math.PI * 2) / 5 + (rng() - 0.5) * 0.08);
+
+    // Subtle per-petal length jitter for natural botanical silhouette
+    const pScale = 0.94 + rng() * 0.12;
+    const len = radius * pScale;
+    const wid = len * 0.44;
+
+    // Classic notched obovate sakura petal radiating from origin
+    const tracePetal = () => {
+      ctx.beginPath();
+      ctx.moveTo(0, -len * 0.06);
+      ctx.bezierCurveTo(-wid * 0.72, -len * 0.25, -wid * 1.12, -len * 0.68, -wid * 0.62, -len * 0.96);
+      ctx.quadraticCurveTo(-wid * 0.22, -len * 1.06, 0, -len * 0.81); // signature notch!
+      ctx.quadraticCurveTo(wid * 0.22, -len * 1.06, wid * 0.62, -len * 0.96);
+      ctx.bezierCurveTo(wid * 1.12, -len * 0.68, wid * 0.72, -len * 0.25, 0, -len * 0.06);
+      ctx.closePath();
+    };
+
+    const grad = ctx.createLinearGradient(0, -len, 0, -len * 0.04);
+    grad.addColorStop(0.0, palette.tip);
+    grad.addColorStop(0.55, palette.mid);
+    grad.addColorStop(1.0, palette.base);
+    ctx.fillStyle = grad;
+    tracePetal();
+    ctx.fill();
+
+    // Soft petal veins fanning outward from throat
+    ctx.save();
+    tracePetal();
+    ctx.clip();
+    ctx.strokeStyle = palette.throat;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(0.8, radius * 0.026);
+    for (let v = -2; v <= 2; v++) {
+      ctx.globalAlpha = v === 0 ? 0.28 : 0.16;
+      ctx.beginPath();
+      ctx.moveTo(0, -len * 0.08);
+      ctx.quadraticCurveTo(v * wid * 0.25, -len * 0.45, v * wid * 0.36, -len * 0.84);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Crisp soft edge rim so adjacent overlapping petals read distinctly
+    ctx.strokeStyle = 'rgba(222, 138, 162, 0.42)';
+    ctx.lineWidth = Math.max(0.9, radius * 0.022);
+    tracePetal();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // Deep rose-crimson blossom center calyx ring
+  const cg = ctx.createRadialGradient(0, 0, radius * 0.02, 0, 0, radius * 0.24);
+  cg.addColorStop(0, palette.throat);
+  cg.addColorStop(0.58, palette.base);
+  cg.addColorStop(1, 'rgba(249, 211, 222, 0)');
+  ctx.fillStyle = cg;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 0.24, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Delicate radiating stamens tipped with warm golden-amber anthers
+  const stamenCount = 10 + Math.floor(rng() * 4);
+  for (let s = 0; s < stamenCount; s++) {
+    const a = (s / stamenCount) * Math.PI * 2 + (rng() - 0.5) * 0.22;
+    const sLen = radius * (0.20 + rng() * 0.13);
+    const sx = Math.cos(a) * sLen;
+    const sy = Math.sin(a) * sLen;
+    ctx.strokeStyle = 'rgba(255, 232, 238, 0.88)';
+    ctx.lineWidth = Math.max(0.8, radius * 0.022);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(sx, sy);
+    ctx.stroke();
+
+    ctx.fillStyle = s % 3 === 0 ? '#E85D75' : palette.stamen;
+    ctx.beginPath();
+    ctx.arc(sx, sy, Math.max(1.2, radius * 0.044), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draw a small closed rose-pink cherry blossom bud emerging from a tiny reddish-brown calyx cup.
+ */
+function drawSakuraBud(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  angleRad: number
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angleRad);
+
+  // Calyx stem
+  ctx.strokeStyle = '#5a3228';
+  ctx.lineWidth = Math.max(1.6, size * 0.14);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, size * 0.65);
+  ctx.lineTo(0, size * 0.18);
+  ctx.stroke();
+
+  // Deep rose folded bud petals
+  const bg = ctx.createLinearGradient(0, -size * 0.9, 0, size * 0.2);
+  bg.addColorStop(0, '#FFD4E3');
+  bg.addColorStop(0.45, '#F07DA0');
+  bg.addColorStop(1, '#BE3856');
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.moveTo(0, size * 0.18);
+  ctx.bezierCurveTo(-size * 0.48, size * 0.04, -size * 0.42, -size * 0.68, 0, -size * 0.92);
+  ctx.bezierCurveTo(size * 0.42, -size * 0.68, size * 0.48, size * 0.04, 0, size * 0.18);
+  ctx.closePath();
+  ctx.fill();
+
+  // Tiny sepal cup hugging bud base
+  ctx.fillStyle = '#593329';
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.28, size * 0.04);
+  ctx.lineTo(0, size * 0.28);
+  ctx.lineTo(size * 0.28, size * 0.04);
+  ctx.lineTo(size * 0.08, -size * 0.08);
+  ctx.lineTo(-size * 0.08, -size * 0.08);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
+ * Draw one crisp botanical spray of 5-petal cherry blossoms and pink buds
+ * anchored on fine forked dark cherry twigs with clean transparent gaps —
+ * NO cotton puffs!
+ */
+function drawCherryBlossomSpray(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   radius: number,
   rng: () => number,
-  coralDensity: number,
-  withTwig: boolean,
-  isWispyEdge = false
+  mode: 'balanced' | 'whiteAiry' | 'roseCluster' | 'twigTip'
 ): void {
   ctx.save();
   ctx.translate(cx, cy);
 
-  // Build 4-6 asymmetric sub-lobe centers so silhouette reads organic & cloud-like
-  const lobeCount = isWispyEdge ? 5 : 6;
-  const lobes: Array<{ x: number; y: number; r: number }> = [
-    { x: 0, y: 0, r: radius * (isWispyEdge ? 0.34 : 0.42) },
+  const palettes = [
+    { tip: '#FFFFFF', mid: '#FFF0F5', base: '#F4ADC3', throat: '#C83B57', stamen: '#FBD36B' },
+    { tip: '#FFF7FA', mid: '#FBD5E2', base: '#EB8EAA', throat: '#B92F4B', stamen: '#F8CA5E' },
+    { tip: '#FFFFFF', mid: '#FFFAFC', base: '#F9D6E2', throat: '#D14F6B', stamen: '#FFE082' },
+    { tip: '#FFF2F6', mid: '#F6BACF', base: '#E47B9A', throat: '#B32B47', stamen: '#F6C453' },
   ];
-  for (let i = 0; i < lobeCount; i++) {
-    const a = (i / lobeCount) * Math.PI * 2 + (rng() - 0.5) * 0.55;
-    const dist = radius * (isWispyEdge ? 0.24 + rng() * 0.26 : 0.22 + rng() * 0.24);
-    lobes.push({
-      x: Math.cos(a) * dist,
-      y: Math.sin(a) * dist,
-      r: radius * (isWispyEdge ? 0.2 + rng() * 0.14 : 0.24 + rng() * 0.16),
-    });
-  }
 
-  // Optional delicate dark bonsai twig peeking faintly beneath the snow-pink fluff
-  if (withTwig) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(66, 46, 36, 0.88)';
-    ctx.lineCap = 'round';
-    ctx.lineWidth = Math.max(2.6, radius * 0.022);
-    const a0 = rng() * Math.PI * 2;
-    const x1 = Math.cos(a0) * radius * 0.58;
-    const y1 = Math.sin(a0) * radius * 0.58;
-    const x2 = -Math.cos(a0) * radius * 0.22;
-    const y2 = -Math.sin(a0) * radius * 0.22;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.quadraticCurveTo((x1 + x2) * 0.45 + 14, (y1 + y2) * 0.45 - 10, x2, y2);
-    ctx.stroke();
-    // Side fork
-    ctx.lineWidth = Math.max(1.8, radius * 0.013);
-    ctx.beginPath();
-    ctx.moveTo(x1 * 0.3, y1 * 0.3);
-    ctx.lineTo(x1 * 0.3 + Math.cos(a0 + 1.05) * radius * 0.34, y1 * 0.3 + Math.sin(a0 + 1.05) * radius * 0.34);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Airy snow-white & whisper-blush cloudy under-floccules clustered on sub-lobes
-  const puffCount = isWispyEdge ? 46 : 64;
-  for (let i = 0; i < puffCount; i++) {
-    const lobe = lobes[Math.floor(rng() * lobes.length)];
-    const a = rng() * Math.PI * 2;
-    const d = Math.pow(rng(), 0.78) * lobe.r * 0.95;
-    const px = lobe.x + Math.cos(a) * d;
-    const py = lobe.y + Math.sin(a) * d;
-    const r = radius * (isWispyEdge ? 0.065 + rng() * 0.095 : 0.075 + rng() * 0.115);
-    const tone = rng();
-    const grad = ctx.createRadialGradient(px, py, 0, px, py, r);
-    if (tone < 0.58) {
-      // Pure luminous snowy sakura white!
-      grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
-      grad.addColorStop(0.55, 'rgba(255, 245, 249, 0.84)');
-      grad.addColorStop(1, 'rgba(252, 228, 238, 0)');
-    } else if (tone < 0.84) {
-      // Delicate whisper-pink sakura petal blush
-      grad.addColorStop(0, 'rgba(252, 224, 236, 0.96)');
-      grad.addColorStop(0.6, 'rgba(246, 194, 214, 0.78)');
-      grad.addColorStop(1, 'rgba(242, 174, 198, 0)');
-    } else {
-      // Soft rose interior depth pocket (keeps cloud volume sculptural on light & dark!)
-      grad.addColorStop(0, 'rgba(238, 172, 196, 0.92)');
-      grad.addColorStop(1, 'rgba(232, 158, 186, 0)');
-    }
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(px, py, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Abundant crisp feathered flocking filaments radiating outward from each sub-lobe
+  // 1. Slender dark cherry twig skeleton connecting the flowers organically
+  const twigAngle = (rng() - 0.5) * 0.6;
+  ctx.save();
+  ctx.rotate(twigAngle);
+  ctx.strokeStyle = '#3d281f';
   ctx.lineCap = 'round';
-  const fiberCount = isWispyEdge ? 260 : 220;
-  for (let i = 0; i < fiberCount; i++) {
-    const lobe = lobes[Math.floor(rng() * lobes.length)];
-    const a = rng() * Math.PI * 2;
-    const startR = rng() * lobe.r * 0.72;
-    const len = radius * (isWispyEdge ? 0.11 + rng() * 0.32 : 0.08 + rng() * 0.25);
-    const sx = lobe.x + Math.cos(a) * startR;
-    const sy = lobe.y + Math.sin(a) * startR;
-    const jitter = (rng() - 0.5) * 0.42;
-    const ex = sx + Math.cos(a + jitter) * len;
-    const ey = sy + Math.sin(a + jitter) * len;
-    // Clamp safely inside quadrant margin
-    const maxD = radius * 0.96;
-    const ed = Math.hypot(ex, ey);
-    const fx = ed > maxD ? (ex / ed) * maxD : ex;
-    const fy = ed > maxD ? (ey / ed) * maxD : ey;
 
-    ctx.strokeStyle =
-      rng() < 0.62
-        ? `rgba(255, 255, 255, ${0.7 + rng() * 0.3})`
-        : `rgba(248, 206, 222, ${0.65 + rng() * 0.32})`;
-    ctx.lineWidth = Math.max(1.0, radius * (0.009 + rng() * 0.015));
+  const drawTwig = (x0: number, y0: number, mx: number, my: number, x1: number, y1: number, w: number) => {
+    ctx.lineWidth = w;
     ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    ctx.lineTo(fx, fy);
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(mx, my, x1, y1);
+    ctx.stroke();
+    // Subtle sunlit bark ridge highlight
+    ctx.strokeStyle = 'rgba(132, 96, 78, 0.65)';
+    ctx.lineWidth = Math.max(1.0, w * 0.28);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0 - w * 0.2);
+    ctx.quadraticCurveTo(mx, my - w * 0.2, x1, y1 - w * 0.2);
+    ctx.stroke();
+    ctx.strokeStyle = '#3d281f';
+  };
+
+  drawTwig(-radius * 0.84, radius * 0.22, -radius * 0.12, -radius * 0.08, radius * 0.72, -radius * 0.26, 7.0);
+  drawTwig(-radius * 0.28, radius * 0.04, -radius * 0.04, -radius * 0.36, radius * 0.18, -radius * 0.68, 4.4);
+  drawTwig(radius * 0.12, -radius * 0.08, radius * 0.36, radius * 0.22, radius * 0.56, radius * 0.42, 3.8);
+  if (mode !== 'twigTip') {
+    drawTwig(-radius * 0.5, radius * 0.12, -radius * 0.6, -radius * 0.24, -radius * 0.42, -radius * 0.52, 3.6);
+  }
+  ctx.restore();
+
+  // 2. Crisp tiny rose-pink unopened buds peeking between open blooms
+  const budCount = mode === 'twigTip' ? 4 : mode === 'roseCluster' ? 5 : 3;
+  for (let b = 0; b < budCount; b++) {
+    const ba = (b / budCount) * Math.PI * 2 + rng() * 0.8;
+    const bd = radius * (0.48 + rng() * 0.28);
+    drawSakuraBud(
+      ctx,
+      Math.cos(ba) * bd,
+      Math.sin(ba) * bd,
+      radius * (0.095 + rng() * 0.04),
+      ba + Math.PI * 0.5 + (rng() - 0.5) * 0.5
+    );
+  }
+
+  // 3. Individual crisp 5-petal cherry blossoms with intentional spacing so branches show!
+  const spots: Array<{ x: number; y: number; r: number; squash: number; palIdx: number }> =
+    mode === 'twigTip'
+      ? [
+          { x: -0.44, y: 0.06, r: 0.28, squash: 0.96, palIdx: 0 },
+          { x: 0.02, y: -0.34, r: 0.29, squash: 0.92, palIdx: 2 },
+          { x: 0.34, y: -0.02, r: 0.26, squash: 0.86, palIdx: 1 },
+          { x: 0.12, y: 0.26, r: 0.23, squash: 0.95, palIdx: 0 },
+          { x: -0.14, y: -0.02, r: 0.24, squash: 0.9, palIdx: 2 },
+        ]
+      : mode === 'whiteAiry'
+        ? [
+            { x: -0.48, y: -0.16, r: 0.29, squash: 0.94, palIdx: 2 },
+            { x: 0.06, y: -0.46, r: 0.28, squash: 0.90, palIdx: 0 },
+            { x: 0.46, y: -0.14, r: 0.29, squash: 0.95, palIdx: 2 },
+            { x: -0.18, y: 0.28, r: 0.27, squash: 0.92, palIdx: 0 },
+            { x: 0.36, y: 0.30, r: 0.25, squash: 0.88, palIdx: 2 },
+            { x: 0.02, y: -0.04, r: 0.30, squash: 0.98, palIdx: 0 },
+          ]
+        : mode === 'roseCluster'
+          ? [
+              { x: -0.46, y: -0.10, r: 0.30, squash: 0.94, palIdx: 1 },
+              { x: 0.14, y: -0.42, r: 0.30, squash: 0.96, palIdx: 3 },
+              { x: 0.48, y: 0.02, r: 0.28, squash: 0.88, palIdx: 1 },
+              { x: -0.26, y: 0.34, r: 0.29, squash: 0.92, palIdx: 3 },
+              { x: 0.26, y: 0.34, r: 0.26, squash: 0.95, palIdx: 0 },
+              { x: -0.02, y: 0.0, r: 0.32, squash: 0.98, palIdx: 1 },
+            ]
+          : [
+              { x: -0.50, y: 0.08, r: 0.29, squash: 0.92, palIdx: 0 },
+              { x: -0.14, y: -0.42, r: 0.30, squash: 0.95, palIdx: 1 },
+              { x: 0.38, y: -0.26, r: 0.28, squash: 0.90, palIdx: 2 },
+              { x: 0.44, y: 0.24, r: 0.27, squash: 0.94, palIdx: 0 },
+              { x: -0.08, y: 0.34, r: 0.28, squash: 0.96, palIdx: 1 },
+              { x: 0.04, y: -0.02, r: 0.31, squash: 0.98, palIdx: 2 },
+            ];
+
+  for (const s of spots) {
+    // Draw short pedicel stem attaching flower to main twig
+    ctx.strokeStyle = '#603c32';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(s.x * radius * 0.45, s.y * radius * 0.45);
+    ctx.lineTo(s.x * radius, s.y * radius);
     ctx.stroke();
 
-    // Barbed feathery side-fluff ticks for unmistakable flocked-bonsai edge texture
-    if (rng() < 0.55) {
-      const midX = sx + (fx - sx) * (0.4 + rng() * 0.35);
-      const midY = sy + (fy - sy) * (0.4 + rng() * 0.35);
-      const sideA = a + jitter + (rng() < 0.5 ? 0.85 : -0.85);
-      const tickL = Math.min(len * (0.28 + rng() * 0.28), radius * 0.14);
-      ctx.beginPath();
-      ctx.moveTo(midX, midY);
-      ctx.lineTo(midX + Math.cos(sideA) * tickL, midY + Math.sin(sideA) * tickL);
-      ctx.stroke();
-    }
-  }
-
-  // Delicate clustered 5-petal mini sakura blooms nestled among the white fuzz
-  const floretCount = isWispyEdge ? 10 : 14;
-  for (let i = 0; i < floretCount; i++) {
-    const lobe = lobes[Math.floor(rng() * lobes.length)];
-    const a = rng() * Math.PI * 2;
-    const d = rng() * lobe.r * 0.72;
-    const fx = lobe.x + Math.cos(a) * d;
-    const fy = lobe.y + Math.sin(a) * d;
-    const fr = radius * (0.048 + rng() * 0.048);
-    ctx.save();
-    ctx.translate(fx, fy);
-    ctx.rotate(rng() * Math.PI * 2);
-    for (let p = 0; p < 5; p++) {
-      ctx.rotate((Math.PI * 2) / 5);
-      ctx.fillStyle =
-        rng() < 0.58 ? 'rgba(255, 255, 255, 0.96)' : 'rgba(250, 214, 228, 0.94)';
-      ctx.beginPath();
-      ctx.ellipse(fr * 0.62, 0, fr * 0.54, fr * 0.33, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = rng() < 0.45 ? '#F05032' : '#F6BCCF';
-    ctx.beginPath();
-    ctx.arc(0, 0, fr * 0.22, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // Signature crisp coral-red / vermilion blossom flecks (#F05032 / #DC351E / #FF6E50)
-  // Painted clearly ON TOP in organic sparse clusters so they pop vibrantly like the photo!
-  const fleckClusters = Math.max(3, Math.round(9 * coralDensity));
-  for (let cl = 0; cl < fleckClusters; cl++) {
-    const lobe = lobes[Math.floor(rng() * lobes.length)];
-    const ca = rng() * Math.PI * 2;
-    const cd = rng() * lobe.r * 0.80;
-    const clX = lobe.x + Math.cos(ca) * cd;
-    const clY = lobe.y + Math.sin(ca) * cd;
-    const chipsInCluster = 2 + Math.floor(rng() * 3);
-    for (let k = 0; k < chipsInCluster; k++) {
-      const fx = clX + (rng() - 0.5) * radius * 0.11;
-      const fy = clY + (rng() - 0.5) * radius * 0.11;
-      const fw = radius * (0.032 + rng() * 0.058);
-      const fh = fw * (0.50 + rng() * 0.48);
-      ctx.save();
-      ctx.translate(fx, fy);
-      ctx.rotate(rng() * Math.PI);
-      const colRoll = rng();
-      ctx.fillStyle =
-        colRoll < 0.46
-          ? '#F05032'
-          : colRoll < 0.80
-            ? '#DC351E'
-            : '#FF7052';
-      ctx.globalAlpha = 0.94 + rng() * 0.06;
-      ctx.beginPath();
-      ctx.moveTo(-fw, -fh * 0.2);
-      ctx.lineTo(-fw * 0.25, -fh);
-      ctx.lineTo(fw * 0.65, -fh * 0.55);
-      ctx.lineTo(fw, fh * 0.25);
-      ctx.lineTo(fw * 0.15, fh);
-      ctx.lineTo(-fw * 0.55, fh * 0.65);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
-  // Crisp bright snowy crystalline tips around the wispy perimeter
-  for (let i = 0; i < 72; i++) {
-    const lobe = lobes[Math.floor(rng() * lobes.length)];
-    const a = rng() * Math.PI * 2;
-    const d = lobe.r * (0.45 + rng() * 0.65);
-    const px = lobe.x + Math.cos(a) * d;
-    const py = lobe.y + Math.sin(a) * d;
-    if (Math.hypot(px, py) > radius * 0.94) continue;
-    const rr = Math.max(1.2, radius * (0.008 + rng() * 0.015));
-    ctx.fillStyle = rng() < 0.78 ? 'rgba(255,255,255,0.95)' : 'rgba(250,214,226,0.88)';
-    ctx.beginPath();
-    ctx.arc(px, py, rr, 0, Math.PI * 2);
-    ctx.fill();
+    drawFivePetalBlossom(
+      ctx,
+      s.x * radius + (rng() - 0.5) * radius * 0.05,
+      s.y * radius + (rng() - 0.5) * radius * 0.05,
+      s.r * radius,
+      rng() * Math.PI * 2,
+      s.squash,
+      palettes[s.palIdx],
+      rng
+    );
   }
 
   ctx.restore();
@@ -346,17 +413,17 @@ export function createSakuraTextureBundle(seed = 20260405): SakuraTextureBundle 
     bumpCtx.fill();
   }
 
-  // 2. Frosted blossom cluster atlas (1024x1024, 2x2 unique asymmetric tufts)
+  // 2. Botanical 5-petal cherry blossom spray atlas (1024x1024, 2x2 unique twig clusters)
   const [atlasC, atlasCtx] = makeCanvas(1024, 1024);
   atlasCtx.clearRect(0, 0, 1024, 1024);
-  // Q0 (top-left in canvas -> UV bottom-left): balanced snow-pink + coral + delicate twig
-  drawFrostedBlossomTuft(atlasCtx, 256, 256, 236, rng, 1.0, true, false);
-  // Q1: airy pure snow-white & whisper blush, sparse coral sparks
-  drawFrostedBlossomTuft(atlasCtx, 768, 256, 234, rng, 0.5, false, false);
-  // Q2: richer vermilion coral accents + inner dark twig fork
-  drawFrostedBlossomTuft(atlasCtx, 256, 768, 236, rng, 1.35, true, false);
-  // Q3: ultra-feathery wispy edge cluster for jagged cloud silhouettes
-  drawFrostedBlossomTuft(atlasCtx, 768, 768, 238, rng, 0.85, false, true);
+  // Q0 (top-left in canvas -> UV bottom-left): balanced 5-petal blush spray on dark twig
+  drawCherryBlossomSpray(atlasCtx, 256, 256, 232, rng, 'balanced');
+  // Q1: airy white cherry blossom spray
+  drawCherryBlossomSpray(atlasCtx, 768, 256, 230, rng, 'whiteAiry');
+  // Q2: richer rose-pink 5-petal cluster + buds
+  drawCherryBlossomSpray(atlasCtx, 256, 768, 232, rng, 'roseCluster');
+  // Q3: delicate twig-tip spray with open blooms & buds
+  drawCherryBlossomSpray(atlasCtx, 768, 768, 226, rng, 'twigTip');
 
   // 3. Detailed 2x2 falling sakura petal & mini-blossom atlas (512x512)
   //    Remember CanvasTexture flipY = true:

@@ -118,7 +118,7 @@ export const SKIN_TIMING = {
   idleSwayFreqBHz: 0.23,
   idleSwayAmpDeg: 2.0,
   blossomBreatheAmp: 0.015,
-  equipSequenceSec: 1.45,
+  equipSequenceSec: 1.2,
   recallSequenceSec: 0.65,
   cartPulseSec: 0.9,
   selectPulseSec: 0.55,

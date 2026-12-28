@@ -12,6 +12,7 @@ import {
   type SkinPerfSnapshot,
 } from '../skins/catalog';
 import type { ItemSkinManager } from '../skins/skinManager';
+import { STAR_SKY_TIMING, evaluateStarSkyAlpha } from '../skins/screenOverlayMath';
 import type { CampaStudioController, StudioStatusSnapshot } from '../studio/StudioController';
 import type { CalloutFrameUpdater } from './IngredientCalloutOverlay';
 import {
@@ -127,6 +128,7 @@ export interface SodaSceneProps {
   reduceEffects?: boolean;
   activeSkins?: Partial<Record<FlavorId, string | null>>;
   skinCartPulseSignal?: number;
+  overlayOpen?: boolean;
   resetSignal: number;
   calloutUpdaterRef?: MutableRefObject<CalloutFrameUpdater | null>;
   storyControlRef?: MutableRefObject<StorySceneControl>;
@@ -258,6 +260,7 @@ export default function SodaSceneCanvas({
   reduceEffects = false,
   activeSkins,
   skinCartPulseSignal = 0,
+  overlayOpen = false,
   resetSignal,
   calloutUpdaterRef,
   storyControlRef,
@@ -297,6 +300,7 @@ export default function SodaSceneCanvas({
     botanicalsEnabled,
     reduceEffects,
     activeSkins: activeSkins ?? {},
+    overlayOpen,
     isSwitching: false,
     switchSpinDeg: 0,
     slideOffsetX: 0,
@@ -309,6 +313,7 @@ export default function SodaSceneCanvas({
   stateRef.current.botanicalsEnabled = botanicalsEnabled;
   stateRef.current.reduceEffects = reduceEffects;
   stateRef.current.activeSkins = activeSkins ?? {};
+  stateRef.current.overlayOpen = overlayOpen;
   stateRef.current.slideDirection = slideDirection;
 
   const sceneHooksRef = useRef<{
@@ -489,6 +494,9 @@ export default function SodaSceneCanvas({
       uPosterOpacity: { value: initPosterCfg.wordOpacity },
       uPosterParallax: { value: new THREE.Vector2(0, 0) },
       uPosterScaleY: { value: stateRef.current.flavor === 'campa' ? 1.12 : 1.0 },
+      uStarSkyAlpha: { value: 0.0 },
+      uStarTime: { value: 0.0 },
+      uStarReduceEffects: { value: stateRef.current.reduceEffects ? 1.0 : 0.0 },
     };
     const bgGeo = new THREE.PlaneGeometry(2, 2);
     const bgMat = new THREE.ShaderMaterial({
@@ -518,6 +526,124 @@ export default function SodaSceneCanvas({
         uniform float uPosterOpacity;
         uniform vec2 uPosterParallax;
         uniform float uPosterScaleY;
+        uniform float uStarSkyAlpha;
+        uniform float uStarTime;
+        uniform float uStarReduceEffects;
+
+        float starHash(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        float skyNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = starHash(i);
+          float b = starHash(i + vec2(1.0, 0.0));
+          float c = starHash(i + vec2(0.0, 1.0));
+          float d = starHash(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+
+        float skyFbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+          for (int i = 0; i < 4; i++) {
+            v += a * skyNoise(p);
+            p = rot * p * 2.05 + vec2(3.1, 1.7);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        vec3 starLayer(vec2 uv, float scale, float density, float sizePx, float speedHz, float time, float reduceFlag) {
+          vec2 gv = fract(uv * scale) - 0.5;
+          vec2 id = floor(uv * scale);
+          float h = starHash(id + scale * 0.37);
+          if (h < density) return vec3(0.0);
+
+          vec2 off = (vec2(starHash(id + 11.3), starHash(id + 27.9)) - 0.5) * 0.62;
+          float d = length(gv - off);
+          float starCore = smoothstep(sizePx, 0.0, d);
+          float starGlow = exp(-d * d / max(0.0002, sizePx * sizePx * 6.0)) * 0.55;
+
+          float phase = h * 6.28318;
+          // Strictly < 0.75 Hz calm twinkle; completely static under Reduce effects
+          float twinkle = mix(0.62 + 0.38 * sin(time * speedHz * 6.28318 + phase), 1.0, reduceFlag);
+
+          // Crisp astronomical tint: cool blue-white, pure pearl, faint warm gold, soft sakura pink
+          float hue = starHash(id + 53.7);
+          vec3 tint = mix(vec3(0.76, 0.87, 1.0), vec3(1.0, 0.96, 0.88), smoothstep(0.35, 0.72, hue));
+          tint = mix(tint, vec3(1.0, 0.80, 0.91), smoothstep(0.78, 0.98, hue) * 0.65);
+
+          float mag = mix(0.45, 1.15, fract(h * 19.7));
+          return tint * (starCore + starGlow) * mag * twinkle;
+        }
+
+        vec3 renderOpeningStarSky(vec2 uv, float aspect, float time, float reduceFlag) {
+          // Deep midnight indigo-blue zenith -> royal violet mid -> velvet plum horizon (linear space before sRGB)
+          vec3 zenith = vec3(0.004, 0.009, 0.042);
+          vec3 midSky = vec3(0.017, 0.012, 0.068);
+          vec3 lowSky = vec3(0.048, 0.016, 0.082);
+          float vy = clamp(uv.y, 0.0, 1.0);
+          vec3 sky = mix(lowSky, midSky, smoothstep(0.18, 0.58, vy));
+          sky = mix(sky, zenith, smoothstep(0.54, 1.0, vy));
+
+          // Soft sakura-pink luminous horizon glow right above the wooden table line
+          float horizonBand = exp(-pow((vy - 0.40) * 5.0, 2.0));
+          float horizonArch = exp(-pow((uv.x - 0.5) * 1.45, 2.0));
+          sky += vec3(0.22, 0.058, 0.132) * horizonBand * (0.42 + 0.58 * horizonArch);
+          sky += vec3(0.14, 0.040, 0.095) * exp(-pow((vy - 0.34) * 7.5, 2.0)) * horizonArch * 0.65;
+
+          // Diagonal soft Milky Way band drifting from lower-left toward upper-right
+          vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.62);
+          float ang = -0.38;
+          float ca = cos(ang);
+          float sa = sin(ang);
+          vec2 mp = mat2(ca, -sa, sa, ca) * p;
+
+          float coreMask = exp(-pow(mp.y * 4.2, 2.0));
+          float wideHalo = exp(-pow(mp.y * 1.9, 2.0));
+          float nebulaA = skyFbm(mp * vec2(3.6, 5.2) + vec2(1.4, -0.7));
+          float nebulaB = skyFbm(mp * vec2(7.0, 9.5) + vec2(-2.2, 3.1));
+          float dustRift = smoothstep(0.36, 0.72, nebulaB) * exp(-pow(mp.y * 8.5, 2.0));
+
+          vec3 mwColor = mix(vec3(0.055, 0.088, 0.255), vec3(0.185, 0.115, 0.305), nebulaA);
+          mwColor = mix(mwColor, vec3(0.32, 0.16, 0.26), smoothstep(0.54, 0.90, nebulaA) * 0.45);
+          float skyMask = smoothstep(0.18, 0.42, vy);
+          sky += mwColor * (coreMask * (0.34 + 0.52 * nebulaA) + wideHalo * 0.14 * nebulaA) * skyMask;
+          // Subtle darker galactic dust lane for authentic Milky Way depth
+          sky *= 1.0 - dustRift * 0.48 * skyMask;
+
+          // Three parallax star layers (distant dust -> crisp mid -> sparse bright hero stars)
+          vec2 suv = vec2((uv.x - 0.5) * aspect + 0.5, uv.y);
+          float bandBoost = 1.0 - 0.22 * coreMask;
+          vec3 stars = vec3(0.0);
+          stars += starLayer(suv + vec2(0.12, 0.31), 98.0, 0.89 * bandBoost, 0.072, 0.32, time, reduceFlag) * 0.48;
+          stars += starLayer(suv + vec2(2.41, 0.77), 48.0, 0.91 * bandBoost, 0.078, 0.46, time, reduceFlag) * 0.72;
+          stars += starLayer(suv + vec2(5.19, 1.43), 23.0, 0.94, 0.072, 0.58, time, reduceFlag) * 0.98;
+
+          // Delicate 4-point diffraction sparkles on a few hero stars
+          vec2 hv = fract(suv * 9.0) - 0.5;
+          vec2 hid = floor(suv * 9.0);
+          float hh = starHash(hid + 91.3);
+          if (hh > 0.80 && vy > 0.30) {
+            vec2 hoff = (vec2(starHash(hid + 3.7), starHash(hid + 8.1)) - 0.5) * 0.55;
+            vec2 hd = hv - hoff;
+            float spikeX = exp(-abs(hd.y) * 72.0) * exp(-abs(hd.x) * 10.5);
+            float spikeY = exp(-abs(hd.x) * 72.0) * exp(-abs(hd.y) * 10.5);
+            float core = exp(-dot(hd, hd) * 320.0);
+            float tw = mix(0.68 + 0.32 * sin(time * 0.51 * 6.28318 + hh * 6.28), 1.0, reduceFlag);
+            stars += vec3(0.95, 0.92, 1.0) * (core * 0.85 + (spikeX + spikeY) * 0.28) * tw;
+          }
+
+          sky += stars * smoothstep(0.18, 0.40, vy);
+          return sky;
+        }
+
         void main() {
           float d = length((vUv - vec2(0.5, 0.62)) * vec2(1.18, 1.05)) * 1.48;
           vec3 col = mix(uInner, uMid, smoothstep(0.0, 0.48, d));
@@ -567,6 +693,12 @@ export default function SodaSceneCanvas({
             // Luminous chilled ice / mist glow along the lower horizon behind the hero
             float mistBand = exp(-pow((vUv.y - 0.38) * 4.4, 2.0)) * smoothstep(0.85, 0.12, abs(vUv.x - 0.5));
             col += uMistColor * mistBand * uMistStrength;
+          }
+
+          // Opening starry night sky for Sakura Bonsai (0.6s in -> 4.0s hold -> 1.6s out)
+          if (uStarSkyAlpha > 0.002) {
+            vec3 nightSky = renderOpeningStarSky(vUv, uAspect, uStarTime, uStarReduceEffects);
+            col = mix(col, nightSky, uStarSkyAlpha);
           }
 
           gl_FragColor = vec4(col, 1.0);
@@ -2283,6 +2415,9 @@ export default function SodaSceneCanvas({
     let wasStoryActive = false;
     let softwareRunning = false;
     let softwareActiveUntil = performance.now() + 600;
+    let wasSakuraHeroActive = false;
+    let starSkyElapsedSec = -1;
+    let starSkySimTime = 0;
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -2372,7 +2507,8 @@ export default function SodaSceneCanvas({
       }
 
       const now = performance.now();
-      const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+      const rawDtSec = Math.min(0.25, Math.max(0, (now - lastTime) / 1000));
+      const dt = Math.min(0.05, rawDtSec);
       lastTime = now;
       const elapsed = now * 0.001;
 
@@ -2659,6 +2795,40 @@ export default function SodaSceneCanvas({
         }
       }
 
+      // Opening Starry Night Sky lifecycle (0.6s fade in -> 4.0s hold -> 1.6s fade out)
+      const sakuraHeroActive =
+        activeHero === ZERO_LIME_FLAVOR_ID &&
+        targetBlueSkin === 'zero-lime-sakura-bonsai' &&
+        st.viewMode === 'showcase';
+      if (sakuraHeroActive && !wasSakuraHeroActive) {
+        starSkyElapsedSec = 0;
+        starSkySimTime = 0;
+        wakeRender(Math.ceil(STAR_SKY_TIMING.totalSec * 1000) + 400);
+      } else if (!sakuraHeroActive && wasSakuraHeroActive) {
+        starSkyElapsedSec = -1;
+      }
+      wasSakuraHeroActive = sakuraHeroActive;
+
+      const starReduce = st.reduceEffects || isReducedMotion;
+      let starSkyAlpha = 0;
+      if (sakuraHeroActive && starSkyElapsedSec >= 0) {
+        if (!st.overlayOpen) {
+          starSkyElapsedSec += rawDtSec;
+          if (!starReduce) starSkySimTime += rawDtSec;
+        }
+        starSkyAlpha = st.overlayOpen
+          ? 0
+          : evaluateStarSkyAlpha(starSkyElapsedSec, starReduce);
+        if (starSkyElapsedSec >= STAR_SKY_TIMING.totalSec) {
+          starSkyElapsedSec = -1;
+          starSkyAlpha = 0;
+        }
+      }
+      bgUniforms.uStarSkyAlpha.value = starSkyAlpha;
+      bgUniforms.uStarTime.value = starSkySimTime;
+      bgUniforms.uStarReduceEffects.value = starReduce ? 1.0 : 0.0;
+      document.body.dataset.starSkyAlpha = starSkyAlpha.toFixed(2);
+
       if (itemPivots.biriyani.visible) {
         biriyaniRig.updateSteam(elapsed);
       }
@@ -2713,7 +2883,12 @@ export default function SodaSceneCanvas({
       // Smooth horizon fog & particle atmosphere transition
       const fogColors = getBackdropColors(st.flavor, st.tableView);
       if (scene.fog instanceof THREE.FogExp2) {
-        scene.fog.color.lerp(fogColors.fog, 1 - Math.exp(-3 * dt));
+        if (starSkyAlpha > 0.01) {
+          _targetFogColor.setHex(0x28133a);
+          scene.fog.color.lerpColors(fogColors.fog, _targetFogColor, starSkyAlpha);
+        } else {
+          scene.fog.color.lerp(fogColors.fog, 1 - Math.exp(-3 * dt));
+        }
       }
       _targetFogColor.setHex(
         st.flavor === 'bengali' || st.flavor === 'campaLemon'
@@ -3211,6 +3386,7 @@ export default function SodaSceneCanvas({
           anyActivePetals ||
           Math.abs(canSpinKickVel) > 0.05 ||
           botanicalController.needsAnimationTick ||
+          starSkyElapsedSec >= 0 ||
           (campaSkinEquipped && campaStudioLoading && !campaStudio) ||
           Math.abs(st.explodedValue - (st.exploded ? 1 : 0)) > 0.005 ||
           performance.now() < softwareActiveUntil;
