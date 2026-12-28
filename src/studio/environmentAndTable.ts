@@ -271,7 +271,7 @@ export function createStudioEnvironmentAndTable(
   const wordMat = new THREE.MeshBasicMaterial({
     map: wordTex,
     transparent: true,
-    opacity: 0.06,
+    opacity: 0.045,
     depthWrite: false,
     toneMapped: false,
   });

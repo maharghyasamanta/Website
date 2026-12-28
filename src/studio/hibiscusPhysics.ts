@@ -319,6 +319,29 @@ export function computeHibiscusSupportPolygon(
 }
 
 /**
+ * Ray-casting / cross-product test checking whether a 2D projected point (x, z)
+ * lies inside the convex outer petal support polygon (meters).
+ */
+export function isPointInsideSupportPolygon(
+  x: number,
+  z: number,
+  polygon: ReadonlyArray<{ x: number; z: number }>
+): boolean {
+  if (polygon.length < 3) return false;
+  let hasPos = false;
+  let hasNeg = false;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i];
+    const b = polygon[(i + 1) % polygon.length];
+    const cross = (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x);
+    if (cross > 1e-9) hasPos = true;
+    else if (cross < -1e-9) hasNeg = true;
+    if (hasPos && hasNeg) return false;
+  }
+  return true;
+}
+
+/**
  * True when a resting hibiscus lies stably on its back (cup upward) or broad face/side,
  * and NOT balanced upright/edge-on on its thin outer petal rim.
  */
@@ -999,8 +1022,12 @@ export class HibiscusSimulation {
     const comLocal = computeHibiscusCenterOfMassOffset(body);
     const comWorld = rotateVecByQuat(comLocal, body.quat);
     const supportPoly = computeHibiscusSupportPolygon(body);
+    // Project the 5-vertex support polygon scaled by horizontal tilt onto table XZ plane
+    const cosFlat = Math.max(0.18, Math.abs(nWorld.y));
+    const projectedPoly = supportPoly.map((v) => ({ x: v.x * cosFlat, z: v.z * cosFlat }));
+    const comInSupport = isPointInsideSupportPolygon(comWorld.x, comWorld.z, projectedPoly);
     const supportRadiusM = supportPoly[0] ? Math.hypot(supportPoly[0].x, supportPoly[0].z) : renderedRadiusM * 0.7;
-    const stablePose = isStableRestPose(body.quat, body.isBud);
+    const stablePose = comInSupport && isStableRestPose(body.quat, body.isBud);
 
     if (!stablePose) {
       // Tipping axis lies horizontally perpendicular to nWorld & world up (0, 1, 0)

@@ -27,10 +27,12 @@ import {
 import {
   HibiscusSimulation,
   computeAnalyticTerminalSpeed,
+  computeHibiscusSupportPolygon,
   computeWorldAngularMomentum,
   createSeededRng,
   estimateWindDivergence,
   getEffectiveRenderedRadiusM,
+  isPointInsideSupportPolygon,
   isStableRestPose,
   resolveElasticPairCollision,
   type HibiscusBody,
@@ -488,6 +490,12 @@ test('1,000 random drops onto table settle in a stable rest pose (0 unstable upr
 
   assert.equal(unstableSleeping, 0, `expected 0 unstable sleeping flowers, got ${unstableSleeping}`);
   assert.ok(totalSleeping > 900, `expected >900/1000 dropped flowers to settle asleep, got ${totalSleeping}`);
+
+  // Confirm support polygon check accurately distinguishes centered vs outside-rim projections
+  const poly = computeHibiscusSupportPolygon(makeTestBody());
+  assert.equal(poly.length, 5);
+  assert.equal(isPointInsideSupportPolygon(0, 0, poly), true);
+  assert.equal(isPointInsideSupportPolygon(0.05, 0.05, poly), false);
 });
 
 test('quality governor hysteresis, step-down/step-up, and tier memory budgets', () => {

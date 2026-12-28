@@ -63,7 +63,7 @@ function buildCurvedPetalGeo(
 
     // Broad rounded hibiscus petal with generous base overlap so no V-gaps appear above the calyx
     const widthProfile = Math.sin(Math.pow(v, 0.58) * Math.PI * 0.90);
-    const baseWidth = isBud ? 0.44 : 0.38;
+    const baseWidth = isBud ? 0.36 : 0.38;
     const x = ux * (baseWidth + widthProfile * 0.72) * 1.16;
     const y = v * 0.52 * lengthScale;
 
@@ -181,10 +181,10 @@ function buildCompositeBloomGeometry(lod: 0 | 1 | 2, isBud: boolean): {
   const segU = lod === 0 ? 8 : lod === 1 ? 6 : 5;
   const segV = lod === 0 ? 10 : lod === 1 ? 7 : 6;
   const petalParts: THREE.BufferGeometry[] = [];
-  // Blooms open into a generous 22° bowl; buds wrap upward into a snug half-open 60° tulip cup
-  const cupBase = isBud ? 1.04 : 0.38;
-  const roll = isBud ? 0.24 : 0.085;
-  const lenScale = isBud ? 0.86 : 1.0;
+  // Blooms open into a generous 22° bowl; buds cup upward into a graceful half-open 36° tulip without crossing
+  const cupBase = isBud ? 0.62 : 0.38;
+  const roll = isBud ? 0.12 : 0.085;
+  const lenScale = isBud ? 0.80 : 1.0;
 
   for (let i = 0; i < 5; i++) {
     const azim = (i / 5) * Math.PI * 2 + (isBud ? 0.18 : 0);
