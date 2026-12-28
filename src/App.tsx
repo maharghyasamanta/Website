@@ -45,15 +45,16 @@ import {
 import { exportCanvasPhoto, playProceduralFizz, triggerHapticTap } from './studio/extras';
 import type { CampaStudioController, StudioStatusSnapshot } from './studio/StudioController';
 import SakuraPetalOverlay from './skins/SakuraPetalOverlay';
+import SkinsPanel from './skins/SkinsPanel';
+import { lazyWithRetry } from './utils/lazyRetry';
 
-const SodaSceneCanvas = lazy(() => import('./components/SodaSceneCanvas'));
-const SkinsPanel = lazy(() => import('./skins/SkinsPanel'));
-const SkinTurnaroundView = lazy(() => import('./skins/SkinTurnaroundView'));
+const SodaSceneCanvas = lazyWithRetry(() => import('./components/SodaSceneCanvas'));
+const SkinTurnaroundView = lazyWithRetry(() => import('./skins/SkinTurnaroundView'));
 const SkinPerfOverlay = import.meta.env.DEV
-  ? lazy(() => import('./skins/SkinPerfOverlay'))
+  ? lazyWithRetry(() => import('./skins/SkinPerfOverlay'))
   : null;
 const StudioDebugPanel = import.meta.env.DEV
-  ? lazy(() => import('./studio/StudioDebugPanel'))
+  ? lazyWithRetry(() => import('./studio/StudioDebugPanel'))
   : null;
 
 type ViewMode = 'landing' | 'showcase' | 'dining' | 'story' | 'turnaround';

@@ -261,7 +261,8 @@ function buildCompositeBloomGeometry(lod: 0 | 1 | 2, isBud: boolean): {
 }
 
 function createTranslucentPetalMaterial(
-  tex: HibiscusTextureSet
+  tex: HibiscusTextureSet,
+  useMSAA: boolean
 ): { mat: THREE.MeshPhysicalMaterial; uniforms: { uBackLightDir: { value: THREE.Vector3 }; uThicknessMap: { value: THREE.Texture } } } {
   const uniforms = {
     uBackLightDir: { value: new THREE.Vector3(-0.6, 0.4, -0.7).normalize() },
@@ -273,15 +274,15 @@ function createTranslucentPetalMaterial(
     normalMap: tex.normal,
     normalScale: new THREE.Vector2(0.42, 0.42),
     roughnessMap: tex.roughness,
-    roughness: 0.72,
+    roughness: 0.7,
     metalness: 0.0,
-    sheen: 0.45,
-    sheenRoughness: 0.56,
+    sheen: 0.48,
+    sheenRoughness: 0.54,
     sheenColor: new THREE.Color('#fff5f7'),
     side: THREE.DoubleSide,
-    alphaTest: 0.36,
-    alphaToCoverage: false,
-    envMapIntensity: 0.58,
+    alphaTest: useMSAA ? 0.14 : 0.42,
+    alphaToCoverage: useMSAA,
+    envMapIntensity: 0.65,
   });
 
   mat.onBeforeCompile = (shader) => {
@@ -298,14 +299,14 @@ function createTranslucentPetalMaterial(
        vec3 viewDirV = normalize(vViewPosition);
        vec3 nV = normalize(normal);
        float backDot = pow(clamp(dot(viewDirV, -backLightV), 0.0, 1.0), 2.0);
-       float wrap = clamp((abs(dot(nV, backLightV)) + 0.5) / 1.5, 0.0, 1.0);
-       float sssAmount = (1.0 - hThickness * 0.62) * (0.24 * wrap + 0.30 * backDot);
-       reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.92, 0.95) * sssAmount * 0.52;
-       // Soft botanical bounce floor so shaded undersides of white petals stay silky pearl, never muddy black
-       reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.24, 0.22, 0.26);`
+       float wrap = clamp((abs(dot(nV, backLightV)) + 0.55) / 1.55, 0.0, 1.0);
+       float sssAmount = (1.0 - hThickness * 0.58) * (0.28 * wrap + 0.34 * backDot);
+       reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.93, 0.96) * sssAmount * 0.56;
+       // Botanical bounce floor so shaded undersides & vertical petals never crush to black
+       reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.30, 0.28, 0.32);`
     );
   };
-  mat.customProgramCacheKey = () => 'studio-hibiscus-sss-v2';
+  mat.customProgramCacheKey = () => 'studio-hibiscus-sss-v3';
 
   return { mat, uniforms };
 }
@@ -321,7 +322,8 @@ export function createStudioHibiscusRig(
   lod: 0 | 1 | 2,
   atlasSize: 512 | 1024,
   maxAnisotropy: number,
-  castShadow: boolean
+  castShadow: boolean,
+  useMSAA: boolean = false
 ): HibiscusRigHandle {
   const group = new THREE.Group();
   group.name = 'StudioHibiscusGroup';
@@ -334,28 +336,35 @@ export function createStudioHibiscusRig(
   const bloomGeo = buildCompositeBloomGeometry(lod, false);
   const budGeo = buildCompositeBloomGeometry(Math.min(2, lod + 1) as 0 | 1 | 2, true);
 
-  const { mat: petalMat, uniforms: petalUniforms } = createTranslucentPetalMaterial(textureSet);
+  const { mat: petalMat, uniforms: petalUniforms } = createTranslucentPetalMaterial(textureSet, useMSAA);
 
   const stamenMat = new THREE.MeshStandardMaterial({
     color: HIBISCUS_CONFIG.colors.anther,
-    roughness: 0.58,
+    roughness: 0.56,
     metalness: 0.0,
-    emissive: new THREE.Color('#3b1818'),
-    emissiveIntensity: 0.16,
+    emissive: new THREE.Color('#5a2a20'),
+    emissiveIntensity: 0.28,
   });
+  // Double-sided botanical lighting with ambient emissive floor so vertical calyx/leaves never render black
   const calyxMat = new THREE.MeshStandardMaterial({
-    color: '#3A6629',
-    roughness: 0.64,
+    color: '#4e8039',
+    roughness: 0.62,
     metalness: 0.0,
+    emissive: new THREE.Color('#1f3618'),
+    emissiveIntensity: 0.36,
     side: THREE.DoubleSide,
   });
   const leafMat = new THREE.MeshStandardMaterial({
+    color: '#e6f4e0',
     map: leafMaps.map,
     bumpMap: leafMaps.bumpMap,
     bumpScale: 0.014,
     roughness: 0.48,
     metalness: 0.0,
-    alphaTest: 0.4,
+    emissive: new THREE.Color('#1b3316'),
+    emissiveIntensity: 0.34,
+    alphaTest: useMSAA ? 0.14 : 0.42,
+    alphaToCoverage: useMSAA,
     side: THREE.DoubleSide,
   });
 

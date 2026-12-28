@@ -31,12 +31,16 @@ import {
   createSeededRng,
   estimateWindDivergence,
   getEffectiveRenderedRadiusM,
+  isStableRestPose,
   resolveElasticPairCollision,
   type HibiscusBody,
 } from './hibiscusPhysics';
 import {
+  CAN_BASE_POINT,
+  MIN_CAN_BASE_CLEARANCE,
   directComposition,
   getDiagonalAnchor,
+  getLabelExclusionRect,
   isPointInsideRect,
   padScreenRect,
 } from './compositionDirector';
@@ -87,9 +91,11 @@ function makeTestBody(overrides: Partial<HibiscusBody> = {}): HibiscusBody {
   };
 }
 
-test('target item gating: spawn returns 0 bodies for every menu item except campaColaCan', () => {
+test('target item gating: spawn and switching yield 0 bodies for every item except campaColaCan', () => {
   assert.equal(isStudioEnabledForItem('campaColaCan'), true);
   assert.equal(isStudioEnabledForItem('campa'), false);
+  assert.equal(isStudioEnabledForItem('coffee'), false);
+
   for (const id of FLAVOR_ORDER) {
     const sim = new HibiscusSimulation({ itemId: id, tier: 'ULTRA', seed: 42 });
     if (id === 'campaColaCan') {
@@ -98,6 +104,19 @@ test('target item gating: spawn returns 0 bodies for every menu item except camp
     } else {
       assert.equal(sim.getBodies().length, 0, `expected 0 bodies for ${id}`);
     }
+  }
+
+  // Switching directly from campaColaCan to every other item clears all bodies immediately
+  for (const target of FLAVOR_ORDER) {
+    if (target === 'campaColaCan') continue;
+    const sim = new HibiscusSimulation({ itemId: 'campaColaCan', tier: 'ULTRA', seed: 42 });
+    assert.ok(sim.getBodies().length > 0);
+    sim.setActiveItem(target);
+    assert.equal(sim.getBodies().length, 0, `expected 0 bodies immediately after switch to ${target}`);
+    sim.stepFixed(PHYSICS_CONFIG.fixedDt);
+    assert.equal(sim.getBodies().length, 0, `expected 0 bodies after step on ${target}`);
+    sim.respawnForTier('ULTRA');
+    assert.equal(sim.getBodies().length, 0, `expected 0 bodies after respawn on ${target}`);
   }
 });
 
@@ -357,38 +376,118 @@ test('explode gust decays below 2% after 3 seconds (τ = 0.6 s)', () => {
   assert.ok(sim.getGustFactor() < 0.02, `expected gust < 0.02 after 3s, got ${sim.getGustFactor()}`);
 });
 
-test('composition director: >=98% label exclusion over 10,000 frames, asymmetric diagonal, depth bands', () => {
+test('composition director: >=98% label exclusion across all items, diagonal flow, 15% base clearance, safe margins, depth bands', () => {
   const rng = createSeededRng(314159);
-  const labelRect = { left: 0.36, right: 0.64, top: 0.24, bottom: 0.80 };
-  const padded = padScreenRect(labelRect, 0.06);
+  for (const itemId of FLAVOR_ORDER) {
+    const labelRect = getLabelExclusionRect(itemId);
+    const padded = padScreenRect(labelRect, 0.06);
+    const frames = itemId === 'campaColaCan' ? 10_000 : 1_000;
 
-  let totalChecked = 0;
-  let totalClear = 0;
-  let lastResult = null;
-  for (let frame = 0; frame < 10_000; frame++) {
-    const flowers = [];
-    for (let i = 0; i < 9; i++) {
-      const anchor = getDiagonalAnchor(i, 9);
-      flowers.push({
-        id: i,
-        screenX: anchor.x + (rng() - 0.5) * 0.22,
-        screenY: anchor.y + (rng() - 0.5) * 0.22,
-        radiusScreen: 0.032,
-        depthBand: anchor.depthBand,
-      });
+    let totalChecked = 0;
+    let totalClear = 0;
+    let closeToBase = 0;
+    let strandedAtEdge = 0;
+    let lastResult = null;
+    for (let frame = 0; frame < frames; frame++) {
+      const flowers = [];
+      for (let i = 0; i < 9; i++) {
+        const anchor = getDiagonalAnchor(i, 9);
+        flowers.push({
+          id: i,
+          screenX: anchor.x + (rng() - 0.5) * 0.24,
+          screenY: anchor.y + (rng() - 0.5) * 0.24,
+          radiusScreen: 0.032,
+          depthBand: anchor.depthBand,
+        });
+      }
+      const res = directComposition(flowers, labelRect, 0.06);
+      lastResult = res;
+      for (const f of res.flowers) {
+        totalChecked++;
+        if (!isPointInsideRect(f.screenX, f.screenY, padded)) totalClear++;
+        if (Math.hypot(f.screenX - CAN_BASE_POINT.x, f.screenY - CAN_BASE_POINT.y) < MIN_CAN_BASE_CLEARANCE - 1e-6) {
+          closeToBase++;
+        }
+        if (f.screenX < 0.10 - 1e-6 || f.screenX > 0.90 + 1e-6 || f.screenY < 0.14 - 1e-6 || f.screenY > 0.86 + 1e-6) {
+          strandedAtEdge++;
+        }
+      }
     }
-    const res = directComposition(flowers, labelRect, 0.06);
-    lastResult = res;
-    for (const f of res.flowers) {
-      totalChecked++;
-      if (!isPointInsideRect(f.screenX, f.screenY, padded)) totalClear++;
+    assert.ok(totalClear / totalChecked >= 0.98, `${itemId} label clear ratio=${totalClear / totalChecked}`);
+    assert.equal(closeToBase, 0, `${itemId} had ${closeToBase} flowers within 15% of can base`);
+    assert.equal(strandedAtEdge, 0, `${itemId} had ${strandedAtEdge} flowers stranded at screen edge`);
+    assert.ok(lastResult !== null);
+    assert.ok(lastResult!.asymmetryScore > 0.25, `${itemId} expected asymmetric diagonal flow, got ${lastResult!.asymmetryScore}`);
+    assert.ok(lastResult!.depthBandCounts.close >= 2 && lastResult!.depthBandCounts.close <= 3);
+    assert.ok(lastResult!.depthBandCounts.focal >= 3 && lastResult!.depthBandCounts.focal <= 4);
+  }
+});
+
+test('1,000 random drops onto table settle in a stable rest pose (0 unstable upright sleepers)', () => {
+  const rng = createSeededRng(20261228);
+  let totalSleeping = 0;
+  let unstableSleeping = 0;
+
+  const sim = new HibiscusSimulation({
+    itemId: 'campaColaCan',
+    tier: 'MINIMAL',
+    updraftW0: 0,
+    enableCanCollision: false,
+    enableTableCollision: true,
+    enableFlowerCollision: false,
+    enableAutoRecycle: false,
+    enableFramingBounds: false,
+  });
+
+  // Drop in batches of 50 with wide separation so each flower interacts cleanly with the table only
+  const batches = 20;
+  const perBatch = 50;
+  for (let b = 0; b < batches; b++) {
+    const bodies: HibiscusBody[] = [];
+    for (let i = 0; i < perBatch; i++) {
+      const idx = b * perBatch + i;
+      const isBud = idx % 2 === 1;
+      // Uniform random unit quaternion (Shoemake algorithm)
+      const u1 = rng();
+      const u2 = rng() * Math.PI * 2;
+      const u3 = rng() * Math.PI * 2;
+      const s1 = Math.sqrt(1 - u1);
+      const s2 = Math.sqrt(u1);
+      bodies.push(
+        makeTestBody({
+          id: idx + 1,
+          isBud,
+          massKg: isBud ? HIBISCUS_CONFIG.budMassKg : HIBISCUS_CONFIG.massKg,
+          diameterM: isBud ? HIBISCUS_CONFIG.budDiameterM : HIBISCUS_CONFIG.diameterM,
+          pos: { x: 1.5 + i * 0.4, y: 0.08 + rng() * 0.06, z: 1.5 },
+          vel: { x: (rng() - 0.5) * 0.25, y: -0.2 * rng(), z: (rng() - 0.5) * 0.25 },
+          quat: {
+            x: s1 * Math.sin(u2),
+            y: s1 * Math.cos(u2),
+            z: s2 * Math.sin(u3),
+            w: s2 * Math.cos(u3),
+          },
+          angVel: { x: (rng() - 0.5) * 2.0, y: (rng() - 0.5) * 2.0, z: (rng() - 0.5) * 2.0 },
+        })
+      );
+    }
+    sim.setCustomBodies(bodies);
+    // Simulate 3.5 seconds at fixed 1/120s
+    for (let s = 0; s < 420; s++) {
+      sim.stepFixed(PHYSICS_CONFIG.fixedDt);
+    }
+    for (const body of bodies) {
+      if (body.sleeping) {
+        totalSleeping++;
+        if (!isStableRestPose(body.quat, body.isBud)) {
+          unstableSleeping++;
+        }
+      }
     }
   }
-  assert.ok(totalClear / totalChecked >= 0.98, `label clear ratio=${totalClear / totalChecked}`);
-  assert.ok(lastResult !== null);
-  assert.ok(lastResult!.asymmetryScore > 0.25, `expected asymmetric diagonal flow, got ${lastResult!.asymmetryScore}`);
-  assert.ok(lastResult!.depthBandCounts.close >= 2 && lastResult!.depthBandCounts.close <= 3);
-  assert.ok(lastResult!.depthBandCounts.focal >= 3 && lastResult!.depthBandCounts.focal <= 4);
+
+  assert.equal(unstableSleeping, 0, `expected 0 unstable sleeping flowers, got ${unstableSleeping}`);
+  assert.ok(totalSleeping > 900, `expected >900/1000 dropped flowers to settle asleep, got ${totalSleeping}`);
 });
 
 test('quality governor hysteresis, step-down/step-up, and tier memory budgets', () => {

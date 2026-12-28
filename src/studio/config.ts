@@ -411,7 +411,7 @@ export const DEFAULT_STUDIO_TUNING: StudioTuning = {
   grainStrength: 0.015,
   chromaticAberrationPx: 0.6,
   dofStrength: 0.55,
-  posterWordOpacity: 0.13,
+  posterWordOpacity: 0.06,
   cinematicEnabled: true,
   audioFizzEnabled: false,
   audioFizzVolume: 0.2,

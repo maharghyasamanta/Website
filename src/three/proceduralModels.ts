@@ -4364,7 +4364,7 @@ export function createTableEnvironmentRig(
   const plankDeckGroup = new THREE.Group();
   root.add(plankDeckGroup);
 
-  const plankThickness = 0.2;
+  const plankThickness = 0.56;
   const plankDepth = 10.4; // z: -8.0 (rear) to +2.4 (front edge)
   const plankCenterZ = -2.8;
   const frontBevelH = 0.04;
@@ -4410,9 +4410,9 @@ export function createTableEnvironmentRig(
     envMapIntensity: 0.72,
   });
 
-  const subDeckGeo = new THREE.BoxGeometry(18.6, 0.1, plankDepth - 0.18);
+  const subDeckGeo = new THREE.BoxGeometry(18.6, 0.34, plankDepth - 0.18);
   const subDeckMesh = new THREE.Mesh(subDeckGeo, subDeckMat);
-  subDeckMesh.position.set(0, tableTopY - 0.13, plankCenterZ - 0.06);
+  subDeckMesh.position.set(0, tableTopY - 0.31, plankCenterZ - 0.06);
   plankDeckGroup.add(subDeckMesh);
 
   disposables.push(...plankMats, plankEndGrainMat, subDeckMat, brassInlayMat, subDeckGeo);
@@ -4910,6 +4910,7 @@ export function createTableEnvironmentRig(
   COFFEE_TABLE_FLOWER_ANCHORS.forEach((anchor, idx) => {
     const { group, blossomHead, hitTarget } = createCoffeeFlowerGroup(sharedRes, idx + 31);
     hitTarget.userData.tableCoffeeFlowerIndex = idx;
+    group.visible = false;
     group.scale.setScalar(anchor.scale);
     const pose0 = evaluateCoffeeFlowerFloat(anchor, 0);
     group.position.set(pose0.x, tableTopY + pose0.y, pose0.z);
@@ -4925,8 +4926,7 @@ export function createTableEnvironmentRig(
     coffeeFlowerHitTargets.push(hitTarget);
   });
 
-  const getCoffeeFlowerHitTargets = (): THREE.Object3D[] =>
-    seatMounts.coffee.visible ? coffeeFlowerHitTargets : [];
+  const getCoffeeFlowerHitTargets = (): THREE.Object3D[] => [];
 
   const triggerTableCoffeeFlowerImpulse = (targetIndex?: number, radialKick: number = 2.6): THREE.Vector3[] => {
     const burstOrigins: THREE.Vector3[] = [];
@@ -4958,6 +4958,11 @@ export function createTableEnvironmentRig(
     hoveredIndex: number = -1
   ) => {
     if (!seatMounts.coffee.visible) return;
+    // Botanicals are strictly scoped to the Campa Cola can; keep coffee flowers hidden.
+    for (let i = 0; i < coffeeFlowerItems.length; i++) {
+      coffeeFlowerItems[i].group.visible = false;
+    }
+    return;
     for (let i = 0; i < coffeeFlowerItems.length; i++) {
       const item = coffeeFlowerItems[i];
       const hovered = i === hoveredIndex;

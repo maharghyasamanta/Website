@@ -120,18 +120,18 @@ export function createCanUpgrade(
     const rr = ((i * 37) % 100) / 100;
     bubbles.push({
       pos: new THREE.Vector3(
-        ox + Math.cos(ang) * opRx * rr * 0.8,
-        oy + ((i * 0.09) % 0.72),
-        oz + Math.sin(ang) * opRz * rr * 0.8
+        ox + Math.cos(ang) * opRx * rr * 0.72,
+        oy + ((i * 0.045) % 0.36),
+        oz + Math.sin(ang) * opRz * rr * 0.72
       ),
       vel: new THREE.Vector3(
-        (Math.cos(ang * 2.1) * 0.05),
-        0.34 + (i % 5) * 0.06,
-        (Math.sin(ang * 1.7) * 0.05)
+        Math.cos(ang * 2.1) * 0.038,
+        0.22 + (i % 5) * 0.035,
+        Math.sin(ang * 1.7) * 0.038
       ),
-      age: (i * 0.17) % 1.8,
-      maxAge: 1.4 + (i % 4) * 0.35,
-      baseScale: 0.55 + (i % 5) * 0.24,
+      age: (i * 0.14) % 1.35,
+      maxAge: 1.05 + (i % 4) * 0.22,
+      baseScale: 0.45 + (i % 5) * 0.18,
     });
   }
 
@@ -149,13 +149,13 @@ export function createCanUpgrade(
   const mistMat = new THREE.SpriteMaterial({
     map: mistTex,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.22,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
   const mistCone = new THREE.Sprite(mistMat);
-  mistCone.position.set(ox, oy + 0.19, oz);
-  mistCone.scale.set(opRx * 3.8, 0.44, 1);
+  mistCone.position.set(ox, oy + 0.13, oz);
+  mistCone.scale.set(opRx * 3.1, 0.28, 1);
   if (fizzCount > 0) fxGroup.add(mistCone);
 
   const applyToCanRoot = (
@@ -225,7 +225,7 @@ export function createCanUpgrade(
     }
     mistCone.visible = fizzCount > 0;
     bubbleMesh.visible = fizzCount > 0;
-    mistMat.opacity = 0.32 + 0.08 * Math.sin(elapsedSec * 1.4);
+    mistMat.opacity = 0.18 + 0.05 * Math.sin(elapsedSec * 1.4);
 
     // Drip trails glide slowly down cylinder sleeve & restart on 20–40 s cycles
     for (let i = 0; i < drips.length; i++) {
@@ -258,9 +258,10 @@ export function createCanUpgrade(
         b.pos.z += Math.cos(elapsedSec * 3.6 + i) * 0.04 * dtSec;
       }
       const lifeFrac = b.age / b.maxAge;
-      const sc = b.baseScale * Math.sin(lifeFrac * Math.PI);
+      const heightFade = Math.max(0, Math.min(1, 1 - (b.pos.y - (oy + 0.18)) / 0.22));
+      const sc = b.baseScale * Math.sin(lifeFrac * Math.PI) * heightFade;
       _dummy.position.copy(b.pos);
-      _dummy.scale.setScalar(Math.max(0.01, sc));
+      _dummy.scale.setScalar(sc > 0.015 ? sc : 0.0001);
       _dummy.updateMatrix();
       bubbleMesh.setMatrixAt(i, _dummy.matrix);
     }

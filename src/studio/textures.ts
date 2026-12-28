@@ -202,6 +202,18 @@ export function createStudioHibiscusMaps(
   ctxA.fillRect(0, 0, size, size);
   ctxA.restore();
 
+  // Dilate edge RGB color into fully transparent texels (prevents dark fringes & white mipmap halos)
+  const aImg = ctxA.getImageData(0, 0, size, size);
+  const ad = aImg.data;
+  for (let i = 0; i < ad.length; i += 4) {
+    if (ad[i + 3] < 24) {
+      ad[i] = 239;     // #EFECE7 petal edge pearl
+      ad[i + 1] = 236;
+      ad[i + 2] = 231;
+    }
+  }
+  ctxA.putImageData(aImg, 0, 0);
+
   // Normal map (neutral #8080ff + radial crepe flutes)
   ctxN.fillStyle = 'rgb(128, 128, 255)';
   ctxN.fillRect(0, 0, size, size);
@@ -392,6 +404,18 @@ export function createStudioHibiscusLeafMaps(
     }
   }
   ctx.restore();
+
+  // Dilate botanical green RGB into transparent texels so leaves never get dark/white mipmap halos
+  const lImg = ctx.getImageData(0, 0, size, size);
+  const ld = lImg.data;
+  for (let i = 0; i < ld.length; i += 4) {
+    if (ld[i + 3] < 24) {
+      ld[i] = 54;
+      ld[i + 1] = 104;
+      ld[i + 2] = 44;
+    }
+  }
+  ctx.putImageData(lImg, 0, 0);
 
   const map = new THREE.CanvasTexture(cMap);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -615,30 +639,29 @@ export function createStudioWoodTableMaps(
         continue;
       }
 
-      // Cathedral fbm grain along X
+      // Cathedral fbm grain along X — restored visible wood grain at ~55% of original contrast
       const warp = fbm2D(u * 3.5, v * 12.0, pSeed, 3) * 0.45;
-      const ring = Math.sin(((pLocal - 0.5) * 18.0 + warp * 9.0) * Math.PI) * 0.5 + 0.5;
-      const fine = fbm2D(u * 26.0, v * 6.0, pSeed + 5, 3);
-      // Reduced ~55% contrast warm gray-brown palette so hero purple can dominates
-      const grain = 0.72 + (ring * 0.16 + fine * 0.12 - 0.14) * 0.55;
-      const r = Math.min(255, Math.round(92 * grain * shade));
-      const g = Math.min(255, Math.round(79 * grain * shade));
-      const b = Math.min(255, Math.round(69 * grain * shade));
+      const ring = Math.sin(((pLocal - 0.5) * 20.0 + warp * 9.5) * Math.PI) * 0.5 + 0.5;
+      const fine = fbm2D(u * 30.0, v * 6.5, pSeed + 5, 3);
+      const grain = 0.78 + (ring * 0.30 + fine * 0.22 - 0.26) * 0.55;
+      const r = Math.min(255, Math.round(112 * grain * shade));
+      const g = Math.min(255, Math.round(93 * grain * shade));
+      const b = Math.min(255, Math.round(78 * grain * shade));
 
       md[idx] = r;
       md[idx + 1] = g;
       md[idx + 2] = b;
       md[idx + 3] = 255;
 
-      const nx = 128 + Math.round((fine - 0.5) * 26);
-      const ny = 128 + Math.round((ring - 0.5) * 22);
+      const nx = 128 + Math.round((fine - 0.5) * 30);
+      const ny = 128 + Math.round((ring - 0.5) * 26);
       nd[idx] = nx;
       nd[idx + 1] = ny;
       nd[idx + 2] = 246;
       nd[idx + 3] = 255;
 
-      // Satin wood roughness around 0.45 with subtle grain variation
-      const roughByte = Math.round((0.40 + (1 - ring) * 0.12 + fine * 0.06) * 255);
+      // Satin varnish roughness around 0.46 with subtle grain sheen variation
+      const roughByte = Math.round((0.38 + (1 - ring) * 0.16 + fine * 0.08) * 255);
       rd[idx] = roughByte;
       rd[idx + 1] = roughByte;
       rd[idx + 2] = roughByte;
@@ -757,10 +780,10 @@ export function createWetRingTexture(size: number = 256): THREE.CanvasTexture {
   c.width = c.height = size;
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, size, size);
-  const g = ctx.createRadialGradient(size / 2, size / 2, size * 0.28, size / 2, size / 2, size * 0.49);
+  const g = ctx.createRadialGradient(size / 2, size / 2, size * 0.24, size / 2, size / 2, size * 0.44);
   g.addColorStop(0, 'rgba(20, 14, 24, 0.0)');
-  g.addColorStop(0.55, 'rgba(215, 224, 255, 0.16)');
-  g.addColorStop(0.78, 'rgba(255, 255, 255, 0.26)');
+  g.addColorStop(0.52, 'rgba(215, 224, 255, 0.13)');
+  g.addColorStop(0.76, 'rgba(255, 255, 255, 0.20)');
   g.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
@@ -771,12 +794,13 @@ export function createWetRingTexture(size: number = 256): THREE.CanvasTexture {
 }
 
 /**
- * Full-width editorial "CAMPA" background wordmark texture (10–14% opacity, soft blur)
- * sized generously with side padding so NO letter is ever cropped from 320 px to 2560 px.
+ * Full-width editorial "CAMPA" background wordmark texture (subtle opacity, soft blur)
+ * with generous side padding and expanded letter tracking so all 5 letters (C-A-M-P-A)
+ * read cleanly at every aspect ratio from 320 px portrait to 2560 px ultrawide.
  */
 export function createFullWidthCampaWordTexture(
   w: number = 1536,
-  h: number = 512
+  h: number = 384
 ): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = w;
@@ -785,17 +809,19 @@ export function createFullWidthCampaWordTexture(
   ctx.clearRect(0, 0, w, h);
 
   ctx.save();
-  ctx.translate(w * 0.5, h * 0.52);
+  ctx.translate(w * 0.5, h * 0.54);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.filter = 'blur(3.5px)';
-  ctx.fillStyle = 'rgba(232, 212, 255, 0.92)';
-  // Measure & scale strictly inside 82% canvas width so all 5 letters (C-A-M-P-A) stay fully visible
-  ctx.font = '900 320px Archivo, Manrope, Impact, sans-serif';
-  const measured = ctx.measureText('CAMPA').width || 900;
-  const fitScale = Math.min(1.0, (w * 0.80) / measured);
-  ctx.scale(fitScale, fitScale * 1.12);
-  ctx.fillText('CAMPA', 0, 0);
+  ctx.filter = 'blur(2.5px)';
+  ctx.fillStyle = 'rgba(232, 212, 255, 0.90)';
+  ctx.font = '900 220px Archivo, Manrope, Impact, sans-serif';
+  // Render individual tracked letters inside 84% of canvas width so every glyph reads clearly
+  const letters = ['C', 'A', 'M', 'P', 'A'];
+  const span = w * 0.78;
+  for (let i = 0; i < letters.length; i++) {
+    const u = i / (letters.length - 1) - 0.5;
+    ctx.fillText(letters[i], u * span, 0);
+  }
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(c);

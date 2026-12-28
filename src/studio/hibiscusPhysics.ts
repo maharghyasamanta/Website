@@ -289,9 +289,48 @@ export function getEffectiveRenderedRadiusM(body: Pick<HibiscusBody, 'diameterM'
   return body.diameterM * 0.275;
 }
 
+/**
+ * Center of mass offset in flower local frame (meters).
+ * The dense receptacle/calyx shifts the COM slightly below the thin petal cup plane (local -Y),
+ * so flowers strongly prefer resting on their back (cup up) or broadly angled side/face rather
+ * than balancing vertically on the thin outer petal rim.
+ */
+export function computeHibiscusCenterOfMassOffset(
+  body: Pick<HibiscusBody, 'diameterM' | 'isBud'>
+): Vec3 {
+  const shift = body.isBud ? -0.0085 : -0.0065;
+  return { x: 0, y: shift, z: 0 };
+}
+
+/**
+ * 5-vertex outer petal support polygon in local XZ plane (meters) approximating the 5-lobed bloom.
+ * Used to determine whether the world-projected COM lies inside the table contact patch.
+ */
+export function computeHibiscusSupportPolygon(
+  body: Pick<HibiscusBody, 'diameterM' | 'isBud'>
+): Array<{ x: number; z: number }> {
+  const r = getEffectiveRenderedRadiusM(body) * (body.isBud ? 0.56 : 0.78);
+  const verts: Array<{ x: number; z: number }> = [];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    verts.push({ x: Math.cos(a) * r, z: Math.sin(a) * r });
+  }
+  return verts;
+}
+
+/**
+ * True when a resting hibiscus lies stably on its back (cup upward) or broad face/side,
+ * and NOT balanced upright/edge-on on its thin outer petal rim.
+ */
+export function isStableRestPose(quat: Quat, isBud: boolean = false): boolean {
+  const nWorld = rotateVecByQuat({ x: 0, y: 1, z: 0 }, quat);
+  const minAbsNormalY = isBud ? 0.56 : 0.68;
+  return Math.abs(nWorld.y) >= minAbsNormalY;
+}
+
 export class HibiscusSimulation {
   readonly collider: CanColliderData;
-  readonly itemId: string;
+  itemId: string;
   private rng: () => number;
   private readonly clockFn: () => number;
   private tier: QualityTier;
@@ -361,6 +400,20 @@ export class HibiscusSimulation {
   }
 
   /**
+   * Strict item scope transition: clears all live bodies immediately for any item
+   * other than the Campa Cola can (`campaColaCan`).
+   */
+  setActiveItem(nextItemId: string): HibiscusBody[] {
+    this.itemId = nextItemId;
+    if (!isStudioEnabledForItem(nextItemId)) {
+      this.bodies = [];
+      this.gustStrength = 0;
+      return this.bodies;
+    }
+    return this.respawnForTier(this.tier);
+  }
+
+  /**
    * Spawn flowers strictly for `campaColaCan` (returns 0 bodies for every other item!).
    * Distributes depth bands (2–3 close, 3–4 focal, rest far) and diagonal upper-left -> lower-right flow.
    */
@@ -390,12 +443,18 @@ export class HibiscusSimulation {
     const depthBand: 0 | 1 | 2 =
       index < closeCount ? 0 : index < closeCount + focalCount ? 1 : 2;
 
-    // Asymmetric diagonal sweep upper-left (-x, +y) -> lower-right (+x, -y) keeping center label, top header & camera clear
+    // Asymmetric diagonal sweep upper-left (-x, +y) -> lower-right (+x, -y) keeping center label, can base, top header & screen edges clear
     const t = total > 1 ? index / (total - 1) : 0.25;
-    const side = t < 0.52 ? -1 : 1;
-    const baseX = side * (0.068 + 0.042 * this.rng()) + (t - 0.5) * 0.032;
-    const baseY = 0.094 - t * 0.048 + (this.rng() - 0.5) * 0.018;
-    const baseZ = depthBand === 0 ? 0.022 : depthBand === 1 ? (this.rng() - 0.5) * 0.035 : -0.048;
+    const isUpperLeft = t < 0.52;
+    const k = isUpperLeft ? t / 0.52 : (t - 0.52) / 0.48;
+    const baseX = isUpperLeft
+      ? -(0.098 - k * 0.022 + (this.rng() - 0.5) * 0.012)
+      : 0.076 + k * 0.024 + (this.rng() - 0.5) * 0.012;
+    const baseY = isUpperLeft
+      ? 0.098 - k * 0.026 + (this.rng() - 0.5) * 0.012
+      : 0.068 - k * 0.024 + (this.rng() - 0.5) * 0.012;
+    // Push foreground depth band closer for natural bokeh DOF separation
+    const baseZ = depthBand === 0 ? 0.048 + this.rng() * 0.014 : depthBand === 1 ? (this.rng() - 0.5) * 0.028 : -0.052;
 
     // Random initial orientation quaternion
     const u1 = this.rng();
@@ -492,6 +551,10 @@ export class HibiscusSimulation {
 
   /** Execute one fixed SI physics step of length dt (seconds). */
   stepFixed(dt: number): void {
+    if (!isStudioEnabledForItem(this.itemId)) {
+      if (this.bodies.length > 0) this.bodies = [];
+      return;
+    }
     this.simTimeSec += dt;
 
     // Update decaying explode gust envelope exp(-t/τ)
@@ -929,6 +992,51 @@ export class HibiscusSimulation {
       if (Math.abs(body.vel.y) < 0.02) body.vel.y = 0;
     }
 
+    // Support polygon & Center-of-Mass tipping stability:
+    // Flowers cannot balance vertically on their narrow outer petal rim. When the COM
+    // projects outside the broad stable support face, apply a gravitational tipping torque
+    // (tau = r_com x F_g) toward the nearest flat rest pose (back of bloom or broad face).
+    const comLocal = computeHibiscusCenterOfMassOffset(body);
+    const comWorld = rotateVecByQuat(comLocal, body.quat);
+    const supportPoly = computeHibiscusSupportPolygon(body);
+    const supportRadiusM = supportPoly[0] ? Math.hypot(supportPoly[0].x, supportPoly[0].z) : renderedRadiusM * 0.7;
+    const stablePose = isStableRestPose(body.quat, body.isBud);
+
+    if (!stablePose) {
+      // Tipping axis lies horizontally perpendicular to nWorld & world up (0, 1, 0)
+      let ax = -nWorld.z;
+      let az = nWorld.x;
+      const aLen = Math.hypot(ax, az);
+      if (aLen < 1e-4) {
+        ax = 1;
+        az = 0;
+      } else {
+        ax /= aLen;
+        az /= aLen;
+      }
+      // Prefer settling onto the heavier calyx back (+Y) when near horizontal or slightly upright
+      const preferUp = nWorld.y >= -0.25 ? 1 : -1;
+      const comProjHoriz = Math.hypot(comWorld.x, comWorld.z);
+      const leverArmM = Math.max(renderedRadiusM * 0.65, comProjHoriz + Math.abs(nWorld.x) * supportRadiusM * 0.15);
+      const tipMag = body.massKg * PHYSICS_CONFIG.gravityMps2 * leverArmM * 2.8;
+      // cross((ax,0,az), nWorld).y = az*n.x - ax*n.z = (n.x^2 + n.z^2)/len > 0, so +axis raises nWorld.y toward +1
+      const sign = preferUp > 0 ? 1 : -1;
+      const tauTipW: Vec3 = {
+        x: ax * tipMag * sign,
+        y: 0,
+        z: az * tipMag * sign,
+      };
+      const tauTipB = rotateVecByQuatInv(tauTipW, body.quat);
+      body.angVel.x += (tauTipB.x / body.inertia.x) * dt;
+      body.angVel.y += (tauTipB.y / body.inertia.y) * dt;
+      body.angVel.z += (tauTipB.z / body.inertia.z) * dt;
+      // Extra damping on lateral spin so the bloom settles smoothly without endless rocking
+      body.angVel.x *= Math.exp(-3.2 * dt);
+      body.angVel.z *= Math.exp(-3.2 * dt);
+      body.sleeping = false;
+      body.sleepTimerSec = 0;
+    }
+
     // Coulomb friction + rolling resistance on table surface
     const horizSpeed = Math.hypot(body.vel.x, body.vel.z);
     if (horizSpeed > 1e-6) {
@@ -943,7 +1051,7 @@ export class HibiscusSimulation {
 
     const speed = Math.hypot(body.vel.x, body.vel.y, body.vel.z);
     const aSpeed = Math.hypot(body.angVel.x, body.angVel.y, body.angVel.z);
-    if (speed < tCfg.sleepLinearSpeedMps && aSpeed < tCfg.sleepAngularSpeedRadS) {
+    if (stablePose && speed < tCfg.sleepLinearSpeedMps && aSpeed < tCfg.sleepAngularSpeedRadS) {
       body.sleepTimerSec += dt;
       if (body.sleepTimerSec >= tCfg.sleepHoldSec) {
         body.sleeping = true;

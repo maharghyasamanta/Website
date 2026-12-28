@@ -105,24 +105,89 @@ function buildStudioSoftboxEnv(renderer: THREE.WebGLRenderer): {
 }
 
 function buildRoundedIceCubeGeo(seed: number): THREE.BufferGeometry {
-  const geo = new THREE.BoxGeometry(0.42, 0.36, 0.42, 5, 5, 5);
+  // Smooth superellipsoid sculpted cube — organic melted edges, zero boxy corners
+  const geo = new THREE.BoxGeometry(0.42, 0.36, 0.42, 12, 12, 12);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const v = new THREE.Vector3();
+  const p = 3.1;
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
-    // Soft organic pillow-rounding + subtle hand-cracked asymmetry
-    const n = v.clone().normalize();
+    const ax = Math.abs(v.x / 0.21);
+    const ay = Math.abs(v.y / 0.18);
+    const az = Math.abs(v.z / 0.21);
+    const normP = Math.pow(Math.pow(ax, p) + Math.pow(ay, p) + Math.pow(az, p), 1 / p) || 1;
+    v.x /= normP;
+    v.y /= normP;
+    v.z /= normP;
+    // Gentle organic hand-cracked melt undulation
     const wobble =
-      0.018 * Math.sin(v.x * 11 + seed * 1.7) +
-      0.015 * Math.cos(v.y * 9 + seed * 2.3) +
-      0.016 * Math.sin(v.z * 12 + seed * 3.1);
-    const len = v.length();
-    v.lerp(n.multiplyScalar(0.28 + wobble), 0.36);
-    if (len > 0) pos.setXYZ(i, v.x, v.y, v.z);
+      0.016 * Math.sin(v.x * 13 + seed * 1.7) +
+      0.012 * Math.cos(v.y * 11 + seed * 2.3) +
+      0.014 * Math.sin(v.z * 14 + seed * 3.1);
+    const s = 1 + wobble * 1.8;
+    pos.setXYZ(i, v.x * s, v.y * (1 + wobble * 0.9), v.z * s);
   }
   geo.computeVertexNormals();
   return geo;
 }
+
+const BlurredTableReflectorShader = {
+  uniforms: {
+    color: { value: new THREE.Color(0x4b3a52) },
+    tDiffuse: { value: null },
+    textureMatrix: { value: new THREE.Matrix4() },
+    uResolution: { value: new THREE.Vector2(1024, 576) },
+    uOpacity: { value: 0.22 },
+  },
+  vertexShader: `
+    uniform mat4 textureMatrix;
+    varying vec4 vUvRef;
+    varying vec2 vPlaneUv;
+    void main() {
+      vPlaneUv = uv;
+      vUvRef = textureMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform vec3 color;
+    uniform sampler2D tDiffuse;
+    uniform vec2 uResolution;
+    uniform float uOpacity;
+    varying vec4 vUvRef;
+    varying vec2 vPlaneUv;
+
+    // Interleaved gradient noise dither removes 8-bit reflection banding
+    float ign(vec2 p) {
+      return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+    }
+
+    void main() {
+      vec2 baseUv = vUvRef.xy / max(0.0001, vUvRef.w);
+      vec2 centered = vPlaneUv - 0.5;
+      float radial = length(centered * vec2(2.2, 2.0));
+      float distFade = 1.0 - smoothstep(0.18, 0.92, radial);
+      if (distFade <= 0.001) discard;
+
+      // Roughness-based 9-tap soft blur expanding slightly with distance from can center
+      float blurPx = mix(2.0, 6.2, smoothstep(0.05, 0.65, radial));
+      vec2 texel = blurPx / max(vec2(1.0), uResolution);
+      vec3 sum = texture2D(tDiffuse, baseUv).rgb * 0.24;
+      sum += texture2D(tDiffuse, baseUv + vec2(texel.x, 0.0)).rgb * 0.12;
+      sum += texture2D(tDiffuse, baseUv - vec2(texel.x, 0.0)).rgb * 0.12;
+      sum += texture2D(tDiffuse, baseUv + vec2(0.0, texel.y)).rgb * 0.12;
+      sum += texture2D(tDiffuse, baseUv - vec2(0.0, texel.y)).rgb * 0.12;
+      sum += texture2D(tDiffuse, baseUv + texel).rgb * 0.07;
+      sum += texture2D(tDiffuse, baseUv - texel).rgb * 0.07;
+      sum += texture2D(tDiffuse, baseUv + vec2(texel.x, -texel.y)).rgb * 0.07;
+      sum += texture2D(tDiffuse, baseUv + vec2(-texel.x, texel.y)).rgb * 0.07;
+
+      float dither = (ign(gl_FragCoord.xy) - 0.5) / 255.0;
+      vec3 finalCol = sum * color + dither;
+      gl_FragColor = vec4(max(finalCol, 0.0), distFade * uOpacity);
+    }
+  `,
+};
 
 export function createStudioEnvironmentAndTable(
   renderer: THREE.WebGLRenderer,
@@ -191,49 +256,55 @@ export function createStudioEnvironmentAndTable(
   magentaKicker.position.set(-3.2, 0.3, -3.5);
   lightsGroup.add(magentaKicker);
 
-  const lowFill = new THREE.HemisphereLight(0xd9ccff, 0x221036, 0.36);
+  // Ambient + hemisphere bounce floor so no hibiscus leaf, calyx, or underside ever renders pure black
+  const lowFill = new THREE.HemisphereLight(0xe4d9ff, 0x5f4378, 0.78);
   lightsGroup.add(lowFill);
+  const ambientFloor = new THREE.AmbientLight(0xf3ecff, 0.24);
+  lightsGroup.add(ambientFloor);
 
   const backLightDir = new THREE.Vector3(-0.6, 0.45, -0.7).normalize();
 
-  // 3) Full-width unclipped "CAMPA" background wordmark (10–14% opacity, blurred, 0.3x parallax)
-  const wordTex = createFullWidthCampaWordTexture(1536, 512);
+  // 3) Full-width unclipped "CAMPA" background wordmark positioned cleanly above can shoulders
+  const wordTex = createFullWidthCampaWordTexture(1536, 384);
   disposables.push(wordTex);
-  const wordGeo = new THREE.PlaneGeometry(8.6, 2.86);
+  const wordGeo = new THREE.PlaneGeometry(9.8, 2.45);
   const wordMat = new THREE.MeshBasicMaterial({
     map: wordTex,
     transparent: true,
-    opacity: 0.13,
+    opacity: 0.06,
     depthWrite: false,
     toneMapped: false,
   });
   disposables.push(wordGeo, wordMat);
   const wordmarkMesh = new THREE.Mesh(wordGeo, wordMat);
-  wordmarkMesh.position.set(0, 0.72, -4.6);
+  wordmarkMesh.position.set(0, 1.72, -4.6);
   wordmarkMesh.renderOrder = -20;
   root.add(wordmarkMesh);
 
-  // 4) Subdued satin walnut wood table + optional half-res planar reflection + wet ring + cork coaster + ice
+  // 4) Subdued satin walnut wood table spanning completely edge-to-edge at 1440x900 & 2560x980
   const tableGroup = new THREE.Group();
   tableGroup.name = 'CampaStudioTable';
   const tableY = STUDIO_TABLE_LAYOUT.tableYInEnv;
   root.add(tableGroup);
 
   const woodMaps = createStudioWoodTableMaps(spec.tier === 'ULTRA' ? 1024 : 512, maxAnisotropy);
+  woodMaps.map.repeat.set(3.2, 1.4);
+  woodMaps.normalMap.repeat.set(3.2, 1.4);
+  woodMaps.roughnessMap.repeat.set(3.2, 1.4);
   disposables.push(woodMaps);
-  const tableGeo = new THREE.PlaneGeometry(10.5, 6.8);
+  const tableGeo = new THREE.PlaneGeometry(24.0, 9.6);
   const tableMat = new THREE.MeshPhysicalMaterial({
     map: woodMaps.map,
     normalMap: woodMaps.normalMap,
-    normalScale: new THREE.Vector2(0.45, 0.45),
+    normalScale: new THREE.Vector2(0.42, 0.42),
     roughnessMap: woodMaps.roughnessMap,
-    roughness: 0.72,
+    roughness: 0.56,
     metalness: 0.0,
-    clearcoat: 0.03,
-    clearcoatRoughness: 0.85,
-    envMapIntensity: 0.25,
-    transparent: spec.enablePlanarReflection && !isSoftwareGl,
-    opacity: spec.enablePlanarReflection && !isSoftwareGl ? 0.9 : 1.0,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.42,
+    envMapIntensity: 0.34,
+    transparent: false,
+    opacity: 1.0,
   });
   disposables.push(tableGeo, tableMat);
   const tableMesh = new THREE.Mesh(tableGeo, tableMat);
@@ -242,18 +313,30 @@ export function createStudioEnvironmentAndTable(
   tableMesh.receiveShadow = !isSoftwareGl;
   tableGroup.add(tableMesh);
 
-  // Half-res blurred planar reflection beneath semi-translucent table finish (disabled on LOW / softwareGL)
+  // Half-to-full-res blurred, distance-faded, dithered planar reflection layered cleanly atop opaque wood
   let reflector: Reflector | null = null;
   if (spec.enablePlanarReflection && !isSoftwareGl) {
-    const refGeo = new THREE.PlaneGeometry(9.0, 5.5);
+    const refW = spec.tier === 'MEDIUM' ? 768 : 1024;
+    const refH = spec.tier === 'MEDIUM' ? 432 : 576;
+    const refGeo = new THREE.PlaneGeometry(24.0, 9.6);
     reflector = new Reflector(refGeo, {
-      clipBias: 0.004,
-      textureWidth: 512,
-      textureHeight: 288,
-      color: 0x3b2c40,
+      clipBias: 0.003,
+      textureWidth: refW,
+      textureHeight: refH,
+      color: 0x624d6e,
+      multisample: spec.useMSAA ? 4 : 0,
+      shader: BlurredTableReflectorShader,
     });
+    const refMat = reflector.material as THREE.ShaderMaterial;
+    refMat.transparent = true;
+    refMat.depthWrite = false;
+    refMat.polygonOffset = true;
+    refMat.polygonOffsetFactor = -1;
+    refMat.uniforms.uResolution.value.set(refW, refH);
+    refMat.uniforms.uOpacity.value = 0.22;
     reflector.rotation.x = -Math.PI / 2;
-    reflector.position.y = tableY - 0.003;
+    reflector.position.y = tableY + 0.002;
+    reflector.renderOrder = 1;
     tableGroup.add(reflector);
     disposables.push(refGeo, reflector);
   }
@@ -315,45 +398,49 @@ export function createStudioEnvironmentAndTable(
   tableGroup.add(contactShadow);
   disposables.push(contactGeo, contactMat);
 
-  // 5 irregular frosted ice cubes flanking the can (NEVER directly in front of the center label!)
+  // 5 sculpted rounded frosted ice cubes flanking the can.
+  // Strictly gated behind real transmission so low/software tiers NEVER show boxy opaque white squares.
   const iceUseTransmission = spec.enableIceTransmission && !isSoftwareGl;
-  const iceMat = new THREE.MeshPhysicalMaterial({
-    color: 0xe6f2ff,
-    emissive: new THREE.Color('#1c2842'),
-    emissiveIntensity: iceUseTransmission ? 0.0 : 0.16,
-    roughness: iceUseTransmission ? 0.16 : 0.09,
-    metalness: iceUseTransmission ? 0.02 : 0.14,
-    ior: 1.31,
-    thickness: iceUseTransmission ? 0.35 : 0.0,
-    transmission: iceUseTransmission ? 0.88 : 0.0,
-    transparent: true,
-    opacity: iceUseTransmission ? 1.0 : 0.68,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
-    attenuationColor: new THREE.Color('#c8dcff'),
-    attenuationDistance: 0.9,
-    envMapIntensity: 1.65,
-  });
-  disposables.push(iceMat);
+  const iceGroup = new THREE.Group();
+  iceGroup.name = 'CampaStudioIce';
+  iceGroup.visible = iceUseTransmission;
+  tableGroup.add(iceGroup);
 
-  STUDIO_TABLE_LAYOUT.icePlacements.forEach((p, idx) => {
-    const geo = buildRoundedIceCubeGeo(idx + 3);
-    disposables.push(geo);
-    const cube = new THREE.Mesh(geo, iceMat);
-    cube.position.set(p.x, tableY + STUDIO_TABLE_LAYOUT.iceCenterHeightFactor * p.s, p.z);
-    cube.rotation.set(0.06 * (idx % 2 === 0 ? 1 : -1), p.ry, 0.04);
-    cube.scale.setScalar(p.s);
-    cube.castShadow = !isSoftwareGl;
-    cube.receiveShadow = !isSoftwareGl;
-    tableGroup.add(cube);
+  if (iceUseTransmission) {
+    const iceMat = new THREE.MeshPhysicalMaterial({
+      color: 0xeef6ff,
+      roughness: 0.18,
+      metalness: 0.0,
+      ior: 1.31,
+      thickness: 0.42,
+      transmission: 0.92,
+      transparent: false,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      attenuationColor: new THREE.Color('#c8dcff'),
+      attenuationDistance: 0.85,
+      envMapIntensity: 1.45,
+    });
+    disposables.push(iceMat);
 
-    // Subtle puddle halo under each ice cube
-    const puddle = new THREE.Mesh(wetRingGeo, wetRingMat);
-    puddle.position.set(p.x, tableY + 0.004, p.z);
-    puddle.scale.setScalar(p.s * 0.44);
-    puddle.rotation.x = -Math.PI / 2;
-    tableGroup.add(puddle);
-  });
+    STUDIO_TABLE_LAYOUT.icePlacements.forEach((p, idx) => {
+      const geo = buildRoundedIceCubeGeo(idx + 3);
+      disposables.push(geo);
+      const cube = new THREE.Mesh(geo, iceMat);
+      cube.position.set(p.x, tableY + STUDIO_TABLE_LAYOUT.iceCenterHeightFactor * p.s, p.z);
+      cube.rotation.set(0.06 * (idx % 2 === 0 ? 1 : -1), p.ry, 0.04);
+      cube.scale.setScalar(p.s);
+      cube.castShadow = !isSoftwareGl;
+      cube.receiveShadow = !isSoftwareGl;
+      iceGroup.add(cube);
+
+      const puddle = new THREE.Mesh(wetRingGeo, wetRingMat);
+      puddle.position.set(p.x, tableY + 0.004, p.z);
+      puddle.scale.setScalar(p.s * 0.42);
+      puddle.rotation.x = -Math.PI / 2;
+      iceGroup.add(puddle);
+    });
+  }
 
   // 5) Tier-gated soft feathered volumetric rim light shafts (zero hard rectangular edges)
   const shaftsGroup = new THREE.Group();
@@ -430,8 +517,10 @@ export function createStudioEnvironmentAndTable(
   }
 
   const resize = (aspect: number) => {
-    // Keep all 5 letters of "CAMPA" comfortably visible from 320px portrait up to 2560px ultrawide
-    const targetScale = aspect < 0.8 ? 0.44 : aspect < 1.15 ? 0.72 : Math.min(1.18, 0.78 + aspect * 0.14);
+    // Fit all 5 tracked letters ("C A M P A") inside viewport from 320px portrait to 2560px ultrawide
+    const visibleWidthAtWordZ = 2 * Math.tan((42 * Math.PI) / 360) * 11.4 * Math.max(0.45, aspect);
+    const fitWidthScale = (visibleWidthAtWordZ * 0.86) / 9.8;
+    const targetScale = Math.max(0.36, Math.min(1.06, fitWidthScale));
     wordmarkMesh.scale.setScalar(targetScale);
   };
 
@@ -442,15 +531,15 @@ export function createStudioEnvironmentAndTable(
     reduceEffects: boolean
   ) => {
     if (!reduceEffects) {
-      wordmarkMesh.position.x = -parallaxX * 0.3;
-      wordmarkMesh.position.y = 0.72 + parallaxY * 0.18;
+      wordmarkMesh.position.x = -parallaxX * 0.24;
+      wordmarkMesh.position.y = 1.72 + parallaxY * 0.14;
       if (dustPoints) {
         dustPoints.position.y = Math.sin(elapsedSec * 0.25) * 0.12;
         dustPoints.rotation.y = elapsedSec * 0.02;
       }
       shaftMat.opacity = 0.12 + 0.035 * Math.sin(elapsedSec * 0.5);
     } else {
-      wordmarkMesh.position.set(0, 0.72, -4.6);
+      wordmarkMesh.position.set(0, 1.72, -4.6);
       if (dustPoints) dustPoints.visible = false;
     }
   };

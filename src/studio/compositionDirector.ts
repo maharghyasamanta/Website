@@ -36,6 +36,25 @@ export interface CompositionResult {
   depthBandCounts: { close: number; focal: number; far: number };
 }
 
+export const ITEM_LABEL_EXCLUSION_RECTS: Record<string, ScreenRect> = {
+  campaColaCan: { left: 0.36, right: 0.64, top: 0.24, bottom: 0.80 },
+  campa: { left: 0.37, right: 0.63, top: 0.26, bottom: 0.80 },
+  campaLemon: { left: 0.36, right: 0.64, top: 0.24, bottom: 0.80 },
+  campaOrange: { left: 0.36, right: 0.64, top: 0.24, bottom: 0.80 },
+  blue: { left: 0.35, right: 0.65, top: 0.24, bottom: 0.80 },
+  classic: { left: 0.35, right: 0.65, top: 0.24, bottom: 0.80 },
+  coffee: { left: 0.36, right: 0.64, top: 0.24, bottom: 0.80 },
+  biriyani: { left: 0.30, right: 0.70, top: 0.34, bottom: 0.82 },
+  bengali: { left: 0.30, right: 0.70, top: 0.34, bottom: 0.82 },
+};
+
+export const CAN_BASE_POINT = { x: 0.5, y: 0.80 } as const;
+export const MIN_CAN_BASE_CLEARANCE = 0.15;
+
+export function getLabelExclusionRect(itemId: string): ScreenRect {
+  return ITEM_LABEL_EXCLUSION_RECTS[itemId] ?? ITEM_LABEL_EXCLUSION_RECTS.campaColaCan;
+}
+
 export function padScreenRect(rect: ScreenRect, padding: number = 0.06): ScreenRect {
   return {
     left: Math.max(0, rect.left - padding),
@@ -150,9 +169,23 @@ export function directComposition(
       }
     }
 
-    // Clamp inside safe viewport margins
-    sx = Math.max(0.05, Math.min(0.95, sx));
-    sy = Math.max(0.10, Math.min(0.92, sy));
+    // Keep flowers at least 15% away from the can's base
+    const baseDx = sx - CAN_BASE_POINT.x;
+    const baseDy = sy - CAN_BASE_POINT.y;
+    const baseDist = Math.hypot(baseDx, baseDy);
+    if (baseDist < MIN_CAN_BASE_CLEARANCE) {
+      const pushDirX = baseDist > 1e-4 ? baseDx / baseDist : (anchor.x < 0.5 ? -1 : 1);
+      const pushDirY = baseDist > 1e-4 ? baseDy / baseDist : -0.35;
+      const pLen = Math.hypot(pushDirX, pushDirY) || 1;
+      sx = CAN_BASE_POINT.x + (pushDirX / pLen) * (MIN_CAN_BASE_CLEARANCE + 0.012);
+      sy = CAN_BASE_POINT.y + (pushDirY / pLen) * (MIN_CAN_BASE_CLEARANCE + 0.012);
+      repulseX += (pushDirX / pLen) * 0.5;
+      repulseY += (pushDirY / pLen) * 0.5;
+    }
+
+    // Clamp strictly inside safe viewport margins so no flower is stranded at the screen edge
+    sx = Math.max(0.10, Math.min(0.90, sx));
+    sy = Math.max(0.14, Math.min(0.86, sy));
 
     const clearOfLabel = !isPointInsideRect(sx, sy, padded);
     if (clearOfLabel) clearCount++;

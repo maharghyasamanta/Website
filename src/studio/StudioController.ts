@@ -139,7 +139,8 @@ export class CampaStudioController {
       spec.bloomLOD,
       spec.hibiscusAtlasSize,
       this.maxAniso,
-      !this.isSoftwareGl && spec.tier !== 'MINIMAL'
+      !this.isSoftwareGl && spec.tier !== 'MINIMAL',
+      spec.useMSAA && !this.isSoftwareGl
     );
     this.hibiscusRig.group.visible = this.active;
     this.scene.add(this.hibiscusRig.group);
@@ -224,6 +225,8 @@ export class CampaStudioController {
       if (!this.active) {
         const hadAllocated = Boolean(this.envHandle);
         this.active = true;
+        this.sim.setActiveItem(itemId);
+        this.worker?.postMessage({ type: 'setActiveItem', itemId });
         this.ensureGpuAllocated();
         if (this.envHandle) {
           this.envHandle.root.visible = true;
@@ -247,6 +250,10 @@ export class CampaStudioController {
         this.envHandle.root.visible = false;
       }
       if (this.hibiscusRig) this.hibiscusRig.group.visible = false;
+      // Strict scope guard: remove all botanical bodies immediately when leaving Campa Cola can
+      this.sim.setActiveItem(itemId);
+      this.snapshotBuf = new Float32Array(0);
+      this.worker?.postMessage({ type: 'setActiveItem', itemId });
       if (this.active) {
         this.active = false;
         this.canUpgrade?.restoreOriginalMaterials();
@@ -405,9 +412,10 @@ export class CampaStudioController {
       }
     }
 
-    // Render through single tier-gated EffectComposer when Cinematic is ON
+    // Render through single tier-gated EffectComposer when Cinematic is ON (DOF locked to can label plane)
     if (this.postStack && this.tuning.cinematicEnabled && !params.reduceEffects) {
-      this.postStack.render(clampedDt, params.reduceEffects);
+      const labelFocusDist = this.camera.position.distanceTo(this.canWorldPos);
+      this.postStack.render(clampedDt, params.reduceEffects, labelFocusDist);
       return true;
     }
 

@@ -14,6 +14,7 @@ import {
 import type { ItemSkinManager } from '../skins/skinManager';
 import { STAR_SKY_TIMING, evaluateStarSkyAlpha } from '../skins/screenOverlayMath';
 import type { CampaStudioController, StudioStatusSnapshot } from '../studio/StudioController';
+import { importWithRetry } from '../utils/lazyRetry';
 import type { CalloutFrameUpdater } from './IngredientCalloutOverlay';
 import {
   createCanLabelTexture,
@@ -907,7 +908,7 @@ export default function SodaSceneCanvas({
     const ensureCampaStudio = () => {
       if (campaStudio || campaStudioLoading || disposed) return;
       campaStudioLoading = true;
-      void import('../studio/StudioController')
+      void importWithRetry(() => import('../studio/StudioController'), 2, 250)
         .then((mod) => {
           if (disposed) return;
           campaStudio = new mod.CampaStudioController({
@@ -929,7 +930,7 @@ export default function SodaSceneCanvas({
           wakeRender(600);
         })
         .catch((err) => {
-          console.error('[CampaStudio] failed to initialize:', err);
+          console.warn('[CampaStudio] unavailable after retry:', err);
           campaStudioLoading = false;
         });
     };
@@ -1146,8 +1147,8 @@ export default function SodaSceneCanvas({
       COFFEE_STUDIO_FLOWER_LAYOUT.map((cfg, i) => {
         const { group, blossomHead, hitTarget } = createCoffeeFlowerGroup(sharedBerryRes, i + 40);
         hitTarget.userData.studioCoffeeFlowerIndex = i;
-        const isCoffee = initialFlavor === 'coffee';
-        group.visible = isCoffee;
+        // Botanicals are strictly scoped to the Campa Cola can; never spawn on coffee scene.
+        group.visible = false;
         group.position.set(cfg.x, cfg.y, cfg.z);
         group.scale.setScalar(cfg.scale);
         (cfg.fg ? berriesFGGroup : berriesBGGroup).add(group);
@@ -1162,8 +1163,8 @@ export default function SodaSceneCanvas({
           spring: createHibiscusSpringState(i * 1.15),
           baseScale: cfg.scale,
           isForeground: cfg.fg,
-          implodeProgress: isCoffee ? 0 : 1,
-          implodeScale: isCoffee ? 1 : 0.08,
+          implodeProgress: 1,
+          implodeScale: 0.08,
           index: i + BERRY_LAYOUT.length + CAMPA_CAN_STUDIO_HIBISCUS_LAYOUT.length,
         };
       });
@@ -1979,10 +1980,10 @@ export default function SodaSceneCanvas({
         h.currentRepulsion.set(0, 0);
       });
       coffeeFlowerStates.forEach((cf) => {
-        const active = resolvedFlavor === 'coffee';
-        cf.group.visible = active;
-        cf.implodeProgress = active ? 0 : 1;
-        cf.implodeScale = active ? 1 : 0.08;
+        // Botanicals are strictly scoped to the Campa Cola can.
+        cf.group.visible = false;
+        cf.implodeProgress = 1;
+        cf.implodeScale = 0.08;
         cf.targetOffset.set(0, 0);
         cf.currentRepulsion.set(0, 0);
       });
@@ -2148,10 +2149,9 @@ export default function SodaSceneCanvas({
           h.currentRepulsion.set(0, 0);
         });
         coffeeFlowerStates.forEach((cf) => {
-          const active = nextFlavor === 'coffee';
-          cf.group.visible = active;
-          cf.implodeProgress = active ? 0 : 1;
-          cf.implodeScale = active ? 1 : 0.08;
+          cf.group.visible = false;
+          cf.implodeProgress = 1;
+          cf.implodeScale = 0.08;
           cf.targetOffset.set(0, 0);
           cf.currentRepulsion.set(0, 0);
         });
@@ -2288,39 +2288,11 @@ export default function SodaSceneCanvas({
         hoveredTableCoffeeFlowerIdx = -1;
         syncHoveredDataset(hoveredStudioHibiscusIdx !== -1 || hoveredTableHibiscusIdx !== -1, false);
         coffeeFlowerStates.forEach((cf) => {
-          const nextOffX = (Math.random() - 0.5) * 0.55;
-          const nextOffY = (Math.random() - 0.5) * 0.55;
-          const cftl = gsap.timeline();
-          if (nextFlavor === 'coffee') {
-            cf.implodeProgress = 1;
-            cf.implodeScale = 0.08;
-            cf.group.visible = false;
-            cftl.to(cf, { duration: 0.5 }).to(cf, {
-              implodeProgress: 0,
-              implodeScale: 1,
-              duration: 0.78,
-              ease: 'back.out(1.6)',
-              onStart: () => {
-                cf.group.visible = true;
-                cf.targetOffset.set(nextOffX, nextOffY);
-                triggerHibiscusBloomImpulse(cf.spring, 0, 0.8, 0, 5.5, 2.2);
-              },
-              onComplete: () => {
-                cf.currentRepulsion.set(0, 0);
-              },
-            });
-          } else {
-            cftl.to(cf, {
-              implodeProgress: 1,
-              implodeScale: 0.08,
-              duration: 0.36,
-              ease: 'power2.in',
-              onComplete: () => {
-                cf.group.visible = false;
-              },
-            });
-          }
-          activeBerryTls.push(cftl);
+          cf.group.visible = false;
+          cf.implodeProgress = 1;
+          cf.implodeScale = 0.08;
+          cf.targetOffset.set(0, 0);
+          cf.currentRepulsion.set(0, 0);
         });
       }
     };
@@ -3306,6 +3278,9 @@ export default function SodaSceneCanvas({
         }
         for (let i = 0; i < campaCanHibiscusStates.length; i++) {
           campaCanHibiscusStates[i].group.visible = false;
+        }
+        for (let i = 0; i < coffeeFlowerStates.length; i++) {
+          coffeeFlowerStates[i].group.visible = false;
         }
       } else {
         if (scene.environment !== baseEnvMap) {

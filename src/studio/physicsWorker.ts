@@ -10,6 +10,8 @@ type WorkerInMessage =
   | { type: 'init'; itemId: string; tier: QualityTier; seed?: number; updraftW0?: number }
   | { type: 'step'; dtSec: number; canPos: [number, number, number]; canYaw: number; canPitch: number }
   | { type: 'setTier'; tier: QualityTier }
+  | { type: 'setActiveItem'; itemId: string }
+  | { type: 'clear' }
   | { type: 'setUpdraft'; w0: number }
   | { type: 'gust'; strength?: number }
   | { type: 'returnBuffer'; buffer: Float32Array };
@@ -62,6 +64,14 @@ self.addEventListener('message', (evt: MessageEvent<WorkerInMessage>) => {
       break;
     case 'setTier':
       sim?.setTier(msg.tier);
+      postSnapshot();
+      break;
+    case 'setActiveItem':
+      sim?.setActiveItem(msg.itemId);
+      postSnapshot();
+      break;
+    case 'clear':
+      sim?.clearBodies();
       postSnapshot();
       break;
     case 'setUpdraft':

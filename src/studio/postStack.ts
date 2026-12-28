@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
@@ -76,9 +77,10 @@ const StudioGradeShader = {
 };
 
 export interface StudioPostStack {
-  render: (dtSec: number, reduceEffects: boolean) => void;
+  render: (dtSec: number, reduceEffects: boolean, focusDistance?: number) => void;
   resize: (width: number, height: number, pixelRatio: number) => void;
   applyTuning: (tuning: StudioTuning) => void;
+  hasDOF: () => boolean;
   dispose: () => void;
 }
 
@@ -101,6 +103,16 @@ export function createStudioPostStack(
   const composer = new EffectComposer(renderer, renderTarget);
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
+
+  let bokehPass: BokehPass | null = null;
+  if (spec.enableDOF) {
+    bokehPass = new BokehPass(scene, camera, {
+      focus: Math.max(1.0, camera.position.length()),
+      aperture: 0.00014,
+      maxblur: 0.004,
+    });
+    composer.addPass(bokehPass);
+  }
 
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(Math.max(1, width), Math.max(1, height)),
@@ -126,9 +138,15 @@ export function createStudioPostStack(
   let timeAcc = 0;
 
   return {
-    render: (dtSec: number, reduceEffects: boolean) => {
+    render: (dtSec: number, reduceEffects: boolean, focusDistance?: number) => {
       if (!reduceEffects) {
         timeAcc += dtSec;
+      }
+      if (bokehPass) {
+        bokehPass.enabled = !reduceEffects;
+        if (focusDistance !== undefined && Number.isFinite(focusDistance)) {
+          (bokehPass.uniforms as Record<string, { value: number }>).focus.value = Math.max(0.5, focusDistance);
+        }
       }
       gradePass.uniforms.uTime.value = timeAcc;
       gradePass.uniforms.uGrain.value = reduceEffects ? 0 : 0.015;
@@ -146,9 +164,16 @@ export function createStudioPostStack(
       gradePass.uniforms.uVignette.value = tuning.vignetteStrength;
       gradePass.uniforms.uChromaticPx.value = Math.min(0.6, tuning.chromaticAberrationPx);
       gradePass.uniforms.uGrain.value = tuning.grainStrength;
+      if (bokehPass) {
+        const u = bokehPass.uniforms as Record<string, { value: number }>;
+        u.aperture.value = 0.00024 * Math.max(0, Math.min(1, tuning.dofStrength));
+        u.maxblur.value = 0.0065 * Math.max(0, Math.min(1, tuning.dofStrength));
+      }
     },
+    hasDOF: () => Boolean(bokehPass),
     dispose: () => {
       renderTarget.dispose();
+      bokehPass?.dispose();
       bloomPass.dispose();
       smaaPass?.dispose();
       composer.dispose();
