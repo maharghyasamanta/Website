@@ -1195,3 +1195,74 @@ export function resolveElasticPairCollision(
   b.vel.y += (j / b.mass) * ny;
   b.vel.z += (j / b.mass) * nz;
 }
+
+export const BOTANICAL_FADE_DURATION_SEC = 0.4;
+
+/**
+ * Pure fade-out state machine for item switching.
+ * When leaving `campaColaCan`, flowers stay visible while alpha fades linearly to 0
+ * over `durationSec` (0.4 s), then `onComplete()` fires once to free all bodies.
+ */
+export class BotanicalFadeController {
+  readonly durationSec: number;
+  private alpha = 1;
+  private fadingOut = false;
+  private freed = false;
+  private pendingItemId: string | null = null;
+
+  constructor(durationSec: number = BOTANICAL_FADE_DURATION_SEC) {
+    this.durationSec = Math.max(0.05, durationSec);
+  }
+
+  getAlpha(): number {
+    return this.alpha;
+  }
+
+  isFadingOut(): boolean {
+    return this.fadingOut;
+  }
+
+  isFreed(): boolean {
+    return this.freed;
+  }
+
+  getPendingItemId(): string | null {
+    return this.pendingItemId;
+  }
+
+  enterTarget(): void {
+    this.fadingOut = false;
+    this.freed = false;
+    this.pendingItemId = null;
+    this.alpha = 1;
+  }
+
+  beginExit(nextItemId: string): boolean {
+    if (this.freed) {
+      this.pendingItemId = nextItemId;
+      return false;
+    }
+    if (this.fadingOut) {
+      this.pendingItemId = nextItemId;
+      return false;
+    }
+    this.fadingOut = true;
+    this.pendingItemId = nextItemId;
+    return true;
+  }
+
+  /** Advance fade by dtSec. Returns true on the exact tick fade completes and bodies should be freed. */
+  step(dtSec: number): boolean {
+    if (!this.fadingOut) return false;
+    const stepAlpha = Math.max(0, dtSec) / this.durationSec;
+    this.alpha = Math.max(0, this.alpha - stepAlpha);
+    if (this.alpha <= 1e-6) {
+      this.alpha = 0;
+      this.fadingOut = false;
+      this.freed = true;
+      return true;
+    }
+    return false;
+  }
+}
+

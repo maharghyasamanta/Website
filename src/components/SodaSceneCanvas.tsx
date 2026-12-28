@@ -3319,6 +3319,9 @@ export default function SodaSceneCanvas({
             parallaxY: currentMouse.y * 0.18,
           })
         : false;
+      if (!studioActiveNow && campaStudio?.isFadingOut()) {
+        campaStudio.advanceFade(dt);
+      }
       if (!renderedByStudio) {
         renderer.render(scene, camera);
       }

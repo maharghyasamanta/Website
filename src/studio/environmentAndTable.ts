@@ -26,6 +26,8 @@ export interface StudioEnvironmentHandle {
   backLightDir: THREE.Vector3;
   setTableVisible: (visible: boolean) => void;
   setWordmarkOpacity: (opacity: number) => void;
+  isReflectionActive: () => boolean;
+  isIceVisible: () => boolean;
   update: (elapsedSec: number, parallaxX: number, parallaxY: number, reduceEffects: boolean) => void;
   resize: (aspect: number) => void;
   dispose: () => void;
@@ -561,6 +563,8 @@ export function createStudioEnvironmentAndTable(
     setWordmarkOpacity: (opacity: number) => {
       wordMat.opacity = Math.max(0, Math.min(0.4, opacity));
     },
+    isReflectionActive: () => Boolean(reflector),
+    isIceVisible: () => iceUseTransmission && iceGroup.visible,
     update,
     resize,
     dispose,

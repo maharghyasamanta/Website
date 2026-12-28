@@ -77,6 +77,40 @@ export default function StudioDebugPanel({
           <div>Budget: {status ? TIER_SPECS[status.tier].maxMemoryMB : 0}M</div>
         </div>
 
+        <div className="border-t border-white/10 pt-1.5 space-y-0.5 text-[10px] text-white/75">
+          <div className="uppercase text-white/50 text-[9px] tracking-wider">Active On Device</div>
+          <div className="flex justify-between">
+            <span>Reflection</span>
+            <span className={status?.features.tableReflection ? 'text-emerald-300' : 'text-amber-300'}>
+              {status?.features.tableReflection ? 'ON' : 'OFF'}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span>A2C Edges</span>
+            <span className={status?.features.alphaToCoverage ? 'text-emerald-300' : 'text-amber-300'}>
+              {status?.features.alphaToCoverage ? 'ON' : 'OFF'}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span>Ice Transm.</span>
+            <span className={status?.features.iceTransmission ? 'text-emerald-300' : 'text-amber-300'}>
+              {status?.features.iceTransmission ? 'ON' : 'OFF'}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span>Depth of Field</span>
+            <span className={status?.features.depthOfField ? 'text-emerald-300' : 'text-amber-300'}>
+              {status?.features.depthOfField ? 'ON' : 'OFF'}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span>Renderer</span>
+            <span className="text-white/90">
+              {status?.features.softwareGl ? 'Software GL' : 'Hardware GPU'}
+            </span>
+          </div>
+        </div>
+
         <div className="space-y-1">
           <label className="block text-[10px] uppercase text-white/60">Quality</label>
           <div className="flex flex-wrap gap-1">
@@ -132,13 +166,13 @@ export default function StudioDebugPanel({
         <label className="block space-y-0.5">
           <div className="flex justify-between text-[10px] text-white/75">
             <span>CAMPA Word</span>
-            <span>{Math.round(tuning.posterWordOpacity * 100)}%</span>
+            <span>{(tuning.posterWordOpacity * 100).toFixed(1)}%</span>
           </div>
           <input
             type="range"
-            min={0.05}
+            min={0}
             max={0.28}
-            step={0.01}
+            step={0.005}
             value={tuning.posterWordOpacity}
             onChange={(e) => patch({ posterWordOpacity: Number(e.target.value) })}
             className="w-full"

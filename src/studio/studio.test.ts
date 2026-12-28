@@ -5,6 +5,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { computeResponsiveCamZ } from '../utils/scrollStory';
 import {
   CAMPA_CAN_MODEL_SPEC,
   CAMPA_CAN_PHYSICAL_DEFAULTS,
@@ -25,6 +27,8 @@ import {
   worldToCanLocal,
 } from './canCollider';
 import {
+  BOTANICAL_FADE_DURATION_SEC,
+  BotanicalFadeController,
   HibiscusSimulation,
   computeAnalyticTerminalSpeed,
   computeHibiscusSupportPolygon,
@@ -631,5 +635,94 @@ test('framing bounds keep all live studio flowers inside visible hero region', (
     assert.ok(Math.abs(b.pos.x) <= 0.13, `flower drifted off horizontal frame: x=${b.pos.x}`);
     assert.ok(Math.abs(b.pos.z) <= 0.09, `flower drifted off depth frame: z=${b.pos.z}`);
     assert.ok(b.pos.y <= 0.13, `flower drifted above frame: y=${b.pos.y}`);
+  }
+});
+
+test('live HibiscusSimulation projected through real camera covers label text in <= 2% of sampled frames', () => {
+  const aspect = 1440 / 900;
+  const camera = new THREE.PerspectiveCamera(36, aspect, 0.1, 100);
+  camera.position.set(0.24, 0.62, computeResponsiveCamZ(aspect, true));
+  camera.lookAt(0, -1.08, 0);
+  camera.updateMatrixWorld();
+
+  const sim = new HibiscusSimulation({ itemId: 'campaColaCan', tier: 'ULTRA', seed: 42 });
+  const upm = getSceneUnitsPerMeter();
+  const canBottomY = -1.425;
+  const labelRect = getLabelExclusionRect('campaColaCan');
+  const padded = padScreenRect(labelRect, 0.06);
+  const proj = new THREE.Vector3();
+
+  const sampledFrames = 1_000;
+  let totalFlowerSamples = 0;
+  let rawOverlaps = 0;
+  let directedOverlaps = 0;
+
+  for (let frame = 0; frame < sampledFrames; frame++) {
+    sim.advance(1 / 60);
+    const bodies = sim.getBodies();
+    const projected = bodies.map((b, idx) => {
+      proj.set(b.pos.x * upm, canBottomY + b.pos.y * upm, b.pos.z * upm).project(camera);
+      return {
+        id: idx,
+        screenX: (proj.x + 1) * 0.5,
+        screenY: (1 - proj.y) * 0.5,
+        radiusScreen: 0.032,
+        depthBand: b.depthBand,
+      };
+    });
+    for (const p of projected) {
+      totalFlowerSamples++;
+      if (isPointInsideRect(p.screenX, p.screenY, padded)) rawOverlaps++;
+    }
+    const directed = directComposition(projected, labelRect, 0.06);
+    for (const f of directed.flowers) {
+      if (isPointInsideRect(f.screenX, f.screenY, padded)) directedOverlaps++;
+    }
+  }
+
+  const rawPct = (rawOverlaps / totalFlowerSamples) * 100;
+  const directedPct = (directedOverlaps / totalFlowerSamples) * 100;
+  console.log(
+    `[label-projection] samples=${totalFlowerSamples} rawOverlap=${rawPct.toFixed(2)}% directedOverlap=${directedPct.toFixed(2)}%`
+  );
+  assert.ok(directedPct <= 2.0, `expected directed label overlap <= 2%, got ${directedPct.toFixed(2)}%`);
+});
+
+test('switching items fades botanicals over ~0.4 s then frees all bodies permanently on other items', () => {
+  assert.equal(BOTANICAL_FADE_DURATION_SEC, 0.4);
+  for (const target of FLAVOR_ORDER) {
+    if (target === 'campaColaCan') continue;
+    const sim = new HibiscusSimulation({ itemId: 'campaColaCan', tier: 'ULTRA', seed: 42 });
+    const fade = new BotanicalFadeController(BOTANICAL_FADE_DURATION_SEC);
+    assert.ok(sim.getBodies().length > 0);
+    assert.equal(fade.getAlpha(), 1);
+
+    // Begin exit: flowers stay alive and fade smoothly before freeing
+    fade.beginExit(target);
+    assert.equal(fade.isFadingOut(), true);
+    for (let i = 0; i < 12; i++) {
+      const done = fade.step(0.02); // 0.24 s elapsed
+      assert.equal(done, false);
+      assert.ok(fade.getAlpha() > 0 && fade.getAlpha() < 1);
+    }
+
+    // Complete remaining fade past 0.4 s -> exact tick frees all bodies
+    let freedTick = false;
+    for (let i = 0; i < 12; i++) {
+      if (fade.step(0.02)) {
+        freedTick = true;
+        sim.setActiveItem(fade.getPendingItemId() ?? target);
+      }
+    }
+    assert.equal(freedTick, true, `expected fade to complete for ${target}`);
+    assert.equal(fade.getAlpha(), 0);
+    assert.equal(fade.isFreed(), true);
+    assert.equal(fade.isFadingOut(), false);
+    assert.equal(sim.getBodies().length, 0, `expected 0 bodies after fade on ${target}`);
+
+    // Subsequent ticks must never show or respawn flowers on the other item
+    assert.equal(fade.step(0.05), false);
+    sim.stepFixed(PHYSICS_CONFIG.fixedDt);
+    assert.equal(sim.getBodies().length, 0, `expected 0 bodies persisting on ${target}`);
   }
 });

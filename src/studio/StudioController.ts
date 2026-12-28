@@ -27,7 +27,13 @@ import {
   QualityGovernor,
   type QualityPreference,
 } from './qualityGovernor';
-import { HibiscusSimulation } from './hibiscusPhysics';
+import {
+  BOTANICAL_FADE_DURATION_SEC,
+  BotanicalFadeController,
+  HibiscusSimulation,
+  SNAPSHOT_STRIDE,
+} from './hibiscusPhysics';
+import { directComposition, getLabelExclusionRect } from './compositionDirector';
 import { createStudioHibiscusRig, type HibiscusRigHandle } from './hibiscusRig';
 import { createCanUpgrade, type CanUpgradeHandle } from './canUpgrade';
 import {
@@ -35,6 +41,14 @@ import {
   type StudioEnvironmentHandle,
 } from './environmentAndTable';
 import { createStudioPostStack, type StudioPostStack } from './postStack';
+
+export interface StudioFeatureFlags {
+  tableReflection: boolean;
+  alphaToCoverage: boolean;
+  iceTransmission: boolean;
+  depthOfField: boolean;
+  softwareGl: boolean;
+}
 
 export interface StudioStatusSnapshot {
   active: boolean;
@@ -45,6 +59,7 @@ export interface StudioStatusSnapshot {
   trisPerBloom: number;
   p90FrameMs: number;
   cinematicEnabled: boolean;
+  features: StudioFeatureFlags;
 }
 
 export class CampaStudioController {
@@ -71,6 +86,10 @@ export class CampaStudioController {
   private prevEnvMap: THREE.Texture | null = null;
 
   private active = false;
+  private activeItemId: string = TARGET_ITEM_ID;
+  private fadeCtrl = new BotanicalFadeController(BOTANICAL_FADE_DURATION_SEC);
+  private directedBuf: Float32Array = new Float32Array(0);
+  private readonly tmpProjVec = new THREE.Vector3();
   private idleTimer: number | null = null;
   private prevExploded = false;
   private elapsedSec = 0;
@@ -218,6 +237,8 @@ export class CampaStudioController {
   setActiveItem(itemId: string): void {
     const shouldBeActive = isStudioEnabledForItem(itemId);
     if (shouldBeActive) {
+      this.activeItemId = itemId;
+      this.fadeCtrl.enterTarget();
       if (this.idleTimer !== null) {
         window.clearTimeout(this.idleTimer);
         this.idleTimer = null;
@@ -233,6 +254,9 @@ export class CampaStudioController {
           this.envHandle.lightsGroup.visible = true;
           this.scene.environment = this.envHandle.pmremTexture;
         }
+        if (this.hibiscusRig) {
+          this.hibiscusRig.setFadeAlpha(1);
+        }
         if (hadAllocated && this.canUpgrade) {
           this.canUpgrade.fxGroup.visible = true;
           this.canUpgrade.applyToCanRoot(
@@ -244,28 +268,65 @@ export class CampaStudioController {
         }
         this.emitStatus();
       }
-    } else {
-      if (this.envHandle) {
-        this.envHandle.lightsGroup.visible = false;
-        this.envHandle.root.visible = false;
-      }
-      if (this.hibiscusRig) this.hibiscusRig.group.visible = false;
-      // Strict scope guard: remove all botanical bodies immediately when leaving Campa Cola can
-      this.sim.setActiveItem(itemId);
-      this.snapshotBuf = new Float32Array(0);
-      this.worker?.postMessage({ type: 'setActiveItem', itemId });
+    } else if (this.active || this.fadeCtrl.isFadingOut()) {
+      // Begin smooth 0.4 s fade-out instead of disappearing abruptly; bodies are freed once fade completes.
       if (this.active) {
         this.active = false;
         this.canUpgrade?.restoreOriginalMaterials();
         if (this.prevEnvMap) this.scene.environment = this.prevEnvMap;
-        if (this.idleTimer === null) {
-          this.idleTimer = window.setTimeout(() => {
-            this.idleTimer = null;
-            if (!this.active) this.releaseGpu();
-          }, IDLE_DISPOSE_DELAY_MS);
+        if (this.envHandle) {
+          this.envHandle.lightsGroup.visible = false;
+          this.envHandle.root.visible = false;
         }
+        this.fadeCtrl.beginExit(itemId);
         this.emitStatus();
+      } else {
+        this.fadeCtrl.beginExit(itemId);
       }
+    } else {
+      this.activeItemId = itemId;
+      if (this.envHandle) {
+        this.envHandle.lightsGroup.visible = false;
+        this.envHandle.root.visible = false;
+      }
+      if (this.hibiscusRig) {
+        this.hibiscusRig.group.visible = false;
+        this.hibiscusRig.setFadeAlpha(0);
+      }
+      this.sim.setActiveItem(itemId);
+      this.snapshotBuf = new Float32Array(0);
+      this.directedBuf = new Float32Array(0);
+      this.worker?.postMessage({ type: 'setActiveItem', itemId });
+    }
+  }
+
+  isFadingOut(): boolean {
+    return this.fadeCtrl.isFadingOut();
+  }
+
+  /** Advance 0.4 s fade-out after leaving Campa Cola Can; frees all bodies when complete. */
+  advanceFade(dtSec: number): void {
+    if (!this.fadeCtrl.isFadingOut()) return;
+    const finished = this.fadeCtrl.step(Math.max(0, Math.min(0.05, dtSec)));
+    const alpha = this.fadeCtrl.getAlpha();
+    if (this.hibiscusRig) {
+      this.hibiscusRig.group.visible = !finished && alpha > 0;
+      this.hibiscusRig.setFadeAlpha(alpha);
+    }
+    if (finished) {
+      const nextItem = this.fadeCtrl.getPendingItemId() ?? '__off__';
+      this.activeItemId = nextItem;
+      this.sim.setActiveItem(nextItem);
+      this.snapshotBuf = new Float32Array(0);
+      this.directedBuf = new Float32Array(0);
+      this.worker?.postMessage({ type: 'setActiveItem', itemId: nextItem });
+      if (this.idleTimer === null) {
+        this.idleTimer = window.setTimeout(() => {
+          this.idleTimer = null;
+          if (!this.active) this.releaseGpu();
+        }, IDLE_DISPOSE_DELAY_MS);
+      }
+      this.emitStatus();
     }
   }
 
@@ -391,9 +452,57 @@ export class CampaStudioController {
         this.snapshotBuf = this.sim.writeSnapshot(this.snapshotBuf);
       }
 
-      const count = Math.floor(this.snapshotBuf.length / 12);
+      const count = Math.floor(this.snapshotBuf.length / SNAPSHOT_STRIDE);
+      // Apply live label exclusion & composition director through the real active camera
+      if (this.directedBuf.length < this.snapshotBuf.length) {
+        this.directedBuf = new Float32Array(this.snapshotBuf.length);
+      }
+      this.directedBuf.set(this.snapshotBuf);
+      if (count > 0) {
+        this.camera.updateMatrixWorld();
+        const projected: Array<{
+          id: number;
+          screenX: number;
+          screenY: number;
+          radiusScreen: number;
+          depthBand: 0 | 1 | 2;
+          ndcZ: number;
+        }> = [];
+        for (let i = 0; i < count; i++) {
+          const o = i * SNAPSHOT_STRIDE;
+          this.tmpProjVec
+            .set(
+              this.canBottomPos.x + this.snapshotBuf[o + 0] * this.unitsPerMeter,
+              this.canBottomPos.y + this.snapshotBuf[o + 1] * this.unitsPerMeter,
+              this.canBottomPos.z + this.snapshotBuf[o + 2] * this.unitsPerMeter
+            )
+            .project(this.camera);
+          projected.push({
+            id: i,
+            screenX: (this.tmpProjVec.x + 1) * 0.5,
+            screenY: (1 - this.tmpProjVec.y) * 0.5,
+            radiusScreen: 0.032,
+            depthBand: Math.min(2, Math.max(0, Math.round(this.snapshotBuf[o + 11]))) as 0 | 1 | 2,
+            ndcZ: this.tmpProjVec.z,
+          });
+        }
+        const comp = directComposition(projected, getLabelExclusionRect(this.activeItemId), 0.06);
+        for (let i = 0; i < comp.flowers.length; i++) {
+          const p = projected[i];
+          const df = comp.flowers[i];
+          if (Math.abs(df.screenX - p.screenX) > 1e-4 || Math.abs(df.screenY - p.screenY) > 1e-4) {
+            this.tmpProjVec.set(df.screenX * 2 - 1, 1 - df.screenY * 2, p.ndcZ).unproject(this.camera);
+            const o = i * SNAPSHOT_STRIDE;
+            this.directedBuf[o + 0] = (this.tmpProjVec.x - this.canBottomPos.x) / this.unitsPerMeter;
+            this.directedBuf[o + 1] = (this.tmpProjVec.y - this.canBottomPos.y) / this.unitsPerMeter;
+            this.directedBuf[o + 2] = (this.tmpProjVec.z - this.canBottomPos.z) / this.unitsPerMeter;
+          }
+        }
+      }
+
+      this.hibiscusRig.setFadeAlpha(this.fadeCtrl.getAlpha());
       this.hibiscusRig.updateFromSnapshot(
-        this.snapshotBuf,
+        this.directedBuf,
         count,
         this.canBottomPos,
         this.unitsPerMeter,
@@ -423,15 +532,23 @@ export class CampaStudioController {
   }
 
   getStatus(): StudioStatusSnapshot {
+    const spec = TIER_SPECS[this.activeTier];
     return {
       active: this.active,
       tier: this.activeTier,
       preference: this.preference,
-      flowerCount: TIER_SPECS[this.activeTier].flowerCount,
+      flowerCount: spec.flowerCount,
       drawCalls: this.hibiscusRig?.getDrawCallCount() ?? 0,
       trisPerBloom: this.hibiscusRig?.getTrianglesPerBloom() ?? 0,
       p90FrameMs: Number(this.governor.getP90Ms().toFixed(2)),
       cinematicEnabled: this.tuning.cinematicEnabled,
+      features: {
+        tableReflection: this.envHandle?.isReflectionActive() ?? false,
+        alphaToCoverage: spec.useMSAA && !this.isSoftwareGl,
+        iceTransmission: this.envHandle?.isIceVisible() ?? false,
+        depthOfField: Boolean(this.postStack?.hasDOF() && this.tuning.cinematicEnabled),
+        softwareGl: this.isSoftwareGl,
+      },
     };
   }
 

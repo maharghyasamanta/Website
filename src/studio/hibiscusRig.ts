@@ -35,6 +35,7 @@ export interface HibiscusRigHandle {
     backLightDir: THREE.Vector3
   ) => void;
   setTextureResolution: (size: 512 | 1024, maxAniso: number) => void;
+  setFadeAlpha: (alpha: number) => void;
   getDrawCallCount: () => number;
   getTrianglesPerBloom: () => number;
   dispose: () => void;
@@ -505,6 +506,22 @@ export function createStudioHibiscusRig(
     textureSet.dispose();
   };
 
+  let currentFadeTransparent = false;
+  const fadeMats = [petalMat, stamenMat, calyxMat, leafMat];
+  const setFadeAlpha = (alpha: number) => {
+    const a = Math.max(0, Math.min(1, alpha));
+    const wantTransparent = a < 0.999;
+    const toggleChanged = wantTransparent !== currentFadeTransparent;
+    currentFadeTransparent = wantTransparent;
+    for (let i = 0; i < fadeMats.length; i++) {
+      const m = fadeMats[i];
+      m.opacity = a;
+      m.transparent = wantTransparent;
+      m.depthWrite = !wantTransparent;
+      if (toggleChanged) m.needsUpdate = true;
+    }
+  };
+
   return {
     group,
     get textureSet() {
@@ -512,6 +529,7 @@ export function createStudioHibiscusRig(
     },
     updateFromSnapshot,
     setTextureResolution,
+    setFadeAlpha,
     getDrawCallCount: () => allMeshes.filter((m) => m.count > 0).length,
     getTrianglesPerBloom: () => Math.round(trisPerBloom),
     dispose,
