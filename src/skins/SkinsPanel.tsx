@@ -4,6 +4,7 @@ import { FLAVORS, type FlavorId } from '../data/flavors';
 import {
   SKINS_REQUIRE_UNLOCK,
   SKIN_UI_LABEL,
+  ZERO_LIME_FLAVOR_ID,
   getCatalogForItem,
 } from './catalog';
 import type { SkinTier } from './types';
@@ -319,7 +320,7 @@ export default function SkinsPanel({
         {/* Footer */}
         <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 shrink-0 text-[11px] text-white/55">
           <span>Saved locally per item · Switch off anytime</span>
-          {onOpenTurnaround && skins.length > 0 && (
+          {onOpenTurnaround && flavor === ZERO_LIME_FLAVOR_ID && skins.length > 0 && (
             <button
               type="button"
               onClick={onOpenTurnaround}

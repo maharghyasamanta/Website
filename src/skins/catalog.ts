@@ -4,6 +4,8 @@
  */
 
 import {
+  CAMPA_COLA_CAN_FLAVOR_ID,
+  CAMPA_VIOLET_BLOOM_SKIN_ID,
   SKINS_REQUIRE_UNLOCK,
   SKIN_TOP_TIER_TAG,
   SKIN_UI_LABEL,
@@ -37,6 +39,16 @@ export const SKIN_CATALOG: readonly SkinMetadata[] = [
     accentHex: '#F4B6C8',
     previewSwatch: ['#FFFFFF', '#F4B6C8', '#F26B4F'],
   },
+  {
+    id: CAMPA_VIOLET_BLOOM_SKIN_ID,
+    version: 1,
+    name: 'Violet Bloom',
+    subtitle: 'Softbox studio rig, frosted ice, walnut table & drifting white hibiscus',
+    targetItemId: CAMPA_COLA_CAN_FLAVOR_ID,
+    tier: 'HOLO',
+    accentHex: '#A78BFA',
+    previewSwatch: ['#7A5BF0', '#F4D9FF', '#B3122F'],
+  },
 ] as const;
 
 export function getCatalogIds(): string[] {
@@ -54,6 +66,8 @@ export function getCatalogById(id: string): SkinMetadata | null {
 export type { SkinPerfSnapshot } from './types';
 
 export {
+  CAMPA_COLA_CAN_FLAVOR_ID,
+  CAMPA_VIOLET_BLOOM_SKIN_ID,
   SKINS_REQUIRE_UNLOCK,
   SKIN_TOP_TIER_TAG,
   SKIN_UI_LABEL,

@@ -23,6 +23,8 @@ import IngredientCalloutOverlay, {
 } from './components/IngredientCalloutOverlay';
 import { SectionDrawer, ShopModal, ContactModal } from './components/SectionDrawer';
 import {
+  CAMPA_COLA_CAN_FLAVOR_ID,
+  CAMPA_VIOLET_BLOOM_SKIN_ID,
   ZERO_LIME_FLAVOR_ID,
   getCatalogById,
   getCatalogForItem,
@@ -34,11 +36,23 @@ import {
 } from './skins/catalog';
 import { createCardCanThumbnailDataUrl } from './three/proceduralTextures';
 
+import {
+  readStoredBotanicals,
+  writeStoredBotanicals,
+  readStoredQuality,
+  type QualityPreference,
+} from './studio/qualityGovernor';
+import { exportCanvasPhoto, playProceduralFizz, triggerHapticTap } from './studio/extras';
+import type { CampaStudioController, StudioStatusSnapshot } from './studio/StudioController';
+
 const SodaSceneCanvas = lazy(() => import('./components/SodaSceneCanvas'));
 const SkinsPanel = lazy(() => import('./skins/SkinsPanel'));
 const SkinTurnaroundView = lazy(() => import('./skins/SkinTurnaroundView'));
 const SkinPerfOverlay = import.meta.env.DEV
   ? lazy(() => import('./skins/SkinPerfOverlay'))
+  : null;
+const StudioDebugPanel = import.meta.env.DEV
+  ? lazy(() => import('./studio/StudioDebugPanel'))
   : null;
 
 type ViewMode = 'landing' | 'showcase' | 'dining' | 'story' | 'turnaround';
@@ -182,7 +196,16 @@ export default function App() {
   const [tableView, setTableView] = useState(true);
   const [autoSpin, setAutoSpin] = useState(false);
   const [exploded, setExploded] = useState(false);
-  const [botanicalsEnabled, setBotanicalsEnabled] = useState(true);
+  const [botanicalsEnabled, setBotanicalsEnabled] = useState<boolean>(() => readStoredBotanicals());
+  const [studioCinematic, setStudioCinematic] = useState(true);
+  const [audioFizzEnabled, setAudioFizzEnabled] = useState(false);
+  const [studioQualityPref, setStudioQualityPref] = useState<QualityPreference>(() =>
+    readStoredQuality()
+  );
+  const [studioStatus, setStudioStatus] = useState<StudioStatusSnapshot | null>(null);
+  const [studioDebugOpen, setStudioDebugOpen] = useState<boolean>(
+    () => import.meta.env.DEV && typeof window !== 'undefined' && window.location.hash.toLowerCase() === '#studio-debug'
+  );
   const [reduceEffects, setReduceEffects] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -200,9 +223,15 @@ export default function App() {
       typeof window !== 'undefined'
         ? parseSkinFromUrlSearch(window.location.search, validIds)
         : null;
+    const urlSkinItem = urlSkin ? getCatalogById(urlSkin)?.targetItemId ?? null : null;
     const savedBlue = readEquippedSkinId(ZERO_LIME_FLAVOR_ID, validIds);
-    const chosenBlue = urlSkin ?? savedBlue;
-    return chosenBlue ? { [ZERO_LIME_FLAVOR_ID]: chosenBlue } : {};
+    const savedCampa = readEquippedSkinId(CAMPA_COLA_CAN_FLAVOR_ID, validIds);
+    const chosenBlue = urlSkinItem === ZERO_LIME_FLAVOR_ID ? urlSkin : savedBlue;
+    const chosenCampa = urlSkinItem === CAMPA_COLA_CAN_FLAVOR_ID ? urlSkin : savedCampa;
+    const initial: Partial<Record<FlavorId, string | null>> = {};
+    if (chosenBlue) initial[ZERO_LIME_FLAVOR_ID] = chosenBlue;
+    if (chosenCampa) initial[CAMPA_COLA_CAN_FLAVOR_ID] = chosenCampa;
+    return initial;
   });
   const [cart, setCart] = useState<Partial<Record<FlavorId, number>>>({});
   const [sceneMounted, setSceneMounted] = useState(false);
@@ -233,6 +262,8 @@ export default function App() {
   const cartButtonRef = useRef<HTMLButtonElement | null>(null);
   const badgeRef = useRef<HTMLSpanElement | null>(null);
   const calloutUpdaterRef = useRef<CalloutFrameUpdater | null>(null);
+  const studioControllerRef = useRef<CampaStudioController | null>(null);
+  const webglCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const storyControlRef = useRef<StorySceneControl>({
     active: initialRoute.viewMode === 'story',
     spinDeg: 0,
@@ -465,7 +496,11 @@ export default function App() {
     if (id === ZERO_LIME_FLAVOR_ID) {
       setSkinCartPulseSignal((n) => n + 1);
     }
-  }, []);
+    if (id === 'campaColaCan') {
+      triggerHapticTap(reduceEffects);
+      if (audioFizzEnabled) playProceduralFizz(0.2);
+    }
+  }, [reduceEffects, audioFizzEnabled]);
 
   const handleSelectSkin = useCallback((itemId: FlavorId, skinId: string | null) => {
     setEquippedSkins((prev) => {
@@ -592,6 +627,11 @@ export default function App() {
             onSwitchingChange={setIsSwitching}
             onSkinPortraitsReady={handleSkinPortraitsReady}
             onSkinPerfUpdate={import.meta.env.DEV ? setSkinPerfStats : undefined}
+            studioControllerRef={studioControllerRef}
+            onStudioStatus={setStudioStatus}
+            onCanvasReady={(c) => {
+              webglCanvasRef.current = c;
+            }}
           />
         </Suspense>
       )}
@@ -701,14 +741,57 @@ export default function App() {
           botanicalsEnabled={botanicalsEnabled}
           reduceEffects={reduceEffects}
           activeSkinCount={equippedSkinCount}
+          showStudioExtras={
+            flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+            activeFlavorSkinId === CAMPA_VIOLET_BLOOM_SKIN_ID
+          }
+          cinematicEnabled={studioCinematic}
+          audioFizzEnabled={audioFizzEnabled}
+          qualityPref={studioQualityPref}
           onToggleTableView={() => setTableView((v) => !v)}
           onToggleAutoSpin={() => setAutoSpin((v) => !v)}
           onToggleExploded={() => setExploded((v) => !v)}
-          onToggleBotanicals={() => setBotanicalsEnabled((v) => !v)}
+          onToggleBotanicals={() =>
+            setBotanicalsEnabled((v) => {
+              const next = !v;
+              writeStoredBotanicals(next);
+              return next;
+            })
+          }
           onToggleReduceEffects={() => setReduceEffects((v) => !v)}
+          onToggleCinematic={() =>
+            setStudioCinematic((v) => {
+              const next = !v;
+              studioControllerRef.current?.setTuning({ cinematicEnabled: next });
+              return next;
+            })
+          }
+          onToggleAudioFizz={() => setAudioFizzEnabled((v) => !v)}
+          onSelectQuality={(tier) => {
+            setStudioQualityPref(tier);
+            studioControllerRef.current?.setQualityPreference(tier);
+          }}
+          onCapturePhoto={() => {
+            void exportCanvasPhoto(webglCanvasRef.current, 'campa-cola-can.png');
+          }}
           onOpenSkins={() => setSkinsOpen(true)}
           onResetCamera={() => setResetSignal((n) => n + 1)}
         />
+      )}
+
+      {StudioDebugPanel && studioDebugOpen && (
+        <Suspense fallback={null}>
+          <StudioDebugPanel
+            status={studioStatus}
+            onChangeQuality={(tier) => {
+              setStudioQualityPref(tier);
+              studioControllerRef.current?.setQualityPreference(tier);
+            }}
+            onChangeTuning={(p) => studioControllerRef.current?.setTuning(p)}
+            onTriggerGust={() => studioControllerRef.current?.triggerExplodeGust()}
+            onClose={() => setStudioDebugOpen(false)}
+          />
+        </Suspense>
       )}
 
       {skinsOpen && (

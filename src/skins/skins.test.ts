@@ -9,7 +9,13 @@ import {
   SODA_CAN_MAX_Y_SCENE,
   ZERO_LIME_FLAVOR_ID,
 } from './config';
-import { getCatalogIds } from './catalog';
+import {
+  CAMPA_COLA_CAN_FLAVOR_ID,
+  CAMPA_VIOLET_BLOOM_SKIN_ID,
+  getCatalogById,
+  getCatalogForItem,
+  getCatalogIds,
+} from './catalog';
 import {
   buildSakuraBonsaiSkeleton,
   evaluateCatmullRom,
@@ -585,5 +591,18 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
   assert.equal(ctrl.getCounters().disposals, 1);
 
   // Zero-Three catalog lists the expected real skins
-  assert.deepEqual(getCatalogIds(), ['zero-lime-classic-foil', 'zero-lime-sakura-bonsai']);
+  assert.deepEqual(getCatalogIds(), [
+    'zero-lime-classic-foil',
+    'zero-lime-sakura-bonsai',
+    CAMPA_VIOLET_BLOOM_SKIN_ID,
+  ]);
+
+  const violet = getCatalogById(CAMPA_VIOLET_BLOOM_SKIN_ID);
+  assert.ok(violet);
+  assert.equal(violet.targetItemId, CAMPA_COLA_CAN_FLAVOR_ID);
+  assert.equal(violet.tier, 'HOLO');
+  assert.equal(getCatalogForItem(CAMPA_COLA_CAN_FLAVOR_ID).length, 1);
+
+  const mem = createMemoryStorage();
+  assert.equal(readEquippedSkinId(CAMPA_COLA_CAN_FLAVOR_ID, getCatalogIds(), mem), null);
 });

@@ -11,6 +11,12 @@ export const SKIN_TOP_TIER_TAG = 'HOLO';
 /** Target flavor id for Zero Lime read verbatim from src/data/flavors.ts */
 export const ZERO_LIME_FLAVOR_ID = 'blue';
 
+/** Target flavor id for Campa Cola Can read verbatim from src/data/flavors.ts */
+export const CAMPA_COLA_CAN_FLAVOR_ID = 'campaColaCan';
+
+/** Equippable HOLO studio skin id for Campa Cola Can */
+export const CAMPA_VIOLET_BLOOM_SKIN_ID = 'campa-cola-violet-bloom';
+
 /** Physical height of the 350 ml aluminum beverage can in meters. */
 export const CAN_PHYSICAL_HEIGHT_M = 0.122;
 

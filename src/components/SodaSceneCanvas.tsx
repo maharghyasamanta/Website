@@ -5,8 +5,14 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import gsap from 'gsap';
 import { FLAVOR_ORDER, FLAVORS, type FlavorId } from '../data/flavors';
 import { computeResponsiveCamZ, computeStoryViewportFraming } from '../utils/scrollStory';
-import { ZERO_LIME_FLAVOR_ID, type SkinPerfSnapshot } from '../skins/catalog';
+import {
+  CAMPA_COLA_CAN_FLAVOR_ID,
+  CAMPA_VIOLET_BLOOM_SKIN_ID,
+  ZERO_LIME_FLAVOR_ID,
+  type SkinPerfSnapshot,
+} from '../skins/catalog';
 import type { ItemSkinManager } from '../skins/skinManager';
+import type { CampaStudioController, StudioStatusSnapshot } from '../studio/StudioController';
 import type { CalloutFrameUpdater } from './IngredientCalloutOverlay';
 import {
   createCanLabelTexture,
@@ -129,6 +135,9 @@ export interface SodaSceneProps {
   onSwitchingChange?: (switching: boolean) => void;
   onSkinPortraitsReady?: (portraits: Record<string, string>) => void;
   onSkinPerfUpdate?: (snapshot: SkinPerfSnapshot | null) => void;
+  studioControllerRef?: MutableRefObject<CampaStudioController | null>;
+  onStudioStatus?: (status: StudioStatusSnapshot | null) => void;
+  onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
 }
 
 interface BerryInstanceState {
@@ -257,6 +266,9 @@ export default function SodaSceneCanvas({
   onSwitchingChange,
   onSkinPortraitsReady,
   onSkinPerfUpdate,
+  studioControllerRef,
+  onStudioStatus,
+  onCanvasReady,
 }: SodaSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const initialOrderKeyRef = useRef<string>(itemOrder.join('|'));
@@ -266,6 +278,10 @@ export default function SodaSceneCanvas({
   onSkinPortraitsReadyRef.current = onSkinPortraitsReady;
   const onSkinPerfUpdateRef = useRef(onSkinPerfUpdate);
   onSkinPerfUpdateRef.current = onSkinPerfUpdate;
+  const onStudioStatusRef = useRef(onStudioStatus);
+  onStudioStatusRef.current = onStudioStatus;
+  const onCanvasReadyRef = useRef(onCanvasReady);
+  onCanvasReadyRef.current = onCanvasReady;
 
   // Mutable refs so React UI updates never tear down WebGL
   const stateRef = useRef({
@@ -351,7 +367,7 @@ export default function SodaSceneCanvas({
     }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.26;
+    renderer.toneMappingExposure = 1.04;
     renderer.localClippingEnabled = true;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height, false);
@@ -588,14 +604,15 @@ export default function SodaSceneCanvas({
     // 2. Studio Environment Map via RoomEnvironment + PMREMGenerator
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envTarget.texture;
+    const baseEnvMap = envTarget.texture;
+    scene.environment = baseEnvMap;
     pmremGenerator.dispose();
 
-    // 3. Bright Crisp 4-Point Studio Lighting Rig
-    const hemiLight = new THREE.HemisphereLight(0xe0f7ff, 0x16382f, 1.15);
+    // 3. Balanced 4-Point Studio Lighting Rig (muted automatically while Violet Bloom studio rig is active)
+    const hemiLight = new THREE.HemisphereLight(0xe0f7ff, 0x16382f, 0.78);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff9f0, 2.35);
+    const keyLight = new THREE.DirectionalLight(0xfff9f0, 2.05);
     keyLight.position.set(5, 6.5, 6);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -609,17 +626,25 @@ export default function SodaSceneCanvas({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const frontFillLight = new THREE.DirectionalLight(0xffffff, 0.42);
+    const frontFillLight = new THREE.DirectionalLight(0xffffff, 0.24);
     frontFillLight.position.set(-1.5, 2.2, 6.5);
     scene.add(frontFillLight);
 
-    const rimLight = new THREE.DirectionalLight(0xa5f3fc, 1.65);
+    const rimLight = new THREE.DirectionalLight(0xa5f3fc, 1.38);
     rimLight.position.set(-5.5, 3, -4.5);
     scene.add(rimLight);
 
-    const pinkAccentLight = new THREE.PointLight(0xfde8f2, 2.2, 18, 1.4);
+    const pinkAccentLight = new THREE.PointLight(0xfde8f2, 0.95, 18, 1.4);
     pinkAccentLight.position.set(-2.5, -2.2, 4.2);
     scene.add(pinkAccentLight);
+
+    const baseLights: THREE.Light[] = [
+      hemiLight,
+      keyLight,
+      frontFillLight,
+      rimLight,
+      pinkAccentLight,
+    ];
 
     // 4. Procedural Textures & Composite Models
     const maxAniso = isSoftwareGl ? 1 : Math.min(16, renderer.capabilities.getMaxAnisotropy());
@@ -740,6 +765,42 @@ export default function SodaSceneCanvas({
       isSoftwareGl,
       'metallic'
     );
+    let campaStudio: CampaStudioController | null = null;
+    let campaStudioLoading = false;
+    let prevStudioActiveNow = false;
+    const isCampaVioletBloomEquipped = () =>
+      stateRef.current.flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+      stateRef.current.activeSkins[CAMPA_COLA_CAN_FLAVOR_ID] === CAMPA_VIOLET_BLOOM_SKIN_ID;
+    onCanvasReadyRef.current?.(renderer.domElement);
+    const ensureCampaStudio = () => {
+      if (campaStudio || campaStudioLoading || disposed) return;
+      campaStudioLoading = true;
+      void import('../studio/StudioController')
+        .then((mod) => {
+          if (disposed) return;
+          campaStudio = new mod.CampaStudioController({
+            renderer,
+            scene,
+            camera,
+            canRoot: campaColaCanRig.root,
+            isSoftwareGl,
+            onStatus: (st) => {
+              document.body.dataset.studioTier = st.tier;
+              document.body.dataset.studioActive = String(st.active);
+              onStudioStatusRef.current?.(st);
+            },
+          });
+          if (studioControllerRef) studioControllerRef.current = campaStudio;
+          campaStudio.setActiveItem(
+            isCampaVioletBloomEquipped() ? CAMPA_COLA_CAN_FLAVOR_ID : '__off__'
+          );
+          wakeRender(600);
+        })
+        .catch((err) => {
+          console.error('[CampaStudio] failed to initialize:', err);
+          campaStudioLoading = false;
+        });
+    };
     const campaOrangeRig = createCoffeeCanRig(
       campaOrangeTex,
       condensationMaps,
@@ -1496,6 +1557,7 @@ export default function SodaSceneCanvas({
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(viewW, viewH, false);
+      campaStudio?.resize(viewW, viewH, isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       controls.update();
       if (isSoftwareGl) {
         renderer.render(scene, camera);
@@ -1542,6 +1604,7 @@ export default function SodaSceneCanvas({
         reduceEffects: stateRef.current.reduceEffects,
         isCompactViewport: (typeof window !== 'undefined' ? window.innerWidth : viewW) < 768,
       });
+      campaStudio?.handleContextRestored();
       portraitsGenerated = false;
       ensurePortraits();
       lastTime = performance.now();
@@ -1909,6 +1972,12 @@ export default function SodaSceneCanvas({
         ? -turnState.cumulativeSteps * carousel.stepAngleRad
         : -(carousel.angles[nextFlavor] ?? 0);
 
+      if (
+        nextFlavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+        stateRef.current.activeSkins[CAMPA_COLA_CAN_FLAVOR_ID] === CAMPA_VIOLET_BLOOM_SKIN_ID
+      ) {
+        ensureCampaStudio();
+      }
       if (reducedMotion) {
         turnState.active = false;
         turnState.fromFlavor = null;
@@ -3040,7 +3109,69 @@ export default function SodaSceneCanvas({
       }
 
       controls.update();
-      renderer.render(scene, camera);
+      const campaSkinEquipped =
+        st.flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+        st.activeSkins[CAMPA_COLA_CAN_FLAVOR_ID] === CAMPA_VIOLET_BLOOM_SKIN_ID;
+      if (campaSkinEquipped) {
+        ensureCampaStudio();
+      }
+      campaStudio?.setActiveItem(campaSkinEquipped ? CAMPA_COLA_CAN_FLAVOR_ID : '__off__');
+      // Hide legacy static orbiting hibiscus props & mute base lights while Violet Bloom studio rig is active
+      const studioActiveNow = campaSkinEquipped && Boolean(campaStudio);
+      for (let i = 0; i < baseLights.length; i++) {
+        baseLights[i].visible = !studioActiveNow;
+      }
+      if (studioActiveNow) {
+        tableRig.setVisible(false);
+        bgUniforms.uPosterOpacity.value = 0;
+        bgUniforms.uRayIntensity.value = 0.08;
+        bgUniforms.uMistStrength.value = 0.14;
+        for (const k of Object.keys(itemPivots) as FlavorId[]) {
+          if (k !== CAMPA_COLA_CAN_FLAVOR_ID) itemPivots[k].visible = false;
+        }
+        for (let i = 0; i < campaCanHibiscusStates.length; i++) {
+          campaCanHibiscusStates[i].group.visible = false;
+        }
+      } else {
+        if (scene.environment !== baseEnvMap) {
+          scene.environment = baseEnvMap;
+        }
+        if (prevStudioActiveNow) {
+          // Restore legacy base scene immediately when switching Violet Bloom -> Off or another item
+          tableRig.setVisible(st.tableBlend > 0.02);
+          syncCarouselScene(
+            turnState.currentAngle,
+            st.flavor,
+            st.tableBlend,
+            st.explodedValue,
+            0,
+            turnState.progress,
+            turnState.active,
+            1
+          );
+          for (let i = 0; i < campaCanHibiscusStates.length; i++) {
+            campaCanHibiscusStates[i].group.visible =
+              st.flavor === CAMPA_COLA_CAN_FLAVOR_ID && st.tableBlend < 0.96;
+          }
+          document.body.dataset.studioActive = 'false';
+        }
+      }
+      prevStudioActiveNow = studioActiveNow;
+      const renderedByStudio = studioActiveNow
+        ? campaStudio!.updateAndMaybeRender({
+            dtSec: dt,
+            frameMs: dt * 1000,
+            tableVisible: st.tableBlend > 0.02,
+            botanicalsEnabled: st.botanicalsEnabled,
+            exploded: st.exploded,
+            reduceEffects: st.reduceEffects,
+            parallaxX: currentMouse.x * 0.25,
+            parallaxY: currentMouse.y * 0.18,
+          })
+        : false;
+      if (!renderedByStudio) {
+        renderer.render(scene, camera);
+      }
 
       // Project live 3D anatomy callout anchors directly to SVG overlay refs (zero 60Hz setState)
       if (calloutUpdaterRef?.current) {
@@ -3080,6 +3211,7 @@ export default function SodaSceneCanvas({
           anyActivePetals ||
           Math.abs(canSpinKickVel) > 0.05 ||
           botanicalController.needsAnimationTick ||
+          (campaSkinEquipped && campaStudioLoading && !campaStudio) ||
           Math.abs(st.explodedValue - (st.exploded ? 1 : 0)) > 0.005 ||
           performance.now() < softwareActiveUntil;
         if (keepGoing) {
@@ -3125,6 +3257,10 @@ export default function SodaSceneCanvas({
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       blueSkinManager?.dispose();
       blueSkinManager = null;
+      campaStudio?.dispose();
+      campaStudio = null;
+      if (studioControllerRef) studioControllerRef.current = null;
+      onCanvasReadyRef.current?.(null);
       controls.dispose();
       classicCanRig.dispose();
       blueCanRig.dispose();
