@@ -1350,15 +1350,16 @@ function createSerratedMintLeafGeometry(width: number = 0.145, length: number = 
   for (let i = 0; i < pos.count; i++) {
     const u = pos.getX(i) / (width * 0.5);
     const v = Math.max(0, Math.min(1, (pos.getY(i) + length * 0.5) / length));
-    const serration = 1 + Math.abs(u) * Math.sin(v * Math.PI * 10) * 0.12;
-    const profile = Math.sin(Math.pow(v, 0.68) * Math.PI) * serration;
-    const x = u * (width * 0.5) * profile;
+    const serration = 1 + Math.abs(u) * Math.sin(v * Math.PI * 11) * 0.10;
+    // Fuller rounded ovate mint leaf silhouette (less pointy triangle) matching reference photo
+    const profile = Math.pow(Math.sin(Math.pow(v, 0.52) * Math.PI), 0.72) * serration;
+    const x = u * (width * 0.58) * profile;
     const y = v * length;
     const archZ =
-      Math.sin(v * Math.PI) * (length * 0.16) -
-      v * v * (length * 0.12) +
+      Math.sin(v * Math.PI) * (length * 0.15) -
+      v * v * (length * 0.11) +
       Math.sin(v * Math.PI * 6) * 0.004 * Math.abs(u);
-    const midribFold = Math.abs(u) * (width * 0.16) * profile;
+    const midribFold = Math.abs(u) * (width * 0.18) * profile;
     pos.setXYZ(i, x, y, archZ + midribFold);
   }
   geo.computeVertexNormals();
@@ -1486,17 +1487,20 @@ function createChickenBoneGeometry(): THREE.BufferGeometry {
  * resting horizontally-diagonally across the biryani mound just like the reference image.
  */
 function createChickenLegQuarterGeometry(): THREE.BufferGeometry {
-  const segU = 58;
-  const segPhi = 40;
+  const segU = 72;
+  const segPhi = 44;
 
+  // Distinct two-part anatomical silhouette: broad plump thigh on left,
+  // crisp angled knee bend saddle, full teardrop drumstick sweeping up-right, taut ankle & knuckle
   const spine = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.52, -0.05, 0.05),
-    new THREE.Vector3(-0.32, 0.04, 0.03),
-    new THREE.Vector3(-0.08, 0.03, 0.015),
-    new THREE.Vector3(0.16, 0.03, 0.0),
-    new THREE.Vector3(0.36, 0.14, -0.01),
-    new THREE.Vector3(0.54, 0.29, -0.02),
-    new THREE.Vector3(0.62, 0.36, -0.02),
+    new THREE.Vector3(-0.56, -0.02, 0.055),
+    new THREE.Vector3(-0.37, 0.065, 0.045),
+    new THREE.Vector3(-0.16, 0.05, 0.02),
+    new THREE.Vector3(0.01, -0.018, 0.015), // knee saddle bend dipping gently into rice
+    new THREE.Vector3(0.18, 0.045, 0.01),   // plump drumstick calf dome
+    new THREE.Vector3(0.39, 0.145, -0.005), // tapering drumstick shaft
+    new THREE.Vector3(0.55, 0.27, -0.015),  // narrow ankle neck
+    new THREE.Vector3(0.62, 0.34, -0.018),  // charred bilobed knuckle tip
   ]);
   const worldFront = new THREE.Vector3(0, 0, 1);
   const T = new THREE.Vector3();
@@ -1509,49 +1513,53 @@ function createChickenLegQuarterGeometry(): THREE.BufferGeometry {
   const indices: number[] = [];
 
   const cRichGlaze = new THREE.Color(0xffffff);
-  const cCharRidge = new THREE.Color(0x1f0a04);
-  const cGoldenMeat = new THREE.Color(0xf0b26e);
-  const cAnkleChar = new THREE.Color(0x2d0f05);
+  const cCharRidge = new THREE.Color(0x280c04);
+  const cMahogany = new THREE.Color(0xba4514);
+  const cGoldenMeat = new THREE.Color(0xffce74);
+  const cAnkleChar = new THREE.Color(0x240b04);
   const tmpColor = new THREE.Color();
 
+  // Three explicit diagonal chef score cuts across the thigh & upper drumstick
+  const slashCenters = [0.22, 0.38, 0.56];
+
   for (let iu = 0; iu <= segU; iu++) {
-    const u = iu / segU; // 0 = thigh outer edge .. 0.48 = knee .. 0.88 = drumstick .. 1 = roasted knuckle tip
+    const u = iu / segU; // 0 = outer thigh .. 0.43 = knee crease .. 0.62 = calf .. 0.88 = ankle .. 1 = knuckle
     const pt = spine.getPointAt(u);
     spine.getTangentAt(u, T).normalize();
-    // Keep B pointing toward +Z (front camera) and N pointing upward (+Y) so thigh & slashes face the viewer cleanly
     B.copy(worldFront).addScaledVector(T, -worldFront.dot(T)).normalize();
     N.crossVectors(B, T).normalize();
 
-    // Cross-section vertical (ry) and depth (rz) radii defining a realistic leg quarter silhouette
     let ry = 0;
     let rz = 0;
     if (iu === 0 || iu === segU) {
       ry = 0;
       rz = 0;
-    } else if (u < 0.42) {
-      // Wide plump roasted chicken thigh mound on left
-      const k = u / 0.42;
-      const env = Math.sin(Math.pow(k, 0.62) * Math.PI * 0.72);
-      ry = 0.02 + env * 0.165;
-      rz = 0.02 + env * 0.245;
-    } else if (u < 0.56) {
-      // Smooth fleshy knee curve narrowing slightly into drumstick
-      const k = (u - 0.42) / 0.14;
+    } else if (u < 0.40) {
+      // Broad, plump fleshy chicken thigh mound
+      const k = u / 0.40;
+      const env = Math.pow(Math.sin(Math.pow(k, 0.56) * Math.PI * 0.78), 0.85);
+      ry = 0.025 + env * 0.195;
+      rz = 0.025 + env * 0.275;
+    } else if (u < 0.51) {
+      // Crisp knee crease / anatomical saddle separating thigh from drumstick
+      const k = (u - 0.40) / 0.11;
+      const notch = Math.sin(k * Math.PI);
       const s = k * k * (3 - 2 * k);
-      ry = THREE.MathUtils.lerp(0.145, 0.132, s);
-      rz = THREE.MathUtils.lerp(0.195, 0.148, s);
-    } else if (u < 0.87) {
-      // Tapered curved drumstick sweeping upward-right
-      const k = (u - 0.56) / 0.31;
-      ry = 0.044 + 0.088 * Math.pow(Math.cos(k * Math.PI * 0.5), 1.18);
-      rz = 0.044 + 0.104 * Math.pow(Math.cos(k * Math.PI * 0.5), 1.24);
+      ry = THREE.MathUtils.lerp(0.172, 0.155, s) - notch * 0.036;
+      rz = THREE.MathUtils.lerp(0.225, 0.185, s) - notch * 0.042;
+    } else if (u < 0.85) {
+      // Full teardrop drumstick calf muscle tapering sharply to taut ankle shaft
+      const k = (u - 0.51) / 0.34;
+      const calfBulge = Math.sin(Math.pow(k, 0.65) * Math.PI) * Math.pow(1 - k, 0.72) * 0.048;
+      ry = 0.034 + 0.118 * Math.pow(Math.cos(k * Math.PI * 0.5), 1.32) + calfBulge;
+      rz = 0.036 + 0.142 * Math.pow(Math.cos(k * Math.PI * 0.5), 1.38) + calfBulge * 1.15;
     } else {
-      // Bulbous roasted caramelized knuckle crown
-      const k = (u - 0.87) / 0.13;
+      // Charred bilobed ankle knuckle crown (double condyle)
+      const k = (u - 0.85) / 0.15;
       const knob = Math.sin(k * Math.PI);
-      const close = Math.cos(Math.pow(k, 2.2) * Math.PI * 0.5);
-      ry = (0.04 + knob * 0.036) * Math.max(0.02, close);
-      rz = (0.042 + knob * 0.032) * Math.max(0.02, close);
+      const close = Math.cos(Math.pow(k, 2.0) * Math.PI * 0.5);
+      ry = (0.034 + knob * 0.038) * Math.max(0.02, close);
+      rz = (0.036 + knob * 0.044) * Math.max(0.02, close);
     }
 
     for (let ip = 0; ip <= segPhi; ip++) {
@@ -1560,44 +1568,63 @@ function createChickenLegQuarterGeometry(): THREE.BufferGeometry {
       const cosP = Math.cos(phi);
       const sinP = Math.sin(phi);
 
-      // Organic muscle lobing + crispy blistered skin ripples
+      // Natural organic muscle lobing + crispy blistered skin undulations
       const lobe =
         1.0 +
-        0.09 * Math.sin(phi * 2 + u * 3.8) +
-        0.055 * Math.cos(phi * 3 - u * 6.5) +
-        0.028 * Math.sin(u * 26 + phi * 5);
+        0.085 * Math.sin(phi * 2 + u * 4.2) +
+        0.055 * Math.cos(phi * 3 - u * 7.0) +
+        0.032 * Math.sin(u * 29 + phi * 5);
 
-      // Subtle organic seared chef indentations + bold irregular char crust
+      // Gently flatten underside so the leg quarter sits naturally cradled in the biryani rice
+      const undersideFlat = cosP < -0.15 ? 1.0 - Math.min(0.28, (-cosP - 0.15) * 0.36) : 1.0;
+
+      // Double-condyle shaping on the exposed roasted knuckle tip
+      const condyle = u > 0.85 ? 1.0 + 0.24 * Math.cos(phi * 2) * Math.sin(((u - 0.85) / 0.15) * Math.PI) : 1.0;
+
+      // Crisp diagonal tandoori chef slash cuts across top/front face
       let slashCarve = 0;
-      let charPatch = 0;
-      if (u > 0.12 && u < 0.84 && (sinP > -0.25 || cosP > -0.25)) {
-        const wave = Math.cos((u * 9.5 + sinP * 0.72) * Math.PI * 2.0 * 0.45);
-        if (wave > 0.78) {
-          const depth = Math.pow((wave - 0.78) / 0.22, 1.4);
-          slashCarve = depth * 0.014 * (1 - Math.abs(u - 0.45) * 0.75);
-        }
-        const sear = Math.sin(u * 20.0 + phi * 2.8) * Math.cos(u * 13.0 - phi * 1.9);
-        if (sear > 0.16) {
-          charPatch = Math.min(1, (sear - 0.16) * 2.6);
+      let slashRim = 0;
+      if (sinP > -0.18 || cosP > 0.05) {
+        const diagCoord = u + sinP * 0.058 + cosP * 0.025;
+        for (let sc = 0; sc < slashCenters.length; sc++) {
+          const dist = Math.abs(diagCoord - slashCenters[sc]);
+          if (dist < 0.026) {
+            const normD = dist / 0.026;
+            const d = Math.pow(1 - normD * normD, 1.5);
+            slashCarve = Math.max(slashCarve, d * 0.028);
+          } else if (dist < 0.044) {
+            slashRim = Math.max(slashRim, 1 - (dist - 0.026) / 0.018);
+          }
         }
       }
 
-      const localN = cosP * Math.max(0.001, ry * lobe - slashCarve);
-      const localB = sinP * Math.max(0.001, rz * lobe - slashCarve * 0.75);
+      // Irregular tandoor sear crust patches concentrated on raised rims & left thigh edge
+      const searNoise =
+        Math.sin(u * 23.0 + phi * 3.1) * Math.cos(u * 15.0 - phi * 2.2) +
+        (u < 0.14 ? 0.35 : 0) +
+        (u > 0.41 && u < 0.49 && cosP > 0.1 ? 0.22 : 0);
+      const charPatch = searNoise > 0.24 ? Math.min(1, (searNoise - 0.24) * 2.2) : 0;
+
+      const localN = cosP * Math.max(0.001, ry * lobe * undersideFlat * condyle - slashCarve);
+      const localB = sinP * Math.max(0.001, rz * lobe * condyle - slashCarve * 0.85);
 
       const px = pt.x + N.x * localN + B.x * localB;
       const py = pt.y + N.y * localN + B.y * localB;
       const pz = pt.z + N.z * localN + B.z * localB;
 
       positions.push(px, py, pz);
-      uvs.push(u * 2.2, v * 1.6);
+      uvs.push(u * 2.0, v * 1.5);
 
-      if (u > 0.85) {
-        tmpColor.copy(cRichGlaze).lerp(cAnkleChar, Math.min(1, ((u - 0.85) / 0.15) * 0.82));
-      } else if (slashCarve > 0.008) {
-        tmpColor.copy(cCharRidge).lerp(cGoldenMeat, Math.min(1, (slashCarve - 0.008) / 0.016));
+      if (u > 0.84) {
+        tmpColor.copy(cMahogany).lerp(cAnkleChar, Math.min(1, ((u - 0.84) / 0.16) * 0.88));
+      } else if (slashCarve > 0.009) {
+        // Warm golden-amber roasted interior flesh inside the chef slashes
+        tmpColor.copy(cMahogany).lerp(cGoldenMeat, Math.min(1, (slashCarve - 0.009) / 0.018));
+      } else if (slashRim > 0.15) {
+        // Crisp dark charred edge lip flanking each slash
+        tmpColor.copy(cRichGlaze).lerp(cCharRidge, slashRim * 0.72);
       } else if (charPatch > 0.05) {
-        tmpColor.copy(cRichGlaze).lerp(cCharRidge, charPatch * 0.78);
+        tmpColor.copy(cRichGlaze).lerp(cCharRidge, charPatch * 0.68);
       } else {
         tmpColor.copy(cRichGlaze);
       }
@@ -1729,17 +1756,17 @@ export function createBiriyaniHandiRig(
     envMapIntensity: 0.55,
   });
   const chickenMeatMat = new THREE.MeshPhysicalMaterial({
-    color: chickenMaps ? 0xf4ece6 : 0x7c2a0a,
+    color: chickenMaps ? 0xffffff : 0xc86416,
     map: chickenMaps?.map ?? null,
     bumpMap: chickenMaps?.bumpMap ?? null,
-    bumpScale: 0.072,
+    bumpScale: 0.088,
     roughnessMap: chickenMaps?.roughnessMap ?? null,
-    roughness: 0.58,
-    metalness: 0.02,
-    clearcoat: 0.16,
-    clearcoatRoughness: 0.36,
+    roughness: 0.72,
+    metalness: 0.0,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.52,
     vertexColors: true,
-    envMapIntensity: 0.58,
+    envMapIntensity: 0.28,
   });
   disposables.push(
     copperMat,
@@ -2066,10 +2093,40 @@ export function createBiriyaniHandiRig(
   chickenLegGroup.add(meatMesh);
 
   const legNestY = getBiriyaniMoundY(-0.08, 0.09);
-  chickenLegGroup.position.set(0.0, legNestY + 0.032, 0.09);
-  chickenLegGroup.rotation.set(0.06, -0.06, 0.02);
-  chickenLegGroup.scale.setScalar(1.0);
+  chickenLegGroup.position.set(-0.02, legNestY + 0.006, 0.105);
+  chickenLegGroup.rotation.set(0.08, -0.05, -0.02);
+  chickenLegGroup.scale.setScalar(0.94);
   garnishGroup.add(chickenLegGroup);
+
+  // Crisp golden-brown curly caramelized onion ribbons (birista) draped directly across the thigh & knee saddle
+  const chickenBiristaPlacements = [
+    { x: -0.34, y: 0.18, z: 0.15, rx: 0.55, ry: 0.4, rz: 0.35, s: 1.85 },
+    { x: -0.22, y: 0.19, z: 0.18, rx: 0.72, ry: -0.5, rz: -0.25, s: 1.95 },
+    { x: -0.10, y: 0.14, z: 0.19, rx: 0.45, ry: 1.1, rz: 0.2, s: 1.75 },
+    { x: -0.02, y: 0.09, z: 0.21, rx: 0.85, ry: 0.2, rz: -0.4, s: 2.05 },
+    { x: 0.08, y: 0.12, z: 0.18, rx: 0.62, ry: -0.9, rz: 0.3, s: 1.68 },
+    { x: -0.28, y: 0.14, z: 0.23, rx: 0.95, ry: 0.7, rz: 0.15, s: 1.92 },
+    { x: -0.16, y: 0.16, z: 0.22, rx: 0.38, ry: -1.3, rz: 0.48, s: 1.72 },
+    { x: -0.40, y: 0.11, z: 0.19, rx: 0.78, ry: 1.8, rz: -0.32, s: 1.65 },
+    { x: 0.02, y: 0.15, z: 0.15, rx: 0.50, ry: 0.95, rz: -0.15, s: 1.58 },
+    { x: 0.16, y: 0.16, z: 0.12, rx: 0.68, ry: -0.25, rz: 0.42, s: 1.55 },
+  ];
+  const heroBiristaPal = [0xb97424, 0x9b5216, 0xca842c, 0x7c360c, 0xd49638];
+  for (let i = 0; i < chickenBiristaPlacements.length; i++) {
+    const bp = chickenBiristaPlacements[i];
+    const m = new THREE.MeshStandardMaterial({
+      color: heroBiristaPal[i % heroBiristaPal.length],
+      roughness: 0.54,
+      metalness: 0.0,
+      side: THREE.DoubleSide,
+    });
+    disposables.push(m);
+    const strand = new THREE.Mesh(biristaGeo, m);
+    strand.position.set(bp.x, bp.y, bp.z);
+    strand.rotation.set(bp.rx, bp.ry, bp.rz);
+    strand.scale.setScalar(bp.s);
+    chickenLegGroup.add(strand);
+  }
 
   // Helper to spawn crisp fresh emerald mint leaf sprigs at exact reference positions
   const buildMintSprig = (

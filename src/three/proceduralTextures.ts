@@ -4039,20 +4039,21 @@ export function createChickenDrumstickMaps(maxAnisotropy: number = 4): {
   roughCanvas.height = size;
   const rCtx = roughCanvas.getContext('2d')!;
 
-  // Deep rich flame-charred dark mahogany tandoori glaze (matches reference photo)
+  // Warm golden-amber honey-tandoori roasted skin base (matches reference photo)
   const baseGrad = dCtx.createLinearGradient(0, 0, 0, size);
-  baseGrad.addColorStop(0, '#441608');
-  baseGrad.addColorStop(0.3, '#6e260c');
-  baseGrad.addColorStop(0.62, '#7d2f10');
-  baseGrad.addColorStop(1, '#260a03');
+  baseGrad.addColorStop(0, '#a84410');
+  baseGrad.addColorStop(0.28, '#dc7b1e');
+  baseGrad.addColorStop(0.55, '#eb992b');
+  baseGrad.addColorStop(0.82, '#c86014');
+  baseGrad.addColorStop(1, '#5e1d08');
   dCtx.fillStyle = baseGrad;
   dCtx.fillRect(0, 0, size, size);
 
-  bCtx.fillStyle = '#787878';
+  bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
 
-  // Balanced rendered ghee sheen with matte charred blister contrast
-  rCtx.fillStyle = '#888888';
+  // Subtle rendered oil/ghee glistening base (matte char blisters painted brighter below)
+  rCtx.fillStyle = '#686868';
   rCtx.fillRect(0, 0, size, size);
 
   let seed = 88421;
@@ -4061,36 +4062,12 @@ export function createChickenDrumstickMaps(maxAnisotropy: number = 4): {
     return (seed - 1) / 2147483646;
   };
 
-  // Subtle roasted skin texture grain (reduced streaking)
-  for (let i = 0; i < 360; i++) {
-    const x = rand() * size;
-    const len = 24 + rand() * 54;
-    const y = rand() * size;
-    const dark = rand() > 0.36;
-    drawSeamless(size, x, y, (dx, dy) => {
-      dCtx.strokeStyle = dark ? 'rgba(26, 8, 3, 0.34)' : 'rgba(196, 108, 34, 0.2)';
-      dCtx.lineWidth = 1.6 + rand() * 2.6;
-      dCtx.lineCap = 'round';
-      dCtx.beginPath();
-      dCtx.moveTo(dx, dy);
-      dCtx.quadraticCurveTo(dx + (rand() - 0.5) * 12, dy + len * 0.5, dx + (rand() - 0.5) * 10, dy + len);
-      dCtx.stroke();
-
-      bCtx.strokeStyle = dark ? 'rgba(46,46,46,0.36)' : 'rgba(192,192,192,0.34)';
-      bCtx.lineWidth = 1.6 + rand() * 2.0;
-      bCtx.beginPath();
-      bCtx.moveTo(dx, dy);
-      bCtx.lineTo(dx + (rand() - 0.5) * 8, dy + len);
-      bCtx.stroke();
-    });
-  }
-
-  // Bold organic blackened tandoor char blotches & warm caramelized spice glaze pools
-  for (let i = 0; i < 165; i++) {
+  // Warm golden roasted meat domes & rich mahogany masala glaze gradients
+  for (let i = 0; i < 110; i++) {
     const cx = rand() * size;
     const cy = rand() * size;
-    const rx = 20 + rand() * 58;
-    const ry = 14 + rand() * 38;
+    const rx = 24 + rand() * 54;
+    const ry = 18 + rand() * 38;
     const rot = rand() * Math.PI;
     const mode = rand();
     drawSeamless(size, cx, cy, (dx, dy) => {
@@ -4098,22 +4075,16 @@ export function createChickenDrumstickMaps(maxAnisotropy: number = 4): {
       dCtx.translate(dx, dy);
       dCtx.rotate(rot);
       const g = dCtx.createRadialGradient(0, 0, 2, 0, 0, rx);
-      if (mode > 0.46) {
-        // Deep blackened tandoori sear & crisp charred patches
-        g.addColorStop(0, 'rgba(12, 4, 2, 0.94)');
-        g.addColorStop(0.45, 'rgba(28, 8, 3, 0.72)');
-        g.addColorStop(0.78, 'rgba(68, 18, 6, 0.3)');
-        g.addColorStop(1, 'rgba(68, 18, 6, 0)');
-      } else if (mode > 0.16) {
-        // Rich mahogany masala glaze
-        g.addColorStop(0, 'rgba(154, 62, 16, 0.46)');
-        g.addColorStop(0.65, 'rgba(116, 38, 10, 0.22)');
-        g.addColorStop(1, 'rgba(116, 38, 10, 0)');
+      if (mode > 0.56) {
+        // Warm glowing amber-honey highlight domes
+        g.addColorStop(0, 'rgba(246, 174, 62, 0.52)');
+        g.addColorStop(0.55, 'rgba(218, 122, 30, 0.24)');
+        g.addColorStop(1, 'rgba(218, 122, 30, 0)');
       } else {
-        // Subtle warm roasted amber highlights
-        g.addColorStop(0, 'rgba(208, 128, 52, 0.38)');
-        g.addColorStop(0.65, 'rgba(164, 82, 24, 0.16)');
-        g.addColorStop(1, 'rgba(164, 82, 24, 0)');
+        // Deep reddish-mahogany tandoori masala glaze pools
+        g.addColorStop(0, 'rgba(128, 32, 8, 0.62)');
+        g.addColorStop(0.55, 'rgba(98, 24, 6, 0.30)');
+        g.addColorStop(1, 'rgba(98, 24, 6, 0)');
       }
       dCtx.fillStyle = g;
       dCtx.scale(1, ry / rx);
@@ -4122,49 +4093,131 @@ export function createChickenDrumstickMaps(maxAnisotropy: number = 4): {
       dCtx.fill();
       dCtx.restore();
 
-      rCtx.fillStyle = mode > 0.46 ? 'rgba(210,210,210,0.58)' : 'rgba(68,68,68,0.42)';
+      rCtx.fillStyle = mode > 0.56 ? 'rgba(66,66,66,0.34)' : 'rgba(92,92,92,0.36)';
       rCtx.beginPath();
-      rCtx.ellipse(dx, dy, rx * 0.62, ry * 0.62, rot, 0, Math.PI * 2);
+      rCtx.ellipse(dx, dy, rx * 0.65, ry * 0.65, rot, 0, Math.PI * 2);
       rCtx.fill();
     });
   }
 
-  // Subtle irregular charcoal grill marks (broken up, natural)
-  for (let i = 0; i < 8; i++) {
-    const gy = (i / 8) * size;
-    const gx = rand() * size * 0.5;
-    const len = size * (0.28 + rand() * 0.32);
-    const tilt = -0.35 + (rand() - 0.5) * 0.32;
+  // Subtle roasted poultry skin striation
+  for (let i = 0; i < 320; i++) {
+    const x = rand() * size;
+    const len = 18 + rand() * 44;
+    const y = rand() * size;
+    const dark = rand() > 0.42;
+    drawSeamless(size, x, y, (dx, dy) => {
+      dCtx.strokeStyle = dark ? 'rgba(62, 18, 5, 0.28)' : 'rgba(248, 178, 72, 0.22)';
+      dCtx.lineWidth = 1.2 + rand() * 2.1;
+      dCtx.lineCap = 'round';
+      dCtx.beginPath();
+      dCtx.moveTo(dx, dy);
+      dCtx.quadraticCurveTo(dx + (rand() - 0.5) * 10, dy + len * 0.5, dx + (rand() - 0.5) * 8, dy + len);
+      dCtx.stroke();
+
+      bCtx.strokeStyle = dark ? 'rgba(54,54,54,0.34)' : 'rgba(196,196,196,0.34)';
+      bCtx.lineWidth = 1.2 + rand() * 1.8;
+      bCtx.beginPath();
+      bCtx.moveTo(dx, dy);
+      bCtx.lineTo(dx + (rand() - 0.5) * 6, dy + len);
+      bCtx.stroke();
+    });
+  }
+
+  // Crisp, irregular blackened tandoor blister clusters (tight organic shapes, not giant blurry circles)
+  for (let i = 0; i < 240; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const rx = 5 + rand() * 22;
+    const ry = 4 + rand() * 15;
+    const rot = rand() * Math.PI;
+    const heavy = rand() > 0.32;
+    drawSeamless(size, cx, cy, (dx, dy) => {
+      dCtx.save();
+      dCtx.translate(dx, dy);
+      dCtx.rotate(rot);
+      const g = dCtx.createRadialGradient(0, 0, 1, 0, 0, rx);
+      if (heavy) {
+        g.addColorStop(0, 'rgba(18, 6, 2, 0.94)');
+        g.addColorStop(0.55, 'rgba(42, 12, 4, 0.78)');
+        g.addColorStop(0.84, 'rgba(104, 28, 7, 0.36)');
+        g.addColorStop(1, 'rgba(104, 28, 7, 0)');
+      } else {
+        g.addColorStop(0, 'rgba(56, 15, 5, 0.76)');
+        g.addColorStop(0.65, 'rgba(116, 36, 9, 0.36)');
+        g.addColorStop(1, 'rgba(116, 36, 9, 0)');
+      }
+      dCtx.fillStyle = g;
+      dCtx.scale(1, ry / rx);
+      dCtx.beginPath();
+      dCtx.arc(0, 0, rx, 0, Math.PI * 2);
+      dCtx.fill();
+      dCtx.restore();
+
+      // Matte dry crisp roughness on char blisters contrasting with glistening golden glaze
+      rCtx.fillStyle = heavy ? 'rgba(232,232,232,0.72)' : 'rgba(176,176,176,0.48)';
+      rCtx.beginPath();
+      rCtx.ellipse(dx, dy, rx * 0.72, ry * 0.72, rot, 0, Math.PI * 2);
+      rCtx.fill();
+
+      bCtx.fillStyle = heavy ? 'rgba(218,218,218,0.52)' : 'rgba(164,164,164,0.34)';
+      bCtx.beginPath();
+      bCtx.ellipse(dx, dy, rx * 0.56, ry * 0.56, rot, 0, Math.PI * 2);
+      bCtx.fill();
+    });
+  }
+
+  // Diagonal roasted masala score lines (dark caramelized seam with crisp rim)
+  for (let i = 0; i < 6; i++) {
+    const gy = (i / 6) * size + 24;
+    const gx = rand() * size * 0.45;
+    const len = size * (0.20 + rand() * 0.24);
+    const tilt = -0.46 + (rand() - 0.5) * 0.22;
     drawSeamless(size, gx, gy, (dx, dy) => {
       dCtx.save();
       dCtx.translate(dx, dy);
       dCtx.rotate(tilt);
-      dCtx.strokeStyle = 'rgba(14, 4, 2, 0.56)';
-      dCtx.lineWidth = 10 + rand() * 12;
+      dCtx.strokeStyle = 'rgba(22, 6, 2, 0.72)';
+      dCtx.lineWidth = 6 + rand() * 6;
       dCtx.lineCap = 'round';
       dCtx.beginPath();
       dCtx.moveTo(0, 0);
       dCtx.lineTo(len, 0);
       dCtx.stroke();
+
+      dCtx.strokeStyle = 'rgba(226, 134, 34, 0.34)';
+      dCtx.lineWidth = 2.5;
+      dCtx.beginPath();
+      dCtx.moveTo(2, -4);
+      dCtx.lineTo(len - 2, -4);
+      dCtx.stroke();
       dCtx.restore();
     });
   }
 
-  // Crisp roasted skin blister puckering & poultry dimple grain
-  for (let i = 0; i < 900; i++) {
+  // Crisp roasted skin blister puckering, poultry pores & toasted masala spice flecks
+  for (let i = 0; i < 1100; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const r = 1.6 + rand() * 4.4;
+    const r = 1.2 + rand() * 3.8;
+    const mode = rand();
     drawSeamless(size, x, y, (dx, dy) => {
-      const shade = rand() > 0.45 ? 196 : 64;
-      bCtx.fillStyle = `rgba(${shade},${shade},${shade},0.52)`;
+      const shade = mode > 0.48 ? 208 : 54;
+      bCtx.fillStyle = `rgba(${shade},${shade},${shade},0.56)`;
       bCtx.beginPath();
       bCtx.arc(dx, dy, r, 0, Math.PI * 2);
       bCtx.fill();
 
-      dCtx.fillStyle = rand() > 0.5 ? 'rgba(248,186,98,0.22)' : 'rgba(22,6,3,0.38)';
+      if (mode > 0.62) {
+        dCtx.fillStyle = 'rgba(255, 196, 98, 0.28)';
+      } else if (mode > 0.28) {
+        dCtx.fillStyle = 'rgba(24, 7, 2, 0.56)';
+      } else {
+        // Chili/spice fleck speck
+        dCtx.fillStyle = 'rgba(168, 36, 10, 0.62)';
+      }
       dCtx.beginPath();
-      dCtx.arc(dx, dy, r * 0.9, 0, Math.PI * 2);
+      dCtx.arc(dx, dy, r * 0.85, 0, Math.PI * 2);
       dCtx.fill();
     });
   }
