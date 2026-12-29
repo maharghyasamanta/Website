@@ -42,6 +42,10 @@ export interface OrchardPhotoPack {
   peelRough: THREE.Texture | null;
   slice: THREE.Texture | null;
   sliceBump: THREE.Texture | null;
+  sliceRough: THREE.Texture | null;
+  bark: THREE.Texture | null;
+  barkBump: THREE.Texture | null;
+  barkRough: THREE.Texture | null;
   table: THREE.Texture | null;
   tableBump: THREE.Texture | null;
   tableRough: THREE.Texture | null;
@@ -65,6 +69,10 @@ export function loadOrchardPhotoPack(
     peelRough: null,
     slice: null,
     sliceBump: null,
+    sliceRough: null,
+    bark: null,
+    barkBump: null,
+    barkRough: null,
     table: null,
     tableBump: null,
     tableRough: null,
@@ -134,6 +142,10 @@ export function loadOrchardPhotoPack(
   loadOne('peelRough', 'peel_rough.jpg', false, true, 2.0, 1.0);
   loadOne('slice', 'slice.png', true, false);
   loadOne('sliceBump', 'slice_bump.jpg', false, false);
+  loadOne('sliceRough', 'slice_rough.jpg', false, false);
+  loadOne('bark', 'bark.jpg', true, true, 3.0, 1.0);
+  loadOne('barkBump', 'bark_bump.jpg', false, true, 3.0, 1.0);
+  loadOne('barkRough', 'bark_rough.jpg', false, true, 3.0, 1.0);
   loadOne('table', 'table.jpg', true, true, 1.55, 1.85);
   loadOne('tableBump', 'table_bump.jpg', false, true, 1.55, 1.85);
   loadOne('tableRough', 'table_rough.jpg', false, true, 1.55, 1.85);

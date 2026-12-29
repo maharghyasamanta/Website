@@ -65,6 +65,7 @@ const SKY_FRAG = /* glsl */ `
   uniform float uWideMode;
   uniform float uWideZoom;
   uniform sampler2D uWideTex;
+  uniform float uCloseMode;
   varying vec2 vUv;
 
   float hash1(float x) {
@@ -111,13 +112,13 @@ const SKY_FRAG = /* glsl */ `
       vec3 photo = texture2D(uBackdropTex, bgUv).rgb;
 
       // Keep rich golden-hour orchard foliage contrast while lowering distant haze subtly behind Hero can
-      float distSoften = mix(0.06, 0.02, uOrchardOpen);
+      float distSoften = mix(0.06, 0.02, uOrchardOpen) + uCloseMode * 0.24;
       vec3 hazeCol = mix(vec3(0.76, 0.56, 0.26), vec3(0.32, 0.14, 0.10), uSunsetWeight);
       col = mix(photo * 0.90, hazeCol, distSoften);
 
       // Gentle upper-left atmospheric sun breath matching backdrop rays
       float d = length((vUv - vec2(0.14, 0.88)) * vec2(1.2, 1.0));
-      float glow = exp(-d * 2.5) * (0.11 + 0.02 * sin(uTime * 0.35));
+      float glow = exp(-d * 2.5) * (0.11 + uCloseMode * 0.09 + 0.02 * sin(uTime * 0.35));
       col += mix(vec3(1.0, 0.78, 0.40), vec3(1.0, 0.44, 0.16), uSunsetWeight) * glow;
     }
 
@@ -209,6 +210,103 @@ function buildCalyxGeometry(orangeRadius: number): THREE.BufferGeometry {
     const d = Math.hypot(px, pz) / Math.max(1e-4, outerR);
     pos.setY(i, py + d * d * orangeRadius * 0.02);
   }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Build a photorealistic fresh-cut orange wheel with rounded beveled peel edges,
+ * slight organic radial contour variation, planar UV-mapped top/bottom flesh faces
+ * (material group 1), and wrapped peel outer edge (material group 0).
+ */
+function buildOrangeSliceGeometry(radius: number, thickness: number): THREE.BufferGeometry {
+  const halfT = thickness * 0.5;
+  const bevelH = thickness * 0.34;
+  const bevelR = radius * 0.028;
+  const radialSegs = 44;
+
+  // Profile rings from bottom center edge -> bottom bevel -> mid rim -> top bevel -> top center
+  const rimPts: Array<[number, number, boolean]> = [
+    [radius - bevelR * 1.1, -halfT, false],
+    [radius - bevelR * 0.2, -halfT + bevelH * 0.38, true],
+    [radius, -halfT + bevelH, true],
+    [radius + bevelR * 0.14, 0, true],
+    [radius, halfT - bevelH, true],
+    [radius - bevelR * 0.2, halfT - bevelH * 0.38, true],
+    [radius - bevelR * 1.1, halfT, false],
+  ];
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const rimIndices: number[] = [];
+  const capIndices: number[] = [];
+
+  const ringStart: number[] = [];
+  for (let p = 0; p < rimPts.length; p++) {
+    const [pr, py] = rimPts[p];
+    ringStart.push(positions.length / 3);
+    const vRim = p / (rimPts.length - 1);
+    for (let s = 0; s <= radialSegs; s++) {
+      const a = (s / radialSegs) * Math.PI * 2;
+      const organic = 1 + 0.012 * Math.sin(a * 5.0 + 0.4) + 0.006 * Math.sin(a * 9.0);
+      const x = Math.cos(a) * pr * organic;
+      const z = Math.sin(a) * pr * organic;
+      positions.push(x, py, z);
+      uvs.push(s / radialSegs, vRim);
+    }
+  }
+
+  for (let p = 0; p < rimPts.length - 1; p++) {
+    for (let s = 0; s < radialSegs; s++) {
+      const a = ringStart[p] + s;
+      const b = a + 1;
+      const c = ringStart[p + 1] + s;
+      const d = c + 1;
+      rimIndices.push(a, c, b, b, c, d);
+    }
+  }
+
+  // Planar top & bottom flesh caps with crisp circular UV coordinates matching slice.png
+  const topCapCenter = positions.length / 3;
+  positions.push(0, halfT + thickness * 0.06, 0);
+  uvs.push(0.5, 0.5);
+  const topRingStart = positions.length / 3;
+  const capR = radius - bevelR * 1.02;
+  for (let s = 0; s <= radialSegs; s++) {
+    const a = (s / radialSegs) * Math.PI * 2;
+    const organic = 1 + 0.012 * Math.sin(a * 5.0 + 0.4) + 0.006 * Math.sin(a * 9.0);
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    positions.push(ca * capR * organic, halfT, sa * capR * organic);
+    uvs.push(0.5 + ca * 0.495, 0.5 + sa * 0.495);
+  }
+  for (let s = 0; s < radialSegs; s++) {
+    capIndices.push(topCapCenter, topRingStart + s + 1, topRingStart + s);
+  }
+
+  const botCapCenter = positions.length / 3;
+  positions.push(0, -halfT, 0);
+  uvs.push(0.5, 0.5);
+  const botRingStart = positions.length / 3;
+  for (let s = 0; s <= radialSegs; s++) {
+    const a = (s / radialSegs) * Math.PI * 2;
+    const organic = 1 + 0.012 * Math.sin(a * 5.0 + 0.4) + 0.006 * Math.sin(a * 9.0);
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    positions.push(ca * capR * organic, -halfT, sa * capR * organic);
+    uvs.push(0.5 + ca * 0.495, 0.5 + sa * 0.495);
+  }
+  for (let s = 0; s < radialSegs; s++) {
+    capIndices.push(botCapCenter, botRingStart + s, botRingStart + s + 1);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  const combined = [...rimIndices, ...capIndices];
+  geo.setIndex(combined);
+  geo.addGroup(0, rimIndices.length, 0); // Group 0: rounded peel rim
+  geo.addGroup(rimIndices.length, capIndices.length, 1); // Group 1: wet planar flesh caps
   geo.computeVertexNormals();
   return geo;
 }
@@ -320,6 +418,7 @@ export class OrchardSceneRig {
         uWideMode: { value: 1 },
         uWideZoom: { value: 1 },
         uWideTex: { value: null },
+        uCloseMode: { value: 0 },
       },
       vertexShader: SKY_VERT,
       fragmentShader: SKY_FRAG,
@@ -459,17 +558,17 @@ export class OrchardSceneRig {
     this.disposables.push(leafGeo);
 
     this.leafMat = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
+      color: 0xcbe0be,
       map: this.leafMaps.map,
       bumpMap: this.leafMaps.bumpMap,
-      bumpScale: 0.038,
-      roughness: 0.36,
+      bumpScale: 0.048,
+      roughness: 0.64,
       metalness: 0,
-      clearcoat: 0.32,
-      clearcoatRoughness: 0.30,
+      clearcoat: 0.08,
+      clearcoatRoughness: 0.42,
       alphaTest: 0.45,
       side: THREE.DoubleSide,
-      envMapIntensity: 0.92,
+      envMapIntensity: 0.22,
     });
     this.orangeLeafMesh = new THREE.InstancedMesh(
       leafGeo,
@@ -483,9 +582,9 @@ export class OrchardSceneRig {
     for (let i = 0; i < this.spec.leafCount; i++) {
       const tint = (i * 0.37) % 1;
       _tmpCol.setRGB(
-        0.82 + tint * 0.22,
-        0.88 + tint * 0.14,
-        0.78 + (1 - tint) * 0.18
+        0.74 + tint * 0.22,
+        0.84 + tint * 0.16,
+        0.68 + (1 - tint) * 0.18
       );
       this.orangeLeafMesh.setColorAt(i, _tmpCol);
     }
@@ -501,7 +600,7 @@ export class OrchardSceneRig {
     const leafShMat = new THREE.MeshBasicMaterial({
       map: this.shadowTex,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.56,
       depthWrite: false,
     });
     this.disposables.push(leafShMat);
@@ -509,45 +608,44 @@ export class OrchardSceneRig {
     this.leafShadowMesh.frustumCulled = false;
     this.stageGroup.add(this.leafShadowMesh);
 
-    // Thin Realistic Fresh-Cut Orange Slices (4.4 mm thick, glistening wet vesicles + bright peel rim)
-    const sliceRScene = orchardMetersToScene(0.0255);
-    const sliceGeo = new THREE.CylinderGeometry(
+    // Organic Beveled Fresh-Cut Orange Wheels (4.2 mm thick, rounded peel lip + wet sparkling pulp)
+    const sliceRScene = orchardMetersToScene(0.0258);
+    const sliceGeo = buildOrangeSliceGeometry(
       sliceRScene,
-      sliceRScene,
-      orchardMetersToScene(0.0044),
-      36,
-      1
+      orchardMetersToScene(0.0042)
     );
     this.disposables.push(sliceGeo);
 
+    // Low grazing-Fresnel settings prevent overhead sky reflection from washing out real orange pulp
     this.wedgeMat = new THREE.MeshPhysicalMaterial({
-      color: 0xe69238,
+      color: 0xffffff,
       map: this.sliceMaps.map,
       bumpMap: this.sliceMaps.bumpMap,
-      bumpScale: 0.042,
-      roughness: 0.52,
+      bumpScale: 0.072,
+      roughness: 0.88,
       metalness: 0,
-      clearcoat: 0.08,
+      clearcoat: 0.06,
       clearcoatRoughness: 0.36,
       emissive: 0x000000,
       emissiveIntensity: 0.0,
-      envMapIntensity: 0.24,
+      envMapIntensity: 0.10,
     });
     this.wedgeSideMat = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
+      color: 0xf0d6b8,
       map: this.peelMaps.map,
       bumpMap: this.peelMaps.bumpMap,
-      bumpScale: 0.044,
+      bumpScale: 0.055,
       roughnessMap: this.peelMaps.roughnessMap,
       roughness: 0.96,
       metalness: 0,
       clearcoat: 0.08,
-      clearcoatRoughness: 0.52,
-      envMapIntensity: 0.58,
+      clearcoatRoughness: 0.48,
+      envMapIntensity: 0.28,
     });
+    // Group 0 = rounded outer peel rim, Group 1 = planar wet citrus flesh caps
     this.wedgeMesh = new THREE.InstancedMesh(
       sliceGeo,
-      [this.wedgeSideMat, this.wedgeMat, this.wedgeMat],
+      [this.wedgeSideMat, this.wedgeMat],
       this.spec.segmentCount
     );
     this.wedgeMesh.castShadow = !this.isSoftwareGl;
@@ -555,11 +653,11 @@ export class OrchardSceneRig {
     this.wedgeMesh.frustumCulled = false;
     this.stageGroup.add(this.wedgeMesh);
 
-    // Tight dark contact shadows underneath settled orange slices
+    // Tight dark contact shadows hugging every resting orange wheel rim
     const wedgeShMat = new THREE.MeshBasicMaterial({
       map: this.shadowTex,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.88,
       depthWrite: false,
     });
     this.disposables.push(wedgeShMat);
@@ -715,11 +813,30 @@ export class OrchardSceneRig {
     }
     if (pack.slice) {
       this.wedgeMat.map = pack.slice;
+      this.wedgeMat.emissiveMap = pack.slice;
       this.wedgeMat.needsUpdate = true;
     }
     if (pack.sliceBump) {
       this.wedgeMat.bumpMap = pack.sliceBump;
       this.wedgeMat.needsUpdate = true;
+    }
+    if (pack.sliceRough) {
+      this.wedgeMat.roughnessMap = pack.sliceRough;
+      this.wedgeMat.roughness = 1.0;
+      this.wedgeMat.needsUpdate = true;
+    }
+    if (pack.bark) {
+      this.branchBarkMat.map = pack.bark;
+      this.branchBarkMat.needsUpdate = true;
+    }
+    if (pack.barkBump) {
+      this.branchBarkMat.bumpMap = pack.barkBump;
+      this.branchBarkMat.needsUpdate = true;
+    }
+    if (pack.barkRough) {
+      this.branchBarkMat.roughnessMap = pack.barkRough;
+      this.branchBarkMat.roughness = 1.0;
+      this.branchBarkMat.needsUpdate = true;
     }
     if (pack.table) {
       this.tableMat.map = pack.table;
@@ -796,53 +913,101 @@ export class OrchardSceneRig {
     }
     branchGeo.computeVertexNormals();
     this.branchBarkMat = new THREE.MeshStandardMaterial({
-      color: 0x52402b,
-      bumpMap: this.peelMaps.bumpMap,
-      bumpScale: 0.025,
-      roughness: 0.92,
+      color: 0xd4ccb8,
+      bumpScale: 0.055,
+      roughness: 0.94,
       metalness: 0,
     });
     this.disposables.push(branchGeo, this.branchBarkMat);
     const branchMesh = new THREE.Mesh(branchGeo, this.branchBarkMat);
     this.branchGroup.add(branchMesh);
 
-    const leafGeo = new THREE.PlaneGeometry(0.24, 0.44, 3, 4);
+    // Secondary forked woody citrus twig angling upward from main bough for organic silhouette
+    const twigCurve = new THREE.CatmullRomCurve3([
+      curve.getPointAt(0.40),
+      new THREE.Vector3(0.18, 0.86, -0.06),
+      new THREE.Vector3(-0.08, 1.04, -0.08),
+      new THREE.Vector3(-0.34, 1.15, -0.05),
+    ]);
+    const tSegs = 18;
+    const tRadSegs = 8;
+    const twigGeo = new THREE.TubeGeometry(twigCurve, tSegs, 1.0, tRadSegs, false);
+    const tPos = twigGeo.attributes.position;
+    for (let i = 0; i <= tSegs; i++) {
+      const t = i / tSegs;
+      twigCurve.getPointAt(t, center);
+      const r = 0.022 * (1 - t) + 0.006 * t;
+      for (let j = 0; j <= tRadSegs; j++) {
+        const idx = i * (tRadSegs + 1) + j;
+        offset.set(tPos.getX(idx) - center.x, tPos.getY(idx) - center.y, tPos.getZ(idx) - center.z);
+        offset.multiplyScalar(r);
+        tPos.setXYZ(idx, center.x + offset.x, center.y + offset.y, center.z + offset.z);
+      }
+    }
+    twigGeo.computeVertexNormals();
+    this.disposables.push(twigGeo);
+    this.branchGroup.add(new THREE.Mesh(twigGeo, this.branchBarkMat));
+
+    // Anchor leaf geometry at its petiole stem base (y = 0) pointing outward (+Y)
+    // so every single leaf attaches seamlessly to a woody petiole rooted on the branch!
+    const leafGeo = new THREE.PlaneGeometry(0.24, 0.44, 4, 6);
     const lp = leafGeo.attributes.position;
     for (let i = 0; i < lp.count; i++) {
-      lp.setZ(i, -0.04 * Math.abs(lp.getX(i)));
+      const lx = lp.getX(i);
+      const ly = lp.getY(i) + 0.22; // shift base to 0
+      const arch = -0.085 * (ly / 0.44) * (ly / 0.44);
+      const cup = 0.048 * Math.abs(lx) / 0.12;
+      lp.setY(i, ly);
+      lp.setZ(i, arch + cup);
     }
     leafGeo.computeVertexNormals();
     const bLeafMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       map: this.leafMaps.map,
       bumpMap: this.leafMaps.bumpMap,
-      bumpScale: 0.036,
-      roughness: 0.34,
-      clearcoat: 0.3,
-      clearcoatRoughness: 0.28,
+      bumpScale: 0.042,
+      roughness: 0.30,
+      clearcoat: 0.38,
+      clearcoatRoughness: 0.26,
       alphaTest: 0.45,
       side: THREE.DoubleSide,
+      envMapIntensity: 0.9,
     });
-    this.disposables.push(leafGeo, bLeafMat);
-    const leafOffsets: Array<[number, number, number, number, number, number, number]> = [
-      [-0.22, 0.64, 0.06, 0.35, 0.4, 0.7, 1.0],
-      [0.24, 0.72, 0.08, -0.25, -0.3, -0.65, 1.05],
-      [0.06, 0.80, -0.06, 0.5, 0.15, -0.25, 0.92],
-      [-0.42, 0.54, 0.10, -0.2, 0.3, 1.1, 0.88],
-      [0.42, 0.68, -0.02, 0.15, -0.4, -0.95, 0.95],
+    const petioleGeo = new THREE.CylinderGeometry(0.006, 0.010, 0.055, 6);
+    petioleGeo.translate(0, 0.025, 0);
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x3f5422, roughness: 0.78 });
+    this.disposables.push(leafGeo, bLeafMat, petioleGeo, stemMat);
+
+    // Every leaf mounts directly onto a curve parameter point via a visible petiole stem
+    const branchLeaves: Array<{ onTwig: boolean; t: number; rx: number; ry: number; rz: number; s: number }> = [
+      { onTwig: false, t: 0.58, rx: 0.25, ry: 0.35, rz: 1.95, s: 1.02 },
+      { onTwig: false, t: 0.42, rx: 0.20, ry: -0.35, rz: -2.05, s: 1.06 },
+      { onTwig: false, t: 0.30, rx: -0.15, ry: -0.25, rz: -1.35, s: 0.96 },
+      { onTwig: true, t: 0.45, rx: 0.18, ry: 0.20, rz: 0.85, s: 0.92 },
+      { onTwig: true, t: 0.82, rx: 0.28, ry: -0.18, rz: 0.45, s: 0.82 },
     ];
-    for (const [x, y, z, rx, ry, rz, s] of leafOffsets) {
-      const m = new THREE.Mesh(leafGeo, bLeafMat);
-      m.position.set(x, y, z);
-      m.rotation.set(rx, ry, rz);
-      m.scale.setScalar(s);
-      this.branchGroup.add(m);
+    for (const def of branchLeaves) {
+      const node = new THREE.Group();
+      const pt = (def.onTwig ? twigCurve : curve).getPointAt(def.t);
+      node.position.copy(pt);
+      node.rotation.set(def.rx, def.ry, def.rz);
+
+      const petiole = new THREE.Mesh(petioleGeo, stemMat);
+      const blade = new THREE.Mesh(leafGeo, bLeafMat);
+      blade.position.set(0, 0.045, 0);
+      blade.scale.setScalar(def.s);
+      node.add(petiole, blade);
+      this.branchGroup.add(node);
     }
 
-    const stemGeo = new THREE.CylinderGeometry(0.012, 0.018, 0.16, 8);
-    stemGeo.translate(0, -0.08, 0);
-    const stemMat = new THREE.MeshStandardMaterial({ color: 0x3b5220, roughness: 0.76 });
-    this.disposables.push(stemGeo, stemMat);
+    // Organic curved woody pedicel connecting branch underside cleanly into orange's calyx crown
+    const pedicelCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.0, 0),
+      new THREE.Vector3(0.012, -0.055, 0.008),
+      new THREE.Vector3(0, -0.13, 0),
+    ]);
+    const stemGeo = new THREE.TubeGeometry(pedicelCurve, 8, 0.014, 8, false);
+    this.disposables.push(stemGeo);
     const stem = new THREE.Mesh(stemGeo, stemMat);
     this.branchStemPivot.position.set(0, 0.65, 0);
     this.branchStemPivot.add(stem);
@@ -913,18 +1078,18 @@ export class OrchardSceneRig {
     const tightMat = new THREE.MeshBasicMaterial({
       map: this.shadowTex,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.94,
       depthWrite: false,
     });
     const tight = new THREE.Mesh(shadowPlaneGeo, tightMat);
-    tight.position.set(0.06, ORCHARD_CAN_BOTTOM_Y_SCENE - 0.004, -0.03);
-    tight.scale.set(1.42, 1, 1.38);
+    tight.position.set(0.04, ORCHARD_CAN_BOTTOM_Y_SCENE - 0.002, -0.02);
+    tight.scale.set(1.28, 1, 1.24);
     this.stageGroup.add(tight);
 
     const softMat = new THREE.MeshBasicMaterial({
       map: this.shadowTex,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.50,
       depthWrite: false,
     });
     // Cast away from upper-left sun (-X, +Z -> shadow falls +X, -Z)
@@ -933,30 +1098,29 @@ export class OrchardSceneRig {
     soft.scale.set(3.35, 1, 2.25);
     this.stageGroup.add(soft);
 
-    // Glistening amber citrus juice beads & water droplets scattered beside slices & can
-    const beadCount = 26;
-    const beadGeo = new THREE.SphereGeometry(1, 10, 8);
-    beadGeo.scale(1, 0.42, 1);
+    // Glistening translucent amber citrus juice droplets positioned cleanly outside slices & fruit
+    const beadCount = 20;
+    const beadGeo = new THREE.SphereGeometry(1, 12, 10);
+    beadGeo.scale(1, 0.48, 1);
     const beadMat = new THREE.MeshPhysicalMaterial({
-      color: 0xffc668,
-      roughness: 0.04,
+      color: 0xffa824,
+      roughness: 0.02,
       metalness: 0,
       clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
       ior: 1.34,
       transparent: true,
-      opacity: 0.78,
-      envMapIntensity: 1.6,
+      opacity: 0.72,
+      envMapIntensity: 1.85,
     });
     this.disposables.push(beadGeo, beadMat);
     const tableDrops = new THREE.InstancedMesh(beadGeo, beadMat, beadCount);
     const dropSpecs: Array<[number, number, number]> = [
-      [-0.78, 0.92, 0.045], [-0.62, 1.05, 0.032], [-0.95, 0.72, 0.028], [-1.18, 0.88, 0.038],
-      [-0.52, 0.76, 0.026], [-1.42, 0.56, 0.034], [-0.88, 1.24, 0.025], [-1.05, 1.12, 0.022],
-      [0.64, 0.88, 0.042], [0.82, 1.02, 0.035], [1.14, 0.76, 0.029], [1.32, 0.94, 0.040],
-      [0.54, 0.68, 0.024], [0.98, 1.18, 0.027], [1.46, 0.58, 0.031], [0.74, 1.22, 0.023],
-      [-0.24, 0.84, 0.022], [0.28, 0.86, 0.028], [-0.36, 0.72, 0.019], [0.38, 0.64, 0.021],
-      [-1.58, 0.25, 0.030], [1.62, 0.34, 0.029], [-1.25, 0.14, 0.026], [1.28, 0.16, 0.025],
-      [-0.68, 0.28, 0.021], [0.70, 0.30, 0.023],
+      [-1.12, 1.32, 0.036], [-0.94, 1.44, 0.025], [-1.36, 1.24, 0.030], [-0.74, 1.38, 0.022],
+      [0.88, 1.36, 0.034], [1.14, 1.42, 0.026], [1.34, 1.22, 0.029], [0.68, 1.32, 0.021],
+      [-0.32, 1.18, 0.022], [0.34, 1.20, 0.024], [-0.18, 1.36, 0.018], [0.22, 1.38, 0.019],
+      [-1.82, 0.92, 0.032], [1.84, 0.96, 0.031], [-2.12, 0.72, 0.025], [2.14, 0.76, 0.026],
+      [-0.48, 1.46, 0.020], [0.52, 1.48, 0.022], [-1.54, 1.12, 0.024], [1.56, 1.10, 0.024],
     ];
     for (let i = 0; i < beadCount; i++) {
       const [bx, bz, br] = dropSpecs[i];
@@ -1003,6 +1167,7 @@ export class OrchardSceneRig {
     this.skyMat.uniforms.uSunsetWeight.value = snap.sunsetWeight;
     this.skyMat.uniforms.uOrchardOpen.value = snap.orchardWorldVisible ? 1 : 0.45;
     this.skyMat.uniforms.uWideMode.value = isWideShot ? 1.0 : 0.0;
+    this.skyMat.uniforms.uCloseMode.value = snap.closeBranchVisible ? 1.0 : 0.0;
     this.skyMat.uniforms.uWideZoom.value =
       1.0 + Math.min(1.0, snap.introTimeSec / 1.8) * 0.14;
 
@@ -1200,10 +1365,10 @@ export class OrchardSceneRig {
       _dummy.updateMatrix();
       this.wedgeMesh.setMatrixAt(i, _dummy.matrix);
 
-      // Tight contact shadow directly beneath resting flat orange slice
-      _dummy.position.set(wx + 0.055, baseTableY - 0.003, wz - 0.025);
+      // Tight dark contact shadow hugging the resting beveled orange wheel rim
+      _dummy.position.set(wx + 0.025, baseTableY - 0.0025, wz - 0.016);
       _dummy.rotation.set(0, 0, 0);
-      _dummy.scale.set(seg.scale * 1.18, 1, seg.scale * 1.14);
+      _dummy.scale.set(seg.scale * 1.10, 1, seg.scale * 1.08);
       _dummy.updateMatrix();
       this.wedgeShadowMesh.setMatrixAt(i, _dummy.matrix);
     }

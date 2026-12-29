@@ -1014,27 +1014,31 @@ export class OrchardPhysicsSimulation {
       seg.visible = true;
       seg.x = Math.sin(slot[0]) * slot[1];
       seg.z = Math.cos(slot[0]) * slot[1];
-      seg.y = ORCHARD_TABLE_TOP_Y_M + 0.004 * seg.scale;
+      // Exact half-thickness (0.0021 m) seats slice flush onto oak plank with zero float
+      seg.y = ORCHARD_TABLE_TOP_Y_M + 0.0021 * seg.scale;
       seg.vx = seg.vy = seg.vz = 0;
       seg.rotX = 0;
       seg.rotY = (i * 0.92) % (Math.PI * 2);
       seg.rotZ = 0;
       seg.settled = true;
     }
+    const leafAngles = [-1.42, 1.46, -1.86, 1.90, -2.56, 2.58, -1.04, 1.06];
+    const leafDists = [0.128, 0.132, 0.146, 0.148, 0.106, 0.110, 0.108, 0.112];
+    let leafSlot = 0;
     for (let i = 0; i < this.leaves.length; i++) {
       const l = this.leaves[i];
       if (l.isSettler) {
-        const side = i % 2 === 0 ? -1 : 1;
-        const dist = ORCHARD_CAN_RADIUS_M + 0.028 + (i % 4) * 0.015;
-        const angle = side * (1.14 + (i % 4) * 0.34);
+        const angle = leafAngles[leafSlot % leafAngles.length];
+        const dist = leafDists[leafSlot % leafDists.length];
+        leafSlot++;
         l.visible = true;
         l.x = Math.sin(angle) * dist;
         l.z = Math.cos(angle) * dist;
-        l.y = ORCHARD_TABLE_TOP_Y_M + 0.003;
+        l.y = ORCHARD_TABLE_TOP_Y_M + 0.0009;
         l.vx = l.vy = l.vz = 0;
         l.rotX = -Math.PI * 0.5;
         l.rotY = 0;
-        l.rotZ = (i * 1.15) % (Math.PI * 2);
+        l.rotZ = angle + (leafSlot % 2 === 0 ? 0.55 : -0.55);
         l.settled = true;
       } else {
         l.visible = false;
@@ -1238,7 +1242,7 @@ export class OrchardPhysicsSimulation {
         seg.x += seg.vx * dt;
         seg.y += seg.vy * dt;
         seg.z += seg.vz * dt;
-        const floorY = ORCHARD_TABLE_TOP_Y_M + 0.004 * seg.scale;
+        const floorY = ORCHARD_TABLE_TOP_Y_M + 0.0021 * seg.scale;
         if (seg.y <= floorY) {
           seg.y = floorY;
           seg.rotX = 0;
@@ -1260,10 +1264,6 @@ export class OrchardPhysicsSimulation {
         }
         this.enforceCanAndLabelClearance(seg, 0.024 * seg.scale);
       }
-    }
-
-    if (!snap.inIntro || t >= ORCHARD_TIMING.shot8EndSec) {
-      this.resolveSettledProps();
     }
 
     // 4. Leaves: wind-carried across gust + orbit + settled beside can + occasional hero breeze leaf
@@ -1346,15 +1346,15 @@ export class OrchardPhysicsSimulation {
             l.z += l.vz * dt;
             l.rotX += 1.4 * dt;
             l.rotZ += 1.8 * dt;
-            if (l.y <= ORCHARD_TABLE_TOP_Y_M + 0.003) {
-              l.y = ORCHARD_TABLE_TOP_Y_M + 0.003;
+            if (l.y <= ORCHARD_TABLE_TOP_Y_M + 0.0009) {
+              l.y = ORCHARD_TABLE_TOP_Y_M + 0.0009;
               l.vx = l.vy = l.vz = 0;
               l.rotX = -Math.PI * 0.5;
               l.rotY = 0;
               l.rotZ = (i * 1.15) % (Math.PI * 2);
               l.settled = true;
             }
-            this.enforceCanAndLabelClearance(l, 0.014);
+            this.enforceCanAndLabelClearance(l, 0.024 * l.scale);
           }
         } else if (!snap.inIntro) {
           // Rare gentle hero-loop falling leaf passing safely BEHIND the can (z < -0.05)
@@ -1378,6 +1378,10 @@ export class OrchardPhysicsSimulation {
           l.visible = false;
         }
       }
+    }
+
+    if (!snap.inIntro || t >= ORCHARD_TIMING.shot8EndSec) {
+      this.resolveSettledProps();
     }
 
     if (!snap.inIntro) {
@@ -1567,6 +1571,56 @@ export class OrchardPhysicsSimulation {
           }
         }
         this.enforceCanAndLabelClearance(s, sR);
+      }
+
+      // Leaf <-> Slice, Leaf <-> Orange, and Leaf <-> Leaf separation so leaves never slice through fruit
+      const activeLeaves = this.leaves.filter((l) => l.isSettler && l.visible && l.settled);
+      for (let i = 0; i < activeLeaves.length; i++) {
+        const l = activeLeaves[i];
+        const lR = 0.024 * l.scale;
+        for (let j = 0; j < activeSlices.length; j++) {
+          const s = activeSlices[j];
+          const rMin = lR + 0.026 * s.scale + 0.005;
+          const dx = l.x - s.x;
+          const dz = l.z - s.z;
+          const d = Math.hypot(dx, dz);
+          if (d < rMin) {
+            const nx = d > 1e-5 ? dx / d : Math.sign(l.x || 1);
+            const nz = d > 1e-5 ? dz / d : 0.3;
+            l.x = s.x + nx * rMin;
+            l.z = s.z + nz * rMin;
+          }
+        }
+        for (let j = 0; j < settlers.length; j++) {
+          const o = settlers[j];
+          const rMin = lR + ORCHARD_ORANGE_RADIUS_M * o.scale + 0.005;
+          const dx = l.x - o.x;
+          const dz = l.z - o.z;
+          const d = Math.hypot(dx, dz);
+          if (d < rMin) {
+            const nx = d > 1e-5 ? dx / d : Math.sign(l.x || 1);
+            const nz = d > 1e-5 ? dz / d : 0.3;
+            l.x = o.x + nx * rMin;
+            l.z = o.z + nz * rMin;
+          }
+        }
+        for (let j = i + 1; j < activeLeaves.length; j++) {
+          const b = activeLeaves[j];
+          const rMin = lR + 0.024 * b.scale + 0.003;
+          const dx = b.x - l.x;
+          const dz = b.z - l.z;
+          const d = Math.hypot(dx, dz);
+          if (d < rMin) {
+            const nx = d > 1e-5 ? dx / d : 0;
+            const nz = d > 1e-5 ? dz / d : 1;
+            const push = (rMin - d) * 0.5;
+            l.x -= nx * push;
+            l.z -= nz * push;
+            b.x += nx * push;
+            b.z += nz * push;
+          }
+        }
+        this.enforceCanAndLabelClearance(l, lR);
       }
 
       for (let i = 0; i < settlers.length; i++) {
