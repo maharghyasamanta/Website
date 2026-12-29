@@ -136,6 +136,8 @@ const SKY_FRAG = /* glsl */ `
     col = max(vec3(0.01), col + grain);
 
     gl_FragColor = vec4(col, uAlpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -189,6 +191,8 @@ const SLICE_CAP_FRAG = /* glsl */ `
 
     vec3 color = ambient + diffuse + transCol + vec3(1.0, 0.96, 0.84) * spec;
     gl_FragColor = vec4(color, uAlpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -330,8 +334,8 @@ export class NagpurSceneRig {
     this.rimLeftLight.position.set(-4.2, 0.4, -1.8);
     this.rimRightLight = new THREE.DirectionalLight('#FFAF3A', 2.2);
     this.rimRightLight.position.set(4.2, 0.4, -1.8);
-    this.warmFillLight = new THREE.PointLight('#FFF0D4', 1.6, 12);
-    this.warmFillLight.position.set(0, 1.3, 4.2);
+    this.warmFillLight = new THREE.PointLight('#FFF0D4', 1.65, 12);
+    this.warmFillLight.position.set(-2.1, 1.45, 3.8);
     this.root.add(
       this.hemiLight,
       this.sunLight,
@@ -365,18 +369,24 @@ export class NagpurSceneRig {
     this.crateGroup.add(crateMesh);
 
     const shadowGeo = new THREE.PlaneGeometry(2.8, 2.5);
-    this.disposableGeometries.push(shadowGeo);
+    const tightShadowGeo = new THREE.PlaneGeometry(1.38, 1.38);
+    this.disposableGeometries.push(shadowGeo, tightShadowGeo);
     this.contactShadowMat = new THREE.MeshBasicMaterial({
       map: this.contactShadowTex,
       transparent: true,
       depthWrite: false,
-      opacity: 0.85,
+      opacity: 0.62,
     });
     this.disposableMaterials.push(this.contactShadowMat);
+    // Softer wider directional shadow cast forward (+z) opposite the rear sun
     const shadowMesh = new THREE.Mesh(shadowGeo, this.contactShadowMat);
     shadowMesh.rotation.x = -Math.PI / 2;
-    shadowMesh.position.set(0, NAGPUR_CAN_BOTTOM_Y_SCENE + 0.004, 0);
-    this.crateGroup.add(shadowMesh);
+    shadowMesh.position.set(0, NAGPUR_CAN_BOTTOM_Y_SCENE + 0.003, 0.24);
+    // Tight dark contact occlusion directly beneath the can base ring
+    const tightShadowMesh = new THREE.Mesh(tightShadowGeo, this.contactShadowMat);
+    tightShadowMesh.rotation.x = -Math.PI / 2;
+    tightShadowMesh.position.set(0, NAGPUR_CAN_BOTTOM_Y_SCENE + 0.005, 0.02);
+    this.crateGroup.add(shadowMesh, tightShadowMesh);
 
     // Subtle DPR-capped planar reflection when hardware GPU & tier allows
     if (this.spec.enableReflection && !this.isSoftwareGl) {
@@ -768,9 +778,13 @@ export class NagpurSceneRig {
     this.hemiLight.intensity = (0.48 + timeline.sunHeight * 0.45) * a;
     this.warmFillLight.intensity = (0.85 + timeline.sunHeight * 0.85) * a;
 
+    // Bright rear sunrise wraps warmly around foreground citrus leaves & waxy blossoms
+    this.leafMat.emissive.copy(this._sunColor).multiplyScalar(0.11 + timeline.sunHeight * 0.14);
+    this.blossomPetalMat.emissive.copy(this._sunColor).multiplyScalar(0.14 + timeline.sunHeight * 0.12);
+
     // Crate opacity & reflection
     this.crateMat.opacity = a;
-    this.contactShadowMat.opacity = 0.82 * a;
+    this.contactShadowMat.opacity = 0.62 * a;
     if (this.reflector) {
       this.reflector.visible = a > 0.15;
     }
@@ -959,6 +973,20 @@ export class NagpurSceneRig {
     posAttr.needsUpdate = true;
     this.mistMat.opacity = Math.min(0.45, (0.14 + sim.zestMistPulse * 0.24) * a);
     this.mistMat.size = 0.68 + sim.zestMistPulse * 0.35;
+    // Cold mist always inherits the colour of nearby sunrise/dusk lights (never plain grey)
+    this.mistMat.color.set('#FFE4B8');
+    if (timeline.coolBlueWeight > 0.01) {
+      this._color.set('#8EB8EC');
+      this.mistMat.color.lerp(this._color, timeline.coolBlueWeight * 0.85);
+    }
+    if (timeline.roseWeight > 0.01) {
+      this._color.set('#F4A99A');
+      this.mistMat.color.lerp(this._color, timeline.roseWeight * 0.45);
+    }
+    if (timeline.indigoWeight > 0.01) {
+      this._color.set('#9E98DC');
+      this.mistMat.color.lerp(this._color, timeline.indigoWeight * 0.72);
+    }
   }
 
   dispose(): void {

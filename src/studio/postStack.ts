@@ -49,12 +49,17 @@ const StudioGradeShader = {
     void main() {
       vec2 centered = vUv - 0.5;
       float dist = length(centered);
+      // Keep center hero can-label, product name, price and controls razor-sharp (zero grain/distortion)
+      float edgeWeight = smoothstep(0.18, 0.52, dist);
+
+      // Slight peripheral optical barrel distortion (zero at center can label)
+      vec2 distUv = vUv + centered * (dist * dist * 0.014 * edgeWeight);
 
       // Edge-only subtle chromatic aberration (<= 0.6 px)
-      vec2 caOffset = centered * dist * (uChromaticPx / max(1.0, uResolution.x)) * 2.2;
-      float r = texture2D(tDiffuse, vUv + caOffset).r;
-      vec4 base = texture2D(tDiffuse, vUv);
-      float b = texture2D(tDiffuse, vUv - caOffset).b;
+      vec2 caOffset = centered * dist * (uChromaticPx / max(1.0, uResolution.x)) * 2.2 * edgeWeight;
+      float r = texture2D(tDiffuse, clamp(distUv + caOffset, 0.0, 1.0)).r;
+      vec4 base = texture2D(tDiffuse, clamp(distUv, 0.0, 1.0));
+      float b = texture2D(tDiffuse, clamp(distUv - caOffset, 0.0, 1.0)).b;
       vec3 col = vec3(r, base.g, b);
 
       // Procedural purple-shadow / warm-highlight film LUT grade
@@ -67,9 +72,9 @@ const StudioGradeShader = {
       float vig = 1.0 - smoothstep(0.42, 0.96, dist * 1.35) * uVignette;
       col *= vig;
 
-      // Dither + 1.5% subtle grain (zero flicker, slow seed)
+      // Dither + 1.5% subtle grain attenuated in the sharp center label zone
       float n = hash12(vUv * uResolution + fract(uTime * 0.17) * 97.0) - 0.5;
-      col += n * uGrain;
+      col += n * uGrain * (0.12 + 0.88 * edgeWeight);
 
       gl_FragColor = vec4(max(col, 0.0), base.a);
     }

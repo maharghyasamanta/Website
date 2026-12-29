@@ -114,6 +114,8 @@ const WINDOW_FRAGMENT_SHADER = /* glsl */ `
     col *= 1.0 - edge * 0.45;
 
     gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -142,18 +144,20 @@ const ESPRESSO_STREAM_FRAGMENT_SHADER = /* glsl */ `
     float streak2 = cos(vUv.y * 37.0 + uFlowPhase * 8.4 - vUv.x * 6.28);
     float cremaMix = clamp(0.45 + 0.32 * streak1 + 0.23 * streak2, 0.0, 1.0);
 
-    vec3 darkEspresso = vec3(0.22, 0.09, 0.03);
-    vec3 honeyCrema = vec3(0.86, 0.56, 0.24);
+    vec3 darkEspresso = vec3(0.28, 0.12, 0.04);
+    vec3 honeyCrema = vec3(0.95, 0.68, 0.34);
     vec3 col = mix(darkEspresso, honeyCrema, cremaMix);
 
     // Glossy cylindrical highlight + warm edge rim
-    float spec = pow(max(0.0, vNormal.z), 12.0) * 0.55;
-    float rim = pow(1.0 - abs(vNormal.z), 2.2) * 0.28;
-    col += vec3(1.0, 0.88, 0.68) * (spec + rim);
+    float spec = pow(max(0.0, vNormal.z), 10.0) * 0.65;
+    float rim = pow(1.0 - abs(vNormal.z), 2.0) * 0.36;
+    col += vec3(1.0, 0.90, 0.72) * (spec + rim);
 
     // Soft top-nozzle exit and bottom crema plunge blend
-    float ends = smoothstep(0.0, 0.06, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
-    gl_FragColor = vec4(col, uOpacity * (0.85 + 0.15 * ends));
+    float ends = smoothstep(0.0, 0.05, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
+    gl_FragColor = vec4(col, uOpacity * (0.92 + 0.08 * ends));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -172,10 +176,13 @@ const STEAM_VERTEX_SHADER = /* glsl */ `
 const STEAM_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uMap;
   uniform float uOpacity;
+  uniform vec3 uSteamTint;
   varying float vAlpha;
   void main() {
     vec4 tex = texture2D(uMap, gl_PointCoord);
-    gl_FragColor = vec4(vec3(0.96, 0.91, 0.86) * tex.rgb, tex.a * vAlpha * uOpacity);
+    gl_FragColor = vec4(uSteamTint * tex.rgb, tex.a * vAlpha * uOpacity);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -244,6 +251,8 @@ export class CafeSceneRig {
   private readonly espressoStreamMat: THREE.ShaderMaterial;
   private readonly espressoStreamLeft: THREE.Mesh;
   private readonly espressoStreamRight: THREE.Mesh;
+  private readonly coffeeTopMesh: THREE.Mesh;
+  private readonly portafilterReservoirMesh: THREE.Mesh;
   private readonly cremaRippleMesh: THREE.Mesh;
   private readonly cremaRippleMat: THREE.MeshBasicMaterial;
   private readonly tableLampShadeMat: THREE.MeshStandardMaterial;
@@ -378,29 +387,43 @@ export class CafeSceneRig {
     this.counterGroup.add(lipMesh);
 
     const canShadowGeo = new THREE.PlaneGeometry(1.9, 1.5);
-    this.geometries.push(canShadowGeo);
+    const canTightShadowGeo = new THREE.PlaneGeometry(1.22, 1.04);
+    this.geometries.push(canShadowGeo, canTightShadowGeo);
     const shadowMat = new THREE.MeshBasicMaterial({
       map: this.shadowTex,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.65,
       depthWrite: false,
     });
-    this.materials.push(shadowMat);
+    const tightShadowMat = new THREE.MeshBasicMaterial({
+      map: this.shadowTex,
+      transparent: true,
+      opacity: 0.86,
+      depthWrite: false,
+    });
+    this.materials.push(shadowMat, tightShadowMat);
     const canShadow = new THREE.Mesh(canShadowGeo, shadowMat);
     canShadow.rotation.x = -Math.PI / 2;
-    canShadow.position.set(0, 0.002, 0.02);
-    this.counterGroup.add(canShadow);
+    canShadow.position.set(0.14, 0.002, 0.08);
+    const canTightShadow = new THREE.Mesh(canTightShadowGeo, tightShadowMat);
+    canTightShadow.rotation.x = -Math.PI / 2;
+    canTightShadow.position.set(0, 0.003, 0.01);
+    this.counterGroup.add(canShadow, canTightShadow);
 
     // 4. Small ceramic espresso cup + saucer + rich crema swirl + Twin Espresso Pour (Video 2!)
     const cupAssembly = this.cupAssembly;
     cupAssembly.position.set(1.68, 0, 0.22);
 
-    const cupShadowGeo = new THREE.PlaneGeometry(1.25, 1.05);
-    this.geometries.push(cupShadowGeo);
+    const cupShadowGeo = new THREE.PlaneGeometry(1.28, 1.08);
+    const cupTightShadowGeo = new THREE.PlaneGeometry(0.68, 0.58);
+    this.geometries.push(cupShadowGeo, cupTightShadowGeo);
     const cupShadow = new THREE.Mesh(cupShadowGeo, shadowMat);
     cupShadow.rotation.x = -Math.PI / 2;
-    cupShadow.position.set(0, 0.002, 0);
-    cupAssembly.add(cupShadow);
+    cupShadow.position.set(0.10, 0.002, 0.06);
+    const cupTightShadow = new THREE.Mesh(cupTightShadowGeo, tightShadowMat);
+    cupTightShadow.rotation.x = -Math.PI / 2;
+    cupTightShadow.position.set(0, 0.003, 0);
+    cupAssembly.add(cupShadow, cupTightShadow);
 
     const ceramicMat = new THREE.MeshPhysicalMaterial({
       color: '#EFE7DC',
@@ -481,10 +504,10 @@ export class CafeSceneRig {
       clearcoatRoughness: 0.1,
     });
     this.materials.push(coffeeTopMat);
-    const coffeeTop = new THREE.Mesh(coffeeTopGeo, coffeeTopMat);
-    coffeeTop.rotation.x = -Math.PI / 2;
-    coffeeTop.position.y = 0.44;
-    cupAssembly.add(coffeeTop);
+    this.coffeeTopMesh = new THREE.Mesh(coffeeTopGeo, coffeeTopMat);
+    this.coffeeTopMesh.rotation.x = -Math.PI / 2;
+    this.coffeeTopMesh.position.y = 0.26;
+    cupAssembly.add(this.coffeeTopMesh);
 
     // Expanding golden crema ripple ring where twin espresso streams enter the cup
     const cremaRippleGeo = new THREE.RingGeometry(0.06, 0.13, 28);
@@ -546,10 +569,69 @@ export class CafeSceneRig {
     const tipR = new THREE.Mesh(tipGeo, chromeMat);
     tipR.position.set(0.088, -0.095, 0);
     spoutGroup.add(tipL, tipR);
-    cupAssembly.add(spoutGroup);
 
-    const streamHeight = 0.84; // from y = 1.265 down to liquid surface y = 0.425
-    const streamGeo = new THREE.CylinderGeometry(0.016, 0.016, streamHeight, 12, 14, true);
+    // Visible front brew sight-glass strip inside grouphead draining smoothly as cup fills
+    const resGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.13, 10);
+    const resMat = new THREE.MeshPhysicalMaterial({
+      color: '#B66E2E',
+      emissive: '#59280B',
+      emissiveIntensity: 0.35,
+      roughness: 0.18,
+      clearcoat: 0.9,
+    });
+    this.geometries.push(resGeo);
+    this.materials.push(resMat);
+    this.portafilterReservoirMesh = new THREE.Mesh(resGeo, resMat);
+    this.portafilterReservoirMesh.position.set(0, 0.08, 0.115);
+    spoutGroup.add(this.portafilterReservoirMesh);
+
+    // Grounded cantilevered espresso stand anchored to right-rear (x=0.28, z=-0.34) so pouring streams stay clear against bokeh
+    const standBaseGeo = new THREE.BoxGeometry(0.32, 0.045, 0.28);
+    const standColGeo = new THREE.CylinderGeometry(0.055, 0.068, 1.56, 14);
+    const standNeckGeo = new THREE.BoxGeometry(0.36, 0.11, 0.14);
+    const standBridgeGeo = new THREE.BoxGeometry(0.16, 0.11, 0.36);
+    const standBrassTrimGeo = new THREE.BoxGeometry(0.33, 0.012, 0.29);
+    const standShadowGeo = new THREE.PlaneGeometry(0.62, 0.56);
+    const standTightGeo = new THREE.PlaneGeometry(0.42, 0.36);
+    this.geometries.push(
+      standBaseGeo,
+      standColGeo,
+      standNeckGeo,
+      standBridgeGeo,
+      standBrassTrimGeo,
+      standShadowGeo,
+      standTightGeo
+    );
+
+    const standBase = new THREE.Mesh(standBaseGeo, gunmetalMat);
+    standBase.position.set(0.28, 0.0225, -0.34);
+    const standBrassTrim = new THREE.Mesh(standBrassTrimGeo, chromeMat);
+    standBrassTrim.position.set(0.28, 0.048, -0.34);
+    const standCol = new THREE.Mesh(standColGeo, gunmetalMat);
+    standCol.position.set(0.28, 0.80, -0.34);
+    const standNeck = new THREE.Mesh(standNeckGeo, gunmetalMat);
+    standNeck.position.set(0.14, 1.55, -0.34);
+    const standBridge = new THREE.Mesh(standBridgeGeo, gunmetalMat);
+    standBridge.position.set(0, 1.55, -0.18);
+    const standShadow = new THREE.Mesh(standShadowGeo, shadowMat);
+    standShadow.rotation.x = -Math.PI / 2;
+    standShadow.position.set(0.36, 0.002, -0.30);
+    const standTightShadow = new THREE.Mesh(standTightGeo, tightShadowMat);
+    standTightShadow.rotation.x = -Math.PI / 2;
+    standTightShadow.position.set(0.28, 0.003, -0.34);
+    cupAssembly.add(
+      standBase,
+      standBrassTrim,
+      standCol,
+      standNeck,
+      standBridge,
+      standShadow,
+      standTightShadow,
+      spoutGroup
+    );
+
+    const streamHeight = 1.0; // dynamically scaled each frame between spout (y=1.265) and rising crema surface
+    const streamGeo = new THREE.CylinderGeometry(0.026, 0.022, streamHeight, 12, 14, true);
     this.geometries.push(streamGeo);
     this.espressoStreamMat = new THREE.ShaderMaterial({
       vertexShader: ESPRESSO_STREAM_VERTEX_SHADER,
@@ -583,6 +665,7 @@ export class CafeSceneRig {
       uniforms: {
         uMap: { value: this.steamTex },
         uOpacity: { value: 0.36 },
+        uSteamTint: { value: new THREE.Color('#FFE5C4') },
       },
       transparent: true,
       depthWrite: false,
@@ -617,7 +700,16 @@ export class CafeSceneRig {
     lampBase.position.y = 0.24;
     const lampShade = new THREE.Mesh(lampShadeGeo, this.tableLampShadeMat);
     lampShade.position.y = 0.66;
-    lampGroup.add(lampBase, lampShade);
+    const lampShadowGeo = new THREE.PlaneGeometry(0.95, 0.82);
+    const lampTightShadowGeo = new THREE.PlaneGeometry(0.52, 0.48);
+    this.geometries.push(lampShadowGeo, lampTightShadowGeo);
+    const lampSoftShadow = new THREE.Mesh(lampShadowGeo, shadowMat);
+    lampSoftShadow.rotation.x = -Math.PI / 2;
+    lampSoftShadow.position.set(0.08, 0.002, 0.05);
+    const lampTightShadow = new THREE.Mesh(lampTightShadowGeo, tightShadowMat);
+    lampTightShadow.rotation.x = -Math.PI / 2;
+    lampTightShadow.position.set(0, 0.003, 0);
+    lampGroup.add(lampSoftShadow, lampTightShadow, lampBase, lampShade);
     this.counterGroup.add(lampGroup);
 
     // 5. Rich roasted coffee bean mound framing the can & saucer + dynamic falling hero beans
@@ -781,6 +873,8 @@ export class CafeSceneRig {
       color: '#F4F9FF',
       roughness: 0.05,
       metalness: 0.04,
+      ior: 1.333,
+      reflectivity: 0.9,
       clearcoat: 1.0,
       transparent: true,
       opacity: 0.50,
@@ -867,17 +961,37 @@ export class CafeSceneRig {
     this.neonSteamCoreMat.opacity = Math.min(1, n * 1.0);
     this.neonSteamGlowMat.opacity = Math.min(1, n * 0.52);
 
-    // Twin espresso streams & crema ripple ring (Video 2 pour)
+    // Poured liquid conservation: portafilter sight reservoir drains as cup fill meniscus rises
+    const fillY = 0.19 + sim.cupFillLevel * 0.255;
+    const cupMeniscusRadiusScale = 0.72 + sim.cupFillLevel * 0.28;
+    this.coffeeTopMesh.position.y = fillY;
+    this.coffeeTopMesh.scale.setScalar(cupMeniscusRadiusScale);
+    this.cremaRippleMesh.position.y = fillY + 0.005;
+    this.steamPoints.position.y = fillY + 0.01;
+
+    const resScale = Math.max(0.06, sim.reservoirLevel);
+    this.portafilterReservoirMesh.scale.set(1, resScale, 1);
+    this.portafilterReservoirMesh.position.y = 0.015 + resScale * 0.065;
+
+    // Twin espresso streams bridge nozzle (y=1.265) down to exact rising crema surface fillY
     const pour = state.espressoPourIntensity;
-    const pourVisible = pour > 0.02;
+    const pourVisible = pour > 0.02 && sim.reservoirLevel > 0.01;
     this.espressoStreamLeft.visible = pourVisible;
     this.espressoStreamRight.visible = pourVisible;
     this.cremaRippleMesh.visible = pourVisible;
     if (pourVisible) {
+      const nozzleY = 1.265;
+      const streamLen = Math.max(0.12, nozzleY - fillY);
+      const midY = fillY + streamLen * 0.5;
+      this.espressoStreamLeft.scale.set(1, streamLen, 1);
+      this.espressoStreamLeft.position.set(-0.088, midY, 0);
+      this.espressoStreamRight.scale.set(1, streamLen, 1);
+      this.espressoStreamRight.position.set(0.088, midY, 0);
+
       this.espressoStreamMat.uniforms.uFlowPhase.value = sim.pourFlowPhase;
       this.espressoStreamMat.uniforms.uOpacity.value = pour * 0.94;
       const pulse = (sim.pourFlowPhase * 0.65) % 1;
-      this.cremaRippleMesh.scale.setScalar(0.65 + pulse * 0.95);
+      this.cremaRippleMesh.scale.setScalar((0.62 + pulse * 0.85) * cupMeniscusRadiusScale);
       this.cremaRippleMat.opacity = pour * (1 - pulse) * 0.48;
     }
 
@@ -895,7 +1009,7 @@ export class CafeSceneRig {
     this.heroBeanMesh.count = hbCount;
     this.heroBeanMesh.instanceMatrix.needsUpdate = true;
 
-    // Buoyant curling steam puffs above the small ceramic cup
+    // Buoyant curling steam puffs above the small ceramic cup (tinted by nearby lights, never plain grey)
     for (let i = 0; i < sim.steam.length && i < this.steamPosAttr.count; i++) {
       const s = sim.steam[i];
       this.steamPosAttr.setXYZ(i, mToScene(s.x), mToScene(s.y), mToScene(s.z));
@@ -907,7 +1021,13 @@ export class CafeSceneRig {
     this.steamPosAttr.needsUpdate = true;
     this.steamAlphaAttr.needsUpdate = true;
     this.steamSizeAttr.needsUpdate = true;
-    this.steamMat.opacity = 0.36 * (0.28 + 0.72 * state.warmLampLight);
+    this.steamMat.uniforms.uOpacity.value = 0.36 * (0.28 + 0.72 * state.warmLampLight);
+    const coolTint = new THREE.Color('#B4DCE4');
+    const warmTint = new THREE.Color('#FFE5C4');
+    const steamTint = this.steamMat.uniforms.uSteamTint.value as THREE.Color;
+    const warmShare =
+      state.warmLampLight / Math.max(0.05, state.warmLampLight + state.coolRimLight);
+    steamTint.copy(coolTint).lerp(warmTint, warmShare);
 
     // Cold droplets growing & sliding down the can surface
     let dCount = 0;

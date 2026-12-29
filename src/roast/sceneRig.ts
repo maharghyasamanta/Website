@@ -252,7 +252,7 @@ export class RoastSceneRig {
     // 1. Warm amber rim lighting + cool espresso studio contrast
     this.hemiLight = new THREE.HemisphereLight('#FFE6C4', '#160B06', 0.72);
     this.keyLight = new THREE.DirectionalLight('#FFF0DA', 1.65);
-    this.keyLight.position.set(1.6, 2.8, 3.8);
+    this.keyLight.position.set(2.4, 2.5, 3.0);
     this.amberRimLeft = new THREE.DirectionalLight(ROAST_PALETTE.amberRim, 2.45);
     this.amberRimLeft.position.set(-4.2, 1.4, -2.4);
     this.amberRimRight = new THREE.DirectionalLight('#FFB84D', 2.25);
@@ -455,6 +455,8 @@ export class RoastSceneRig {
       sAttr.needsUpdate = true;
       this.steamMat.opacity =
         (state.phase === 'finish' ? 0.34 : 0.20) * (1 - dim * 0.65);
+      this._color.set('#F7E3C6').lerp(new THREE.Color('#9E6332'), dim * 0.78);
+      this.steamMat.color.copy(this._color);
     }
 
     // Cold droplets always visible on the can surface

@@ -12,7 +12,7 @@ export const NAGPUR_CAN_HEIGHT_M = 0.13;
 /** Scene height matching createCoffeeCanRig in src/three/proceduralModels.ts (-1.425..+1.425 = 2.85 units). */
 export const NAGPUR_CAN_HEIGHT_SCENE = 2.85;
 export const NAGPUR_UNITS_PER_METER = NAGPUR_CAN_HEIGHT_SCENE / NAGPUR_CAN_HEIGHT_M; // ~21.923
-export const NAGPUR_CAN_BOTTOM_Y_SCENE = -1.425;
+export const NAGPUR_CAN_BOTTOM_Y_SCENE = -1.15;
 export const NAGPUR_CAN_RADIUS_M = 0.0285; // ~57 mm diameter slim 250 ml can
 export const NAGPUR_CRATE_TOP_Y_M = -0.002; // crate surface flush right under can chime
 

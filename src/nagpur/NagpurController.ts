@@ -202,6 +202,12 @@ export class NagpurController {
     return this.timeline.isExiting();
   }
 
+  isIntroOrTransition(): boolean {
+    if (!this.active) return false;
+    const p = this.timeline.getSnapshot().phase;
+    return p === 'intro' || p === 'outro' || p === 'waking' || p === 'exiting';
+  }
+
   getCanWobble(): { rotX: number; rotZ: number } {
     if (!this.active) return { rotX: 0, rotZ: 0 };
     return {

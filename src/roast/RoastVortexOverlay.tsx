@@ -149,6 +149,27 @@ export default function RoastVortexOverlay({
           const dw = b.rx * 2 * BEAN_SPRITE_PAD * b.scale;
           const dh = b.ry * 2 * BEAN_SPRITE_PAD * b.scale;
 
+          // Compute live velocity direction (linear velocity during rain/fill, tangential during vortex)
+          let vx = b.vx;
+          let vy = b.vy;
+          if (tState.phase === 'vortex' && b.vortexR > 4) {
+            const tanMag = Math.min(900, b.vortexR * 3.8);
+            vx = -Math.sin(b.vortexTheta) * tanMag;
+            vy = Math.cos(b.vortexTheta) * tanMag;
+          }
+          const spd = Math.hypot(vx, vy);
+
+          if (!b.clippedBehindRim && spd > 240) {
+            const trailLen = Math.min(18, (spd - 240) * 0.025);
+            const invS = 1 / spd;
+            ctx.save();
+            ctx.globalAlpha = b.alpha * b.opacityLayer * 0.22;
+            ctx.translate(b.x - vx * invS * trailLen, b.y - vy * invS * trailLen);
+            ctx.rotate(b.angle);
+            ctx.drawImage(sprite, -dw * 0.5, -dh * 0.5, dw, dh);
+            ctx.restore();
+          }
+
           ctx.save();
           if (b.clippedBehindRim) {
             // Swallowed into top opening: clip anything passing below the curved front aluminum lip

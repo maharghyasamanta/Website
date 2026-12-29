@@ -790,7 +790,7 @@ export default function App() {
             className="pointer-events-none fixed inset-x-0 bottom-[26%] z-30 flex justify-center px-6"
             style={{ opacity: nagpurDuskTextAlpha }}
           >
-            <p className="font-serif text-sm tracking-[0.22em] text-[#FEF3C7]/90 uppercase drop-shadow-[0_2px_10px_rgba(11,13,28,0.85)] sm:text-base">
+            <p className="rounded-sm bg-black/72 px-6 py-2 font-serif text-sm tracking-[0.22em] text-[#FEF3C7]/95 uppercase drop-shadow-[0_2px_10px_rgba(11,13,28,0.85)] sm:text-base">
               Until the next sunrise.
             </p>
           </div>
@@ -806,7 +806,7 @@ export default function App() {
             className="pointer-events-none fixed inset-x-0 bottom-[26%] z-30 flex justify-center px-6"
             style={{ opacity: roastDuskTextAlpha }}
           >
-            <p className="font-serif text-sm tracking-[0.22em] text-[#FDE6C4]/90 uppercase drop-shadow-[0_2px_12px_rgba(12,6,3,0.92)] sm:text-base">
+            <p className="rounded-sm bg-black/72 px-6 py-2 font-serif text-sm tracking-[0.22em] text-[#FDE6C4]/95 uppercase drop-shadow-[0_2px_12px_rgba(12,6,3,0.92)] sm:text-base">
               Roasted. Chilled. Sparkling.
             </p>
           </div>
@@ -822,7 +822,7 @@ export default function App() {
             className="pointer-events-none fixed inset-x-0 bottom-[26%] z-30 flex justify-center px-6"
             style={{ opacity: cafeStayTextAlpha }}
           >
-            <p className="font-serif text-sm tracking-[0.22em] text-[#FDEBD2]/92 uppercase drop-shadow-[0_2px_12px_rgba(9,9,18,0.92)] sm:text-base">
+            <p className="rounded-sm bg-black/72 px-6 py-2 font-serif text-sm tracking-[0.22em] text-[#FDEBD2]/95 uppercase drop-shadow-[0_2px_12px_rgba(9,9,18,0.92)] sm:text-base">
               Stay a little longer.
             </p>
           </div>
@@ -904,11 +904,15 @@ export default function App() {
         </Suspense>
       )}
 
-      {SkinPerfOverlay && viewMode === 'showcase' && skinPerfStats?.activeSkinId && (
-        <Suspense fallback={null}>
-          <SkinPerfOverlay stats={skinPerfStats} />
-        </Suspense>
-      )}
+      {SkinPerfOverlay &&
+        viewMode === 'showcase' &&
+        skinPerfStats?.activeSkinId &&
+        typeof window !== 'undefined' &&
+        window.location.hash.toLowerCase() === '#skin-debug' && (
+          <Suspense fallback={null}>
+            <SkinPerfOverlay stats={skinPerfStats} />
+          </Suspense>
+        )}
 
       <ShopModal
         open={shopOpen}

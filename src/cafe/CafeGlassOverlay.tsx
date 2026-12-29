@@ -288,9 +288,11 @@ export default function CafeGlassOverlay({
         for (let i = 0; i < gData.length; i++) {
           const fog = gData[i];
           const idx = i * 4;
-          d[idx] = 24;
-          d[idx + 1] = 32;
-          d[idx + 2] = 46;
+          const colFrac = (i % CAFE_PHYSICS.fogGridW) / CAFE_PHYSICS.fogGridW;
+          // Condensation fog borrows warm amber bokeh on left and cool teal/indigo on right
+          d[idx] = Math.round(34 - colFrac * 14);
+          d[idx + 1] = Math.round(30 + colFrac * 6);
+          d[idx + 2] = Math.round(34 + colFrac * 18);
           d[idx + 3] = Math.max(0, Math.min(255, Math.round(fog * baseAlpha * 255)));
         }
         fogCtx.putImageData(fogImg, 0, 0);
@@ -377,9 +379,27 @@ export default function CafeGlassOverlay({
             const sprite = layerSheet[b.variant % layerSheet.length];
             const hPx = baseBeanH * b.scale * BEAN_SPRITE_PAD * (0.86 + layer * 0.14);
             const wPx = hPx * 0.8;
+            const bx = b.x * viewW;
+            const by = b.y * viewH;
+            const speedPx = Math.hypot(b.vx * viewW, b.vy * viewH);
+
+            // Velocity-aligned subtle motion smear along object path when moving quickly
+            if (speedPx > 220) {
+              const streak = Math.min(18, (speedPx - 220) * 0.028);
+              const invS = 1 / speedPx;
+              const backX = -b.vx * viewW * invS * streak;
+              const backY = -b.vy * viewH * invS * streak;
+              ctx.save();
+              ctx.globalAlpha = b.alpha * 0.24;
+              ctx.translate(bx + backX, by + backY);
+              ctx.rotate(b.rot);
+              ctx.drawImage(sprite, -wPx * 0.5, -hPx * 0.5, wPx, hPx);
+              ctx.restore();
+            }
+
             ctx.save();
             ctx.globalAlpha = b.alpha;
-            ctx.translate(b.x * viewW, b.y * viewH);
+            ctx.translate(bx, by);
             ctx.rotate(b.rot);
             ctx.drawImage(sprite, -wPx * 0.5, -hPx * 0.5, wPx, hPx);
             ctx.restore();
@@ -406,7 +426,7 @@ export default function CafeGlassOverlay({
         ctx.restore();
       }
 
-      // 5. Glossy raindrops on glass (meniscus highlight + dark refraction rim)
+      // 5. Refractive raindrops on glass (inverted optical lens bending + dark rim + meniscus highlight)
       const dropVis =
         tState.phase === 'intro_rain'
           ? 1
@@ -430,22 +450,43 @@ export default function CafeGlassOverlay({
 
           ctx.save();
           ctx.globalAlpha = dropVis;
-          ctx.fillStyle = 'rgba(10, 14, 24, 0.24)';
+          // Contact dark refraction shadow & outer lens rim
+          ctx.fillStyle = 'rgba(8, 12, 22, 0.28)';
           ctx.beginPath();
           ctx.ellipse(px, py + 1.2, rPx, rPx * stretchY, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle =
-            i % 3 === 0
-              ? 'rgba(255, 198, 128, 0.42)'
-              : i % 3 === 1
-              ? 'rgba(94, 234, 212, 0.36)'
-              : 'rgba(255, 255, 255, 0.34)';
+          // Bent bokeh interior (curved spherical drop flips upper/lower window lights)
+          const refrGrad = ctx.createLinearGradient(
+            px,
+            py - rPx * stretchY,
+            px,
+            py + rPx * stretchY
+          );
+          if (i % 3 === 0) {
+            refrGrad.addColorStop(0, 'rgba(18, 34, 48, 0.45)');
+            refrGrad.addColorStop(0.55, 'rgba(245, 178, 92, 0.34)');
+            refrGrad.addColorStop(1, 'rgba(255, 222, 168, 0.62)');
+          } else if (i % 3 === 1) {
+            refrGrad.addColorStop(0, 'rgba(28, 18, 36, 0.45)');
+            refrGrad.addColorStop(0.55, 'rgba(45, 212, 191, 0.32)');
+            refrGrad.addColorStop(1, 'rgba(164, 246, 236, 0.56)');
+          } else {
+            refrGrad.addColorStop(0, 'rgba(18, 22, 34, 0.45)');
+            refrGrad.addColorStop(0.6, 'rgba(244, 114, 182, 0.28)');
+            refrGrad.addColorStop(1, 'rgba(255, 244, 250, 0.56)');
+          }
+          ctx.fillStyle = refrGrad;
           ctx.beginPath();
-          ctx.ellipse(px, py + rPx * 0.32, rPx * 0.56, rPx * 0.42, 0, 0, Math.PI * 2);
+          ctx.ellipse(px, py, rPx * 0.9, rPx * stretchY * 0.9, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+
+          // Crisp convex highlight glinting from top-left lamp angle
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
           ctx.beginPath();
           ctx.arc(px - rPx * 0.28, py - rPx * 0.32, Math.max(0.8, rPx * 0.22), 0, Math.PI * 2);
           ctx.fill();

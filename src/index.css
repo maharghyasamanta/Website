@@ -188,8 +188,8 @@ body.coffee-theme {
 .nocturne-top-veil {
   background: linear-gradient(
     180deg,
-    rgba(6, 9, 14, 0.52) 0%,
-    rgba(6, 9, 14, 0.16) 65%,
+    rgba(6, 9, 14, 0.66) 0%,
+    rgba(6, 9, 14, 0.34) 72%,
     rgba(6, 9, 14, 0) 100%
   );
 }

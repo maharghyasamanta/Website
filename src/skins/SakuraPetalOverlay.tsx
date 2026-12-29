@@ -214,13 +214,26 @@ export default function SakuraPetalOverlay({
         const tumble = Math.cos(elapsedSec * Math.PI * 2 * p.tiltFreqHz + p.tiltPhase);
         const scaleX = p.variant === 3 ? 0.72 + 0.28 * Math.abs(tumble) : 0.28 + 0.72 * Math.abs(tumble);
         const scaleY = p.variant === 3 ? 0.85 + 0.15 * Math.sin(p.flutterPhase + elapsedSec * 1.4) : 1.0;
+        const drawS = p.sizePx * 1.15;
+
+        const spd = Math.hypot(p.vx, p.vy);
+        if (spd > 155) {
+          const lag = Math.min(10, (spd - 155) * 0.055);
+          const invS = 1 / spd;
+          ctx.save();
+          ctx.globalAlpha = p.opacity * 0.24;
+          ctx.translate(p.x - p.vx * invS * lag, p.y - p.vy * invS * lag);
+          ctx.rotate(p.angle);
+          ctx.scale(scaleX, scaleY);
+          ctx.drawImage(sprite, -drawS * 0.5, -drawS * 0.5, drawS, drawS);
+          ctx.restore();
+        }
 
         ctx.save();
         ctx.globalAlpha = p.opacity;
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
         ctx.scale(scaleX, scaleY);
-        const drawS = p.sizePx * 1.15;
         ctx.drawImage(sprite, -drawS * 0.5, -drawS * 0.5, drawS, drawS);
         ctx.restore();
       }

@@ -23,6 +23,7 @@ import type { NagpurController } from '../nagpur/NagpurController';
 import type { RoastController } from '../roast/RoastController';
 import type { CafeController } from '../cafe/CafeController';
 import type { RoastCanAnchor } from '../roast/simulation';
+import { createBackdropPMREM, type BackdropEnvHandle, type SkinBackdropEnvKind } from '../three/skinEnvMaps';
 import { importWithRetry } from '../utils/lazyRetry';
 import type { CalloutFrameUpdater } from './IngredientCalloutOverlay';
 import {
@@ -776,6 +777,14 @@ export default function SodaSceneCanvas({
     const baseEnvMap = envTarget.texture;
     scene.environment = baseEnvMap;
     pmremGenerator.dispose();
+
+    const backdropEnvCache: Partial<Record<SkinBackdropEnvKind, BackdropEnvHandle>> = {};
+    const getBackdropEnvTex = (kind: SkinBackdropEnvKind): THREE.Texture => {
+      if (!backdropEnvCache[kind]) {
+        backdropEnvCache[kind] = createBackdropPMREM(renderer, kind);
+      }
+      return backdropEnvCache[kind]!.texture;
+    };
 
     // 3. Balanced 4-Point Studio Lighting Rig (muted automatically while Violet Bloom studio rig is active)
     const hemiLight = new THREE.HemisphereLight(0xe0f7ff, 0x16382f, 0.78);
@@ -2691,6 +2700,7 @@ export default function SodaSceneCanvas({
       const gl = renderer.getContext() as WebGL2RenderingContext;
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
+      const pollStartedMs = performance.now();
       const poll = () => {
         if (disposed) {
           if (sync) gl.deleteSync(sync);
@@ -2698,7 +2708,7 @@ export default function SodaSceneCanvas({
           return;
         }
         const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (state === gl.UNSIGNALED) {
+        if (state === gl.UNSIGNALED && performance.now() - pollStartedMs < 400) {
           frameId = window.setTimeout(poll, 8);
         } else {
           if (sync) gl.deleteSync(sync);
@@ -3639,6 +3649,8 @@ export default function SodaSceneCanvas({
       nagpurCtrl?.setActiveItem(nagpurSkinEquipped ? CAMPA_ORANGE_FLAVOR_ID : '__off__');
       const nagpurActiveNow = nagpurSkinEquipped && Boolean(nagpurCtrl);
       if (nagpurActiveNow) {
+        const nagpurEnv = getBackdropEnvTex('nagpur');
+        if (scene.environment !== nagpurEnv) scene.environment = nagpurEnv;
         for (let i = 0; i < baseLights.length; i++) {
           baseLights[i].visible = false;
         }
@@ -3698,6 +3710,8 @@ export default function SodaSceneCanvas({
       }
       const roastActiveNow = roastSkinEquipped && Boolean(roastCtrl);
       if (roastActiveNow) {
+        const roastEnv = getBackdropEnvTex('roast');
+        if (scene.environment !== roastEnv) scene.environment = roastEnv;
         roastCtrl!.update(dt);
         const dim = roastCtrl!.getEspressoDim();
         const lightScale = 1 - dim * 0.72;
@@ -3746,6 +3760,8 @@ export default function SodaSceneCanvas({
       const cafeActiveNow = cafeSkinEquipped && Boolean(cafeCtrl);
       if (cafeSkinEquipped) {
         if (cafeActiveNow) {
+          const cafeEnv = getBackdropEnvTex('cafe');
+          if (scene.environment !== cafeEnv) scene.environment = cafeEnv;
           if (!prevCafeActiveNow) wakeRender(2800);
           cafeCtrl!.update(dt);
           const dimScale = cafeCtrl!.getLightDimScale();
@@ -3798,6 +3814,10 @@ export default function SodaSceneCanvas({
       }
       prevCafeActiveNow = cafeActiveNow;
 
+      if (!studioActiveNow && !nagpurActiveNow && !roastActiveNow && !cafeActiveNow && scene.environment !== baseEnvMap) {
+        scene.environment = baseEnvMap;
+      }
+
       if (!renderedByStudio) {
         renderer.render(scene, camera);
       }
@@ -3845,7 +3865,9 @@ export default function SodaSceneCanvas({
           Boolean(campaStudio?.isFadingOut()) ||
           (nagpurSkinEquipped && nagpurLoading && !nagpurCtrl) ||
           Boolean(nagpurCtrl?.isExiting()) ||
+          Boolean(nagpurCtrl?.isIntroOrTransition()) ||
           (roastSkinEquipped && roastLoading && !roastCtrl) ||
+          Boolean(roastCtrl?.isIntroOrTransition()) ||
           (cafeSkinEquipped && cafeLoading && !cafeCtrl) ||
           Boolean(cafeCtrl?.isIntroOrTransition()) ||
           Math.abs(st.explodedValue - (st.exploded ? 1 : 0)) > 0.005 ||
@@ -3902,6 +3924,9 @@ export default function SodaSceneCanvas({
       roastCtrl = null;
       cafeCtrl?.dispose();
       cafeCtrl = null;
+      for (const h of Object.values(backdropEnvCache)) {
+        h?.dispose();
+      }
       if (studioControllerRef) studioControllerRef.current = null;
       onCanvasReadyRef.current?.(null);
       controls.dispose();

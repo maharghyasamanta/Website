@@ -282,3 +282,29 @@ test('Reduced motion skips intro immediately and freezes hero simulation', () =>
   hero.step(1.0, true);
   assert.equal(hero.steam[0].y, beforeY, 'reduced motion must hold a still scene');
 });
+
+test('Poured espresso conserves liquid volume (reservoir + cup = 1) and hero beans clear can & cup', () => {
+  const hero = new CafeHeroSimulation('coffee', 555);
+  const startCup = hero.cupFillLevel;
+  const startRes = hero.reservoirLevel;
+  assert.ok(Math.abs(startCup + startRes - 1.0) < 1e-6);
+
+  // Step 3.0s into active pour: cup rises while portafilter reservoir drains by exact equal volume
+  for (let i = 0; i < 60; i++) {
+    hero.step(0.05, false);
+    assert.ok(
+      Math.abs(hero.cupFillLevel + hero.reservoirLevel - 1.0) < 1e-6,
+      'poured espresso must conserve volume between reservoir and cup'
+    );
+    for (const b of hero.heroBeans) {
+      assert.ok(Math.abs(b.xM) >= 0.04, 'bean must never intersect can wall');
+      if (b.yM < 0.044) {
+        assert.ok(Math.abs(b.xM - 0.083) >= 0.027, 'bean must never pass through espresso cup');
+      }
+      assert.ok(b.yM <= 0.22, 'damped bean bounce must never exceed release height');
+    }
+  }
+  assert.ok(hero.cupFillLevel > startCup + 0.2, 'cup must visibly fill during extraction');
+  assert.ok(hero.reservoirLevel < startRes - 0.2, 'reservoir must visibly drain by equal amount');
+});
+

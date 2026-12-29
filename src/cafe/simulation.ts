@@ -959,6 +959,10 @@ export class CafeHeroSimulation {
   fizz: CafeFizzPearl[] = [];
   heroBeans: CafeDroppingBean[] = [];
   pourFlowPhase = 0;
+  /** Conserved poured liquid state: drains reservoirLevel (1->0) as cupFillLevel fills (0->1). */
+  cupFillLevel = 0.25;
+  reservoirLevel = 0.75;
+  private shotCycleSec = 0;
   private rng: () => number;
   private accumSec = 0;
   private timeSec = 0;
@@ -972,14 +976,19 @@ export class CafeHeroSimulation {
   }
 
   private spawnDroppingBean(b: CafeDroppingBean, staggeredCooldown: number): void {
-    const side: -1 | 1 = this.rng() < 0.52 ? -1 : 1;
+    // Keep away from both can center (|x| < 0.042 m) and espresso cup/saucer (~0.056..0.112 m right)
+    const side: -1 | 1 = this.rng() < 0.62 ? -1 : 1;
     b.side = side;
-    // Always land clear of can radius (~0.028 m + clearance)
-    b.xM = side * (0.044 + this.rng() * 0.042);
+    b.xM =
+      side < 0
+        ? -(0.044 + this.rng() * 0.044)
+        : this.rng() < 0.45
+        ? 0.042 + this.rng() * 0.011
+        : 0.114 + this.rng() * 0.022;
     b.yM = 0.165 + this.rng() * 0.045;
     b.zM = 0.01 + (this.rng() - 0.5) * 0.032;
-    b.vxM = side * (0.012 + this.rng() * 0.018);
-    b.vyM = -0.05 - this.rng() * 0.08;
+    b.vxM = side * (0.010 + this.rng() * 0.014);
+    b.vyM = -0.04 - this.rng() * 0.06;
     b.rotX = this.rng() * Math.PI * 2;
     b.rotY = this.rng() * Math.PI * 2;
     b.rotZ = this.rng() * Math.PI * 2;
@@ -990,6 +999,10 @@ export class CafeHeroSimulation {
   }
 
   private initPools(): void {
+    this.cupFillLevel = 0.25;
+    this.reservoirLevel = 0.75;
+    this.shotCycleSec = 0;
+
     this.steam = Array.from({ length: CAFE_PHYSICS.cupSteamCount }, (_, i) => ({
       x: (this.rng() - 0.5) * 0.025,
       y: (i / CAFE_PHYSICS.cupSteamCount) * 0.14,
@@ -1070,6 +1083,20 @@ export class CafeHeroSimulation {
     this.timeSec += dt;
     this.pourFlowPhase += dt * 1.85;
 
+    // Poured liquid volume conservation: 0..6.5 s fills cup while draining portafilter reservoir,
+    // 6.5..9.0 s holds full steaming shot, then resets for next fresh extraction cycle
+    this.shotCycleSec = (this.shotCycleSec + dt) % 9.0;
+    if (this.shotCycleSec < 6.5) {
+      const fillFrac = clamp01(this.shotCycleSec / 6.5);
+      this.cupFillLevel = 0.20 + fillFrac * 0.80;
+    } else if (this.shotCycleSec < 8.4) {
+      this.cupFillLevel = 1.0;
+    } else {
+      const resetBlend = clamp01((this.shotCycleSec - 8.4) / 0.6);
+      this.cupFillLevel = 1.0 - resetBlend * 0.80;
+    }
+    this.reservoirLevel = clamp01(1.0 - this.cupFillLevel);
+
     // 1. Steam rises with buoyancy & gentle curl noise, cooling and fading
     for (let i = 0; i < this.steam.length; i++) {
       const s = this.steam[i];
@@ -1118,7 +1145,7 @@ export class CafeHeroSimulation {
       f.life += dt;
       f.y += f.vy * dt;
       f.x += Math.sin(this.timeSec * 2.6 + f.phase) * 0.006 * dt;
-      if (f.life >= f.maxLife || f.y > 0.22) {
+      if (f.life >= f.maxLife || f.y > 0.188) {
         f.life = 0;
         f.x = (this.rng() - 0.5) * 0.026;
         f.y = 0.132;
@@ -1126,8 +1153,10 @@ export class CafeHeroSimulation {
       }
     }
 
-    // 4. Slow hero beans falling onto counter bed beside the can (gravity 9.81 m/s^2 + bounce)
+    // 4. Roasted beans falling onto counter bed beside the can (true SI 9.81 m/s^2 gravity + quadratic drag + damped bounce)
     const floorYM = 0.005;
+    const beanMassKg = 0.00014;
+    const dragFactor = 0.5 * 1.225 * 0.85 * 0.000045; // 0.5 * rho * cd * area
     for (let i = 0; i < this.heroBeans.length; i++) {
       const b = this.heroBeans[i];
       if (b.cooldownSec > 0) {
@@ -1135,24 +1164,35 @@ export class CafeHeroSimulation {
         continue;
       }
       if (b.yM > floorYM || Math.abs(b.vyM) > 0.015) {
-        // Real gravity (softened slightly for commercial hero weight readability)
-        b.vyM -= CAFE_PHYSICS.gravityMs2 * 0.28 * dt;
+        const spd = Math.hypot(b.vxM, b.vyM);
+        const qDrag = (dragFactor * spd) / beanMassKg;
+        b.vxM += (-qDrag * b.vxM) * dt;
+        b.vyM += (-CAFE_PHYSICS.gravityMs2 - qDrag * b.vyM) * dt;
         b.xM += b.vxM * dt;
         b.yM += b.vyM * dt;
         b.rotX += b.angVel * dt;
         b.rotZ += b.angVel * 0.65 * dt;
 
-        // Smooth can-clearance steering force so no bean ever clips into the can or label
-        const minClearM = 0.04;
-        if (Math.abs(b.xM) < minClearM) {
-          b.xM = (b.xM >= 0 ? 1 : -1) * minClearM;
-          b.vxM = (b.xM >= 0 ? 1 : -1) * Math.max(0.02, Math.abs(b.vxM));
+        // Solid collision clearance around can (|x| >= 0.04 m) AND cup/saucer (~0.056..0.110 m)
+        const minCanClearM = 0.041;
+        if (Math.abs(b.xM) < minCanClearM) {
+          const s = b.xM >= 0 ? 1 : -1;
+          b.xM = s * minCanClearM;
+          b.vxM = s * Math.max(0.018, Math.abs(b.vxM) * 0.45);
+        }
+        const cupCenterXM = 0.083;
+        const cupRadiusM = 0.028;
+        if (b.yM < 0.045 && Math.abs(b.xM - cupCenterXM) < cupRadiusM) {
+          const s = b.xM >= cupCenterXM ? 1 : -1;
+          b.xM = cupCenterXM + s * cupRadiusM;
+          b.vxM = s * Math.max(0.018, Math.abs(b.vxM) * 0.45);
         }
 
         if (b.yM <= floorYM) {
           b.yM = floorYM;
           if (Math.abs(b.vyM) > 0.04) {
-            b.vyM = -b.vyM * 0.34;
+            // Inelastic collision loses energy (e = 0.32 < 1 -> never bounces higher than dropped)
+            b.vyM = -b.vyM * 0.32;
             b.vxM *= 0.65;
             b.angVel *= 0.55;
           } else {

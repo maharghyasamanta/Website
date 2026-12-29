@@ -128,6 +128,19 @@ export class RoastController {
     return this.active && Boolean(this.rig);
   }
 
+  isIntroOrTransition(): boolean {
+    if (!this.active) return false;
+    const p = this.timeline.getState().phase;
+    return (
+      p === 'rain' ||
+      p === 'fill' ||
+      p === 'vortex' ||
+      p === 'pour' ||
+      p === 'finish' ||
+      p === 'outro'
+    );
+  }
+
   getCanShake(): { rotZ: number; posY: number } {
     if (!this.active) return { rotZ: 0, posY: 0 };
     const st = this.timeline.getState();

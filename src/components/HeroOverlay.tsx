@@ -498,6 +498,15 @@ export default function HeroOverlay({
         e.preventDefault();
         stepNonWrapping(-1);
       } else if (e.key === ' ' && target === document.body) {
+        const ds = document.body.dataset;
+        const inSkinIntro =
+          (ds.nagpurActive === 'true' && ds.nagpurPhase === 'intro') ||
+          (ds.cafeActive === 'true' && (ds.cafePhase ?? '').startsWith('intro')) ||
+          (ds.roastActive === 'true' &&
+            ds.roastPhase !== 'hero' &&
+            ds.roastPhase !== 'outro' &&
+            ds.roastPhase !== 'idle');
+        if (inSkinIntro) return;
         e.preventDefault();
         stepNonWrapping(1);
       }
@@ -653,7 +662,7 @@ export default function HeroOverlay({
           onClick={onToggleExploded}
           data-testid="ingredient-ballet-btn"
           aria-pressed={exploded}
-          className="pointer-events-auto group inline-flex items-center gap-2 sm:gap-2.5 border-b border-[#cf9e61]/55 pb-1 text-[9.5px] sm:text-[10.5px] font-archivo font-bold tracking-[0.15em] sm:tracking-[0.22em] uppercase text-white/85 hover:text-white hover:border-[#e8be84] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c]"
+          className="pointer-events-auto group inline-flex items-center gap-2 sm:gap-2.5 rounded-sm bg-black/38 px-3 py-1 border-b border-[#cf9e61]/65 text-[9.5px] sm:text-[10.5px] font-archivo font-bold tracking-[0.15em] sm:tracking-[0.22em] uppercase text-white/92 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)] hover:text-white hover:border-[#e8be84] transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9a86c]"
         >
           <span className="text-[#e8be84]">
             {String(currentIndex + 1).padStart(2, '0')}
