@@ -23,6 +23,9 @@ export const CAMPA_ORANGE_FLAVOR_ID = 'campaOrange';
 /** Equippable HOLO skin id for Campa Orange */
 export const NAGPUR_SUNRISE_SKIN_ID = 'campa-orange-nagpur-sunrise';
 
+/** Second equippable HOLO skin id for Campa Orange */
+export const ORCHARD_STORM_SKIN_ID = 'campa-orange-orchard-storm';
+
 /** Target flavor id for Paper Boat Zero Sparkling Coffee read verbatim from src/data/flavors.ts */
 export const COFFEE_FLAVOR_ID = 'coffee';
 

@@ -12,6 +12,7 @@ import {
   COFFEE_FLAVOR_ID,
   MIDNIGHT_CAFE_SKIN_ID,
   NAGPUR_SUNRISE_SKIN_ID,
+  ORCHARD_STORM_SKIN_ID,
   ROAST_VORTEX_SKIN_ID,
   ZERO_LIME_FLAVOR_ID,
   type SkinPerfSnapshot,
@@ -20,6 +21,10 @@ import type { ItemSkinManager } from '../skins/skinManager';
 import { STAR_SKY_TIMING, evaluateStarSkyAlpha } from '../skins/screenOverlayMath';
 import type { CampaStudioController, StudioStatusSnapshot } from '../studio/StudioController';
 import type { NagpurController } from '../nagpur/NagpurController';
+import type {
+  OrchardStormController,
+  OrchardStatusSnapshot,
+} from '../orchardStorm/OrchardStormController';
 import type { RoastController } from '../roast/RoastController';
 import type { CafeController } from '../cafe/CafeController';
 import type { RoastCanAnchor } from '../roast/simulation';
@@ -151,6 +156,11 @@ export interface SodaSceneProps {
   studioControllerRef?: MutableRefObject<CampaStudioController | null>;
   onStudioStatus?: (status: StudioStatusSnapshot | null) => void;
   onNagpurDuskAlpha?: (alpha: number) => void;
+  orchardApplyToken?: number;
+  orchardControllerRef?: MutableRefObject<OrchardStormController | null>;
+  onOrchardUiAlpha?: (alpha: number) => void;
+  onOrchardSunsetAlpha?: (alpha: number) => void;
+  onOrchardStatus?: (status: OrchardStatusSnapshot | null) => void;
   roastApplyToken?: number;
   roastCanAnchorRef?: MutableRefObject<RoastCanAnchor>;
   onRoastDuskAlpha?: (alpha: number) => void;
@@ -292,6 +302,11 @@ export default function SodaSceneCanvas({
   studioControllerRef,
   onStudioStatus,
   onNagpurDuskAlpha,
+  orchardApplyToken = 0,
+  orchardControllerRef,
+  onOrchardUiAlpha,
+  onOrchardSunsetAlpha,
+  onOrchardStatus,
   roastApplyToken = 0,
   roastCanAnchorRef,
   onRoastDuskAlpha,
@@ -311,6 +326,12 @@ export default function SodaSceneCanvas({
   onStudioStatusRef.current = onStudioStatus;
   const onNagpurDuskAlphaRef = useRef(onNagpurDuskAlpha);
   onNagpurDuskAlphaRef.current = onNagpurDuskAlpha;
+  const onOrchardUiAlphaRef = useRef(onOrchardUiAlpha);
+  onOrchardUiAlphaRef.current = onOrchardUiAlpha;
+  const onOrchardSunsetAlphaRef = useRef(onOrchardSunsetAlpha);
+  onOrchardSunsetAlphaRef.current = onOrchardSunsetAlpha;
+  const onOrchardStatusRef = useRef(onOrchardStatus);
+  onOrchardStatusRef.current = onOrchardStatus;
   const roastCanAnchorRefRef = useRef(roastCanAnchorRef);
   roastCanAnchorRefRef.current = roastCanAnchorRef;
   const onRoastDuskAlphaRef = useRef(onRoastDuskAlpha);
@@ -334,6 +355,7 @@ export default function SodaSceneCanvas({
     botanicalsEnabled,
     reduceEffects,
     activeSkins: activeSkins ?? {},
+    orchardApplyToken,
     roastApplyToken,
     cafeApplyToken,
     overlayOpen,
@@ -349,6 +371,7 @@ export default function SodaSceneCanvas({
   stateRef.current.botanicalsEnabled = botanicalsEnabled;
   stateRef.current.reduceEffects = reduceEffects;
   stateRef.current.activeSkins = activeSkins ?? {};
+  stateRef.current.orchardApplyToken = orchardApplyToken;
   stateRef.current.roastApplyToken = roastApplyToken;
   stateRef.current.cafeApplyToken = cafeApplyToken;
   stateRef.current.overlayOpen = overlayOpen;
@@ -1027,6 +1050,76 @@ export default function SodaSceneCanvas({
           nagpurLoading = false;
         });
     };
+
+    let orchardCtrl: OrchardStormController | null = null;
+    let orchardLoading = false;
+    let prevOrchardActiveNow = false;
+    const isOrchardStormEquipped = () =>
+      stateRef.current.flavor === CAMPA_ORANGE_FLAVOR_ID &&
+      stateRef.current.activeSkins[CAMPA_ORANGE_FLAVOR_ID] === ORCHARD_STORM_SKIN_ID;
+    const ensureOrchard = () => {
+      if (orchardCtrl || orchardLoading || disposed) return;
+      orchardLoading = true;
+      void importWithRetry(() => import('../orchardStorm/OrchardStormController'), 2, 250)
+        .then((mod) => {
+          if (disposed) return;
+          const dprNow = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+          const initRect = container.getBoundingClientRect();
+          orchardCtrl = new mod.OrchardStormController({
+            renderer,
+            scene,
+            camera,
+            canRoot: campaOrangeRig.root,
+            pullTabMesh: campaOrangeRig.pullTab,
+            isSoftwareGl,
+            width: Math.max(1, Math.round(initRect.width) || width),
+            height: Math.max(1, Math.round(initRect.height) || height),
+            dpr: dprNow,
+            reducedMotion: stateRef.current.reduceEffects,
+            wordmarkTexture: posterTextures.campaOrange,
+            onUiReturnAlpha: (alpha) => {
+              onOrchardUiAlphaRef.current?.(alpha);
+            },
+            onSunsetTextAlpha: (alpha) => {
+              onOrchardSunsetAlphaRef.current?.(alpha);
+            },
+            onStatus: (st) => {
+              onOrchardStatusRef.current?.(st);
+            },
+            onAssetReady: () => {
+              wakeRender(450);
+            },
+          });
+          if (orchardControllerRef) orchardControllerRef.current = orchardCtrl;
+          orchardCtrl.setState(
+            isOrchardStormEquipped() ? CAMPA_ORANGE_FLAVOR_ID : '__off__',
+            stateRef.current.orchardApplyToken
+          );
+          if (import.meta.env.DEV && typeof window !== 'undefined') {
+            (
+              window as unknown as {
+                __orchardSeek?: (t: number | null) => void;
+              }
+            ).__orchardSeek = (tSec: number | null) => {
+              if (!orchardCtrl) return;
+              if (tSec === null) {
+                orchardCtrl.setPaused(false);
+                wakeRender(3600);
+                return;
+              }
+              const asp = viewW / Math.max(1, viewH);
+              orchardCtrl.setPaused(true);
+              orchardCtrl.seekForTest(tSec, getCamZ(asp, stateRef.current.tableView));
+              renderer.render(scene, camera);
+            };
+          }
+          wakeRender(3600);
+        })
+        .catch((err) => {
+          console.warn('[OrchardStorm] unavailable after retry:', err);
+          orchardLoading = false;
+        });
+    };
     const campaRig = createCampaBottleRig(
       campaLabelTex,
       colaFoamTex,
@@ -1694,6 +1787,9 @@ export default function SodaSceneCanvas({
         nagpurCtrl.setPointerParallax(pointer.x * 2, -pointer.y * 2);
         nagpurCtrl.recordInput(false);
       }
+      if (isOrchardStormEquipped() && orchardCtrl) {
+        orchardCtrl.recordInput(false);
+      }
       if (isRoastVortexEquipped() && roastCtrl) {
         roastCtrl.recordInput(false);
       }
@@ -1724,6 +1820,9 @@ export default function SodaSceneCanvas({
       if (nagpurCtrl?.recordInput(true)) {
         wakeRender(1600);
       }
+      if (orchardCtrl?.recordInput(true)) {
+        wakeRender(2000);
+      }
       if (roastCtrl?.recordInput(true)) {
         wakeRender(1600);
       }
@@ -1738,6 +1837,9 @@ export default function SodaSceneCanvas({
       }
       if (nagpurCtrl?.recordInput(true)) {
         wakeRender(1600);
+      }
+      if (orchardCtrl?.recordInput(true)) {
+        wakeRender(2000);
       }
       if (roastCtrl?.recordInput(true)) {
         wakeRender(1600);
@@ -1980,6 +2082,7 @@ export default function SodaSceneCanvas({
       const safeDpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
       campaStudio?.resize(viewW, viewH, safeDpr);
       nagpurCtrl?.resize(viewW, viewH, safeDpr);
+      orchardCtrl?.resize(viewW, viewH, safeDpr);
       controls.update();
       updateRoastCanAnchor();
       if (isSoftwareGl) {
@@ -2005,6 +2108,7 @@ export default function SodaSceneCanvas({
               }
               isStageVisible = nextVis;
               nagpurCtrl?.setPaused(document.hidden || !isStageVisible);
+              orchardCtrl?.setPaused(document.hidden || !isStageVisible);
               roastCtrl?.setPaused(document.hidden || !isStageVisible);
               cafeCtrl?.setPaused(document.hidden || !isStageVisible);
             },
@@ -2015,6 +2119,7 @@ export default function SodaSceneCanvas({
 
     const handleVisibilityChange = () => {
       nagpurCtrl?.setPaused(document.hidden || !isStageVisible);
+      orchardCtrl?.setPaused(document.hidden || !isStageVisible);
       roastCtrl?.setPaused(document.hidden || !isStageVisible);
       cafeCtrl?.setPaused(document.hidden || !isStageVisible);
       if (!document.hidden) {
@@ -2035,6 +2140,7 @@ export default function SodaSceneCanvas({
       });
       campaStudio?.handleContextRestored();
       nagpurCtrl?.handleContextRestored();
+      orchardCtrl?.handleContextRestored();
       roastCtrl?.handleContextRestored();
       cafeCtrl?.handleContextRestored();
       portraitsGenerated = false;
@@ -2415,6 +2521,12 @@ export default function SodaSceneCanvas({
         stateRef.current.activeSkins[CAMPA_ORANGE_FLAVOR_ID] === NAGPUR_SUNRISE_SKIN_ID
       ) {
         ensureNagpur();
+      }
+      if (
+        nextFlavor === CAMPA_ORANGE_FLAVOR_ID &&
+        stateRef.current.activeSkins[CAMPA_ORANGE_FLAVOR_ID] === ORCHARD_STORM_SKIN_ID
+      ) {
+        ensureOrchard();
       }
       if (reducedMotion) {
         turnState.active = false;
@@ -3814,11 +3926,108 @@ export default function SodaSceneCanvas({
       }
       prevCafeActiveNow = cafeActiveNow;
 
-      if (!studioActiveNow && !nagpurActiveNow && !roastActiveNow && !cafeActiveNow && scene.environment !== baseEnvMap) {
+      const orchardSkinEquipped =
+        st.flavor === CAMPA_ORANGE_FLAVOR_ID &&
+        st.activeSkins[CAMPA_ORANGE_FLAVOR_ID] === ORCHARD_STORM_SKIN_ID;
+      if (orchardSkinEquipped) {
+        ensureOrchard();
+      }
+      orchardCtrl?.setReducedMotion(st.reduceEffects);
+      orchardCtrl?.setState(
+        orchardSkinEquipped ? CAMPA_ORANGE_FLAVOR_ID : '__off__',
+        st.orchardApplyToken
+      );
+      const orchardActiveNow = orchardSkinEquipped && Boolean(orchardCtrl);
+      let renderedByOrchard = false;
+      const aspNow = viewW / Math.max(1, viewH);
+      const baseOrchardCamZ = getCamZ(aspNow, st.tableView);
+      if (orchardActiveNow) {
+        const orchardEnv = getBackdropEnvTex('orchard');
+        if (scene.environment !== orchardEnv) scene.environment = orchardEnv;
+        for (let i = 0; i < baseLights.length; i++) {
+          baseLights[i].visible = false;
+        }
+        tableRig.setVisible(false);
+        leavesBGGroup.visible = false;
+        berriesFGGroup.visible = false;
+        berriesBGGroup.visible = false;
+        bubblesInstanced.visible = false;
+        bgUniforms.uRayIntensity.value = 0;
+        bgUniforms.uMistStrength.value = 0;
+        bgUniforms.uPosterOpacity.value = 0;
+        for (const k of Object.keys(itemPivots) as FlavorId[]) {
+          if (k !== CAMPA_ORANGE_FLAVOR_ID) itemPivots[k].visible = false;
+        }
+        for (let i = 0; i < campaCanHibiscusStates.length; i++) {
+          campaCanHibiscusStates[i].group.visible = false;
+        }
+        for (let i = 0; i < coffeeFlowerStates.length; i++) {
+          coffeeFlowerStates[i].group.visible = false;
+        }
+        // Seat Campa Orange flush atop Orchard Storm's timber tabletop at y = -1.15
+        const orangePivot = itemPivots[CAMPA_ORANGE_FLAVOR_ID];
+        orangePivot.visible = true;
+        orangePivot.position.set(0, 0.07, 0);
+        orangePivot.rotation.set(0, 0, 0);
+        orangePivot.scale.setScalar(0.86);
+
+        const wasInIntro = orchardCtrl!.isIntroActive();
+        const oRes = orchardCtrl!.update(isSoftwareGl ? rawDtSec : dt, rawDtSec * 1000, baseOrchardCamZ);
+        renderedByOrchard = oRes.renderedByComposer;
+        campaOrangeRig.root.rotation.y += oRes.canExtraYawRad;
+        if (!oRes.overrideCamera && wasInIntro) {
+          // Seamless 10.0 s camera handoff into OrbitControls without any snap or jump
+          camera.position.set(0, 0.015, baseOrchardCamZ);
+          controls.target.set(0, 0.01, 0);
+          camera.fov = 35;
+          camera.updateProjectionMatrix();
+          controls.update();
+        }
+      } else {
+        if (orchardCtrl?.isExiting()) {
+          orchardCtrl.update(dt, dt * 1000, baseOrchardCamZ);
+        }
+        if (prevOrchardActiveNow) {
+          for (let i = 0; i < baseLights.length; i++) {
+            baseLights[i].visible = !studioActiveNow && !nagpurActiveNow;
+            baseLights[i].intensity = baseLightIntensities[i];
+          }
+          if (!nagpurActiveNow && !studioActiveNow) {
+            tableRig.setVisible(st.tableBlend > 0.02);
+          }
+          controls.target.copy(getCamTarget(st.tableView));
+          camera.fov = st.tableView ? 36 : 32;
+          camera.updateProjectionMatrix();
+          controls.update();
+          syncCarouselScene(
+            turnState.currentAngle,
+            st.flavor,
+            st.tableBlend,
+            st.explodedValue,
+            0,
+            turnState.progress,
+            turnState.active,
+            1
+          );
+          onOrchardUiAlphaRef.current?.(1);
+          onOrchardSunsetAlphaRef.current?.(0);
+          onOrchardStatusRef.current?.(null);
+        }
+      }
+      prevOrchardActiveNow = orchardActiveNow;
+
+      if (
+        !studioActiveNow &&
+        !nagpurActiveNow &&
+        !orchardActiveNow &&
+        !roastActiveNow &&
+        !cafeActiveNow &&
+        scene.environment !== baseEnvMap
+      ) {
         scene.environment = baseEnvMap;
       }
 
-      if (!renderedByStudio) {
+      if (!renderedByStudio && !renderedByOrchard) {
         renderer.render(scene, camera);
       }
 
@@ -3866,6 +4075,9 @@ export default function SodaSceneCanvas({
           (nagpurSkinEquipped && nagpurLoading && !nagpurCtrl) ||
           Boolean(nagpurCtrl?.isExiting()) ||
           Boolean(nagpurCtrl?.isIntroOrTransition()) ||
+          (orchardSkinEquipped && orchardLoading && !orchardCtrl) ||
+          Boolean(orchardCtrl?.isExiting()) ||
+          Boolean(orchardCtrl?.isIntroOrTransition()) ||
           (roastSkinEquipped && roastLoading && !roastCtrl) ||
           Boolean(roastCtrl?.isIntroOrTransition()) ||
           (cafeSkinEquipped && cafeLoading && !cafeCtrl) ||
@@ -3920,6 +4132,12 @@ export default function SodaSceneCanvas({
       campaStudio = null;
       nagpurCtrl?.dispose();
       nagpurCtrl = null;
+      orchardCtrl?.dispose();
+      orchardCtrl = null;
+      if (orchardControllerRef) orchardControllerRef.current = null;
+      if (import.meta.env.DEV && typeof window !== 'undefined') {
+        delete (window as unknown as { __orchardSeek?: unknown }).__orchardSeek;
+      }
       roastCtrl?.dispose();
       roastCtrl = null;
       cafeCtrl?.dispose();
@@ -4054,7 +4272,7 @@ export default function SodaSceneCanvas({
 
   useEffect(() => {
     sceneHooksRef.current?.wakeRender(1600);
-  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode, activeSkins, roastApplyToken, cafeApplyToken]);
+  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode, activeSkins, orchardApplyToken, roastApplyToken, cafeApplyToken]);
 
   useEffect(() => {
     if (skinCartPulseSignal !== lastSkinCartPulseRef.current) {

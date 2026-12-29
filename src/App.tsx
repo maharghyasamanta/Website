@@ -29,6 +29,7 @@ import {
   COFFEE_FLAVOR_ID,
   MIDNIGHT_CAFE_SKIN_ID,
   NAGPUR_SUNRISE_SKIN_ID,
+  ORCHARD_STORM_SKIN_ID,
   ROAST_VORTEX_SKIN_ID,
   ZERO_LIME_FLAVOR_ID,
   getCatalogById,
@@ -39,6 +40,7 @@ import {
   writeEquippedSkinId,
   type SkinPerfSnapshot,
 } from './skins/catalog';
+import type { OrchardStormController } from './orchardStorm/OrchardStormController';
 import { createDefaultCanAnchor, type RoastCanAnchor } from './roast/simulation';
 import { createCardCanThumbnailDataUrl } from './three/proceduralTextures';
 
@@ -191,6 +193,11 @@ export default function App() {
   const [diningRoute, setDiningRoute] = useState<DiningSubRoute>(initialRoute.dining);
   const [showcaseCategory, setShowcaseCategory] = useState<FlavorCategory>(initialRoute.category);
   const [flavor, setFlavor] = useState<FlavorId>(() => {
+    if (typeof window !== 'undefined' && initialRoute.viewMode === 'showcase') {
+      const urlSkin = parseSkinFromUrlSearch(window.location.search, getCatalogIds());
+      const urlItem = urlSkin ? getCatalogById(urlSkin)?.targetItemId : null;
+      if (urlItem) return urlItem as FlavorId;
+    }
     if (initialRoute.viewMode === 'story' && initialRoute.storyFlavor) {
       return initialRoute.storyFlavor;
     }
@@ -228,9 +235,13 @@ export default function App() {
   const [skinPortraits, setSkinPortraits] = useState<Record<string, string>>({});
   const [skinPerfStats, setSkinPerfStats] = useState<SkinPerfSnapshot | null>(null);
   const [nagpurDuskTextAlpha, setNagpurDuskTextAlpha] = useState(0);
+  const [orchardUiAlpha, setOrchardUiAlpha] = useState(1);
+  const [orchardSunsetTextAlpha, setOrchardSunsetTextAlpha] = useState(0);
+  const [orchardMuted, setOrchardMuted] = useState(true);
   const [roastDuskTextAlpha, setRoastDuskTextAlpha] = useState(0);
   const [cafeStayTextAlpha, setCafeStayTextAlpha] = useState(0);
   const roastCanAnchorRef = useRef<RoastCanAnchor>(createDefaultCanAnchor(1280, 720));
+  const orchardControllerRef = useRef<OrchardStormController | null>(null);
   const [equippedSkins, setEquippedSkins] = useState<Partial<Record<FlavorId, string | null>>>(() => {
     const validIds = getCatalogIds();
     const urlSkin =
@@ -253,6 +264,9 @@ export default function App() {
     if (chosenCoffee) initial[COFFEE_FLAVOR_ID] = chosenCoffee;
     return initial;
   });
+  const [orchardApplyToken, setOrchardApplyToken] = useState<number>(() =>
+    equippedSkins[CAMPA_ORANGE_FLAVOR_ID] === ORCHARD_STORM_SKIN_ID ? 1 : 0
+  );
   const [roastApplyToken, setRoastApplyToken] = useState<number>(() =>
     equippedSkins[COFFEE_FLAVOR_ID] === ROAST_VORTEX_SKIN_ID ? 1 : 0
   );
@@ -534,7 +548,10 @@ export default function App() {
       writeEquippedSkinId(itemId, skinId);
       return next;
     });
-    if (itemId === COFFEE_FLAVOR_ID && skinId === ROAST_VORTEX_SKIN_ID) {
+    if (itemId === CAMPA_ORANGE_FLAVOR_ID && skinId === ORCHARD_STORM_SKIN_ID) {
+      setOrchardApplyToken((n) => n + 1);
+      setSkinsOpen(false);
+    } else if (itemId === COFFEE_FLAVOR_ID && skinId === ROAST_VORTEX_SKIN_ID) {
       setRoastApplyToken((n) => n + 1);
       setSkinsOpen(false);
     } else if (itemId === COFFEE_FLAVOR_ID && skinId === MIDNIGHT_CAFE_SKIN_ID) {
@@ -664,6 +681,13 @@ export default function App() {
             studioControllerRef={studioControllerRef}
             onStudioStatus={setStudioStatus}
             onNagpurDuskAlpha={setNagpurDuskTextAlpha}
+            orchardApplyToken={orchardApplyToken}
+            orchardControllerRef={orchardControllerRef}
+            onOrchardUiAlpha={setOrchardUiAlpha}
+            onOrchardSunsetAlpha={setOrchardSunsetTextAlpha}
+            onOrchardStatus={(st) => {
+              if (st) setOrchardMuted(st.muted);
+            }}
             roastApplyToken={roastApplyToken}
             roastCanAnchorRef={roastCanAnchorRef}
             onRoastDuskAlpha={setRoastDuskTextAlpha}
@@ -676,20 +700,38 @@ export default function App() {
         </Suspense>
       )}
 
-      <Header
-        activeSection={activeSection}
-        cartCount={cartSummary.totalItems}
-        cartButtonRef={cartButtonRef}
-        badgeRef={badgeRef}
-        viewMode={viewMode}
-        diningUnreadCount={dining.unreadCount}
-        onOpenDining={() => handleOpenDining('customer')}
-        onOpenStory={handleOpenStory}
-        onBackToLanding={handleReturnToLanding}
-        onSelectSection={setActiveSection}
-        onOpenContact={() => setContactOpen(true)}
-        onOpenCart={() => setShopOpen(true)}
-      />
+      <div
+        className={
+          viewMode === 'showcase' &&
+          flavor === CAMPA_ORANGE_FLAVOR_ID &&
+          activeFlavorSkinId === ORCHARD_STORM_SKIN_ID &&
+          orchardUiAlpha < 0.08
+            ? 'pointer-events-none select-none'
+            : undefined
+        }
+        style={
+          viewMode === 'showcase' &&
+          flavor === CAMPA_ORANGE_FLAVOR_ID &&
+          activeFlavorSkinId === ORCHARD_STORM_SKIN_ID
+            ? { opacity: orchardUiAlpha, transition: 'opacity 120ms linear' }
+            : undefined
+        }
+      >
+        <Header
+          activeSection={activeSection}
+          cartCount={cartSummary.totalItems}
+          cartButtonRef={cartButtonRef}
+          badgeRef={badgeRef}
+          viewMode={viewMode}
+          diningUnreadCount={dining.unreadCount}
+          onOpenDining={() => handleOpenDining('customer')}
+          onOpenStory={handleOpenStory}
+          onBackToLanding={handleReturnToLanding}
+          onSelectSection={setActiveSection}
+          onOpenContact={() => setContactOpen(true)}
+          onOpenCart={() => setShopOpen(true)}
+        />
+      </div>
 
       {viewMode === 'landing' && (
         <LandingView
@@ -734,7 +776,21 @@ export default function App() {
       )}
 
       {viewMode === 'showcase' && (
-        <>
+        <div
+          className={
+            flavor === CAMPA_ORANGE_FLAVOR_ID &&
+            activeFlavorSkinId === ORCHARD_STORM_SKIN_ID &&
+            orchardUiAlpha < 0.08
+              ? 'pointer-events-none select-none'
+              : undefined
+          }
+          style={
+            flavor === CAMPA_ORANGE_FLAVOR_ID &&
+            activeFlavorSkinId === ORCHARD_STORM_SKIN_ID
+              ? { opacity: orchardUiAlpha, transition: 'opacity 120ms linear' }
+              : undefined
+          }
+        >
           <IngredientCalloutOverlay
             flavor={flavor}
             exploded={exploded && !overlayPaused}
@@ -752,7 +808,8 @@ export default function App() {
                 (activeFlavorSkinId === ROAST_VORTEX_SKIN_ID ||
                   activeFlavorSkinId === MIDNIGHT_CAFE_SKIN_ID)) ||
               (flavor === CAMPA_ORANGE_FLAVOR_ID &&
-                activeFlavorSkinId === NAGPUR_SUNRISE_SKIN_ID)
+                (activeFlavorSkinId === NAGPUR_SUNRISE_SKIN_ID ||
+                  activeFlavorSkinId === ORCHARD_STORM_SKIN_ID))
             }
             exploded={exploded}
             hasSkins={activeFlavorSkins.length > 0}
@@ -766,7 +823,7 @@ export default function App() {
             onOpenStory={() => handleOpenItemStory(flavor)}
             onOpenSkins={() => setSkinsOpen(true)}
           />
-        </>
+        </div>
       )}
 
       <SectionDrawer
@@ -828,50 +885,112 @@ export default function App() {
           </div>
         )}
 
+      {viewMode === 'showcase' &&
+        flavor === CAMPA_ORANGE_FLAVOR_ID &&
+        activeFlavorSkinId === ORCHARD_STORM_SKIN_ID &&
+        orchardSunsetTextAlpha > 0.01 && (
+          <div
+            aria-live="polite"
+            data-testid="orchard-sunset-message"
+            className="pointer-events-none fixed inset-x-0 bottom-[26%] z-30 flex justify-center px-6"
+            style={{ opacity: orchardSunsetTextAlpha }}
+          >
+            <p className="rounded-sm bg-black/75 px-6 py-2 font-serif text-sm tracking-[0.22em] text-[#FEF3C7]/95 uppercase drop-shadow-[0_2px_10px_rgba(20,10,4,0.9)] sm:text-base">
+              Picked in sunshine.
+            </p>
+          </div>
+        )}
+
+      {viewMode === 'showcase' &&
+        flavor === CAMPA_ORANGE_FLAVOR_ID &&
+        activeFlavorSkinId === ORCHARD_STORM_SKIN_ID &&
+        !overlayPaused && (
+          <div className="fixed top-[106px] right-3 z-[70] flex items-center gap-2 sm:top-[78px] sm:right-6">
+            <button
+              type="button"
+              data-testid="orchard-replay-btn"
+              onClick={() => setOrchardApplyToken((n) => n + 1)}
+              className="rounded-sm border border-amber-300/35 bg-black/75 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-amber-100 uppercase transition-colors hover:border-amber-200 hover:bg-black/90"
+            >
+              Replay
+            </button>
+            <button
+              type="button"
+              data-testid="orchard-mute-btn"
+              aria-pressed={!orchardMuted}
+              onClick={() => {
+                const nextMuted = orchardControllerRef.current?.toggleMute() ?? true;
+                setOrchardMuted(nextMuted);
+              }}
+              className="rounded-sm border border-amber-300/35 bg-black/75 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-amber-100 uppercase transition-colors hover:border-amber-200 hover:bg-black/90"
+            >
+              {orchardMuted ? 'Sound: Off' : 'Sound: On'}
+            </button>
+          </div>
+        )}
+
       {!overlayPaused && (
-        <ControlsDock
-          tableView={tableView}
-          autoSpin={autoSpin}
-          exploded={exploded}
-          botanicalsEnabled={botanicalsEnabled}
-          reduceEffects={reduceEffects}
-          activeSkinCount={equippedSkinCount}
-          showStudioExtras={
-            flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
-            activeFlavorSkinId === CAMPA_VIOLET_BLOOM_SKIN_ID
+        <div
+          className={
+            viewMode === 'showcase' &&
+            flavor === CAMPA_ORANGE_FLAVOR_ID &&
+            activeFlavorSkinId === ORCHARD_STORM_SKIN_ID &&
+            orchardUiAlpha < 0.08
+              ? 'pointer-events-none select-none'
+              : undefined
           }
-          cinematicEnabled={studioCinematic}
-          audioFizzEnabled={audioFizzEnabled}
-          qualityPref={studioQualityPref}
-          onToggleTableView={() => setTableView((v) => !v)}
-          onToggleAutoSpin={() => setAutoSpin((v) => !v)}
-          onToggleExploded={() => setExploded((v) => !v)}
-          onToggleBotanicals={() =>
-            setBotanicalsEnabled((v) => {
-              const next = !v;
-              writeStoredBotanicals(next);
-              return next;
-            })
+          style={
+            viewMode === 'showcase' &&
+            flavor === CAMPA_ORANGE_FLAVOR_ID &&
+            activeFlavorSkinId === ORCHARD_STORM_SKIN_ID
+              ? { opacity: orchardUiAlpha, transition: 'opacity 120ms linear' }
+              : undefined
           }
-          onToggleReduceEffects={() => setReduceEffects((v) => !v)}
-          onToggleCinematic={() =>
-            setStudioCinematic((v) => {
-              const next = !v;
-              studioControllerRef.current?.setTuning({ cinematicEnabled: next });
-              return next;
-            })
-          }
-          onToggleAudioFizz={() => setAudioFizzEnabled((v) => !v)}
-          onSelectQuality={(tier) => {
-            setStudioQualityPref(tier);
-            studioControllerRef.current?.setQualityPreference(tier);
-          }}
-          onCapturePhoto={() => {
-            void exportCanvasPhoto(webglCanvasRef.current, 'campa-cola-can.png');
-          }}
-          onOpenSkins={() => setSkinsOpen(true)}
-          onResetCamera={() => setResetSignal((n) => n + 1)}
-        />
+        >
+          <ControlsDock
+            tableView={tableView}
+            autoSpin={autoSpin}
+            exploded={exploded}
+            botanicalsEnabled={botanicalsEnabled}
+            reduceEffects={reduceEffects}
+            activeSkinCount={equippedSkinCount}
+            showStudioExtras={
+              flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+              activeFlavorSkinId === CAMPA_VIOLET_BLOOM_SKIN_ID
+            }
+            cinematicEnabled={studioCinematic}
+            audioFizzEnabled={audioFizzEnabled}
+            qualityPref={studioQualityPref}
+            onToggleTableView={() => setTableView((v) => !v)}
+            onToggleAutoSpin={() => setAutoSpin((v) => !v)}
+            onToggleExploded={() => setExploded((v) => !v)}
+            onToggleBotanicals={() =>
+              setBotanicalsEnabled((v) => {
+                const next = !v;
+                writeStoredBotanicals(next);
+                return next;
+              })
+            }
+            onToggleReduceEffects={() => setReduceEffects((v) => !v)}
+            onToggleCinematic={() =>
+              setStudioCinematic((v) => {
+                const next = !v;
+                studioControllerRef.current?.setTuning({ cinematicEnabled: next });
+                return next;
+              })
+            }
+            onToggleAudioFizz={() => setAudioFizzEnabled((v) => !v)}
+            onSelectQuality={(tier) => {
+              setStudioQualityPref(tier);
+              studioControllerRef.current?.setQualityPreference(tier);
+            }}
+            onCapturePhoto={() => {
+              void exportCanvasPhoto(webglCanvasRef.current, 'campa-cola-can.png');
+            }}
+            onOpenSkins={() => setSkinsOpen(true)}
+            onResetCamera={() => setResetSignal((n) => n + 1)}
+          />
+        </div>
       )}
 
       {StudioDebugPanel && studioDebugOpen && (

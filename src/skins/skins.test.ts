@@ -19,6 +19,7 @@ import {
   COFFEE_FLAVOR_ID,
   MIDNIGHT_CAFE_SKIN_ID,
   NAGPUR_SUNRISE_SKIN_ID,
+  ORCHARD_STORM_SKIN_ID,
   ROAST_VORTEX_SKIN_ID,
   getCatalogById,
   getCatalogForItem,
@@ -616,6 +617,7 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
     'zero-lime-sakura-bonsai',
     CAMPA_VIOLET_BLOOM_SKIN_ID,
     NAGPUR_SUNRISE_SKIN_ID,
+    ORCHARD_STORM_SKIN_ID,
     ROAST_VORTEX_SKIN_ID,
     MIDNIGHT_CAFE_SKIN_ID,
   ]);
@@ -630,7 +632,11 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
   assert.ok(nagpur);
   assert.equal(nagpur.targetItemId, CAMPA_ORANGE_FLAVOR_ID);
   assert.equal(nagpur.tier, 'HOLO');
-  assert.equal(getCatalogForItem(CAMPA_ORANGE_FLAVOR_ID).length, 1);
+  const orchard = getCatalogById(ORCHARD_STORM_SKIN_ID);
+  assert.ok(orchard);
+  assert.equal(orchard.targetItemId, CAMPA_ORANGE_FLAVOR_ID);
+  assert.equal(orchard.tier, 'HOLO');
+  assert.equal(getCatalogForItem(CAMPA_ORANGE_FLAVOR_ID).length, 2);
 
   const roast = getCatalogById(ROAST_VORTEX_SKIN_ID);
   assert.ok(roast);

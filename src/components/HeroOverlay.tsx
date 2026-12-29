@@ -501,6 +501,12 @@ export default function HeroOverlay({
         const ds = document.body.dataset;
         const inSkinIntro =
           (ds.nagpurActive === 'true' && ds.nagpurPhase === 'intro') ||
+          (ds.orchardActive === 'true' &&
+            ds.orchardPhase !== 'hero' &&
+            ds.orchardPhase !== 'sunset_outro' &&
+            ds.orchardPhase !== 'waking' &&
+            ds.orchardPhase !== 'idle' &&
+            ds.orchardPhase !== 'disposed') ||
           (ds.cafeActive === 'true' && (ds.cafePhase ?? '').startsWith('intro')) ||
           (ds.roastActive === 'true' &&
             ds.roastPhase !== 'hero' &&

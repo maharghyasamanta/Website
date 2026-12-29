@@ -318,6 +318,7 @@ export interface CoffeeCanRig {
   root: THREE.Group;
   bodyMesh: THREE.Mesh;
   bodyMaterial: THREE.MeshPhysicalMaterial;
+  pullTab: THREE.Mesh;
   setExplodedAmount: (t: number) => void;
   dispose: () => void;
 }
@@ -557,6 +558,7 @@ export function createCoffeeCanRig(
     root,
     bodyMesh,
     bodyMaterial,
+    pullTab,
     setExplodedAmount,
     dispose: () => disposables.forEach((d) => d.dispose()),
   };

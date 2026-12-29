@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 
-export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe';
+export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard';
 
 export interface BackdropEnvHandle {
   texture: THREE.Texture;
@@ -81,6 +81,17 @@ export function createBackdropPMREM(
     addPanel(9, 6, [0, 6.8, 2.2], [0, 0, 0], 0xffe6c4, 0.85);
     addPanel(8, 7, [0, 0.6, 7.5], [0, 0, 0], 0x8b4c24, 0.5);
     addPanel(16, 16, [0, -4.2, 0], [0, 0, 0], 0x1b0b04, 0.45);
+  } else if (kind === 'orchard') {
+    // 'orchard' — Orchard Storm golden-hour upper-left sun + deep citrus foliage + warm timber bounce
+    envScene.background = new THREE.Color('#2d3e24');
+    addPanel(22, 10, [0, 3.6, -9], [0, 0.8, 0], 0xf6c26b, 1.4);
+    addPanel(20, 6, [0, 7.6, 0], [0, 0, 0], 0x263f26, 0.72);
+    // Upper-left key sun lobe matching ORCHARD_PHYSICS.sunDir (-0.62, 0.58, 0.52)
+    addOrb(2.2, [-5.6, 4.8, 4.2], 0xffe8b5, 3.1);
+    addPanel(7, 9, [-6.8, 2.5, 3.5], [0, 0.4, 0], 0xffd07a, 1.65);
+    // Cool-green shaded orchard bounce + right warm orange peel bounce
+    addPanel(6, 9, [6.8, 1.0, 1.5], [0, 0.4, 0], 0xf58216, 1.35);
+    addPanel(16, 16, [0, -4.4, 0], [0, 0, 0], 0x4b2f1c, 0.58);
   } else {
     // 'cafe' — Night café window: amber, teal & rose bokeh + warm lamp + dark wooden counter
     envScene.background = new THREE.Color('#090b17');
