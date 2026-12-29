@@ -37,7 +37,13 @@ export default function SkinPerfOverlay({ stats }: SkinPerfOverlayProps) {
         </span>
         <span>Step</span>
         <span className="text-right text-white">{stats.stepDownLabel}</span>
-        <span>Petals</span>
+        <span>
+          {stats.activeSkinId.includes('sakura')
+            ? 'Petals'
+            : stats.activeSkinId.includes('cafe')
+            ? 'Drops'
+            : 'Particles'}
+        </span>
         <span className="text-right text-white">{stats.activeParticles}</span>
         <span>Draws</span>
         <span className="text-right text-white">{stats.drawCalls}</span>

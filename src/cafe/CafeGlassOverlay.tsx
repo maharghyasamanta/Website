@@ -15,10 +15,13 @@ import { type MutableRefObject, useEffect, useRef } from 'react';
 import { BEAN_SPRITE_PAD, buildBeanSpriteSheet } from '../roast/sprites';
 import { CAFE_PHYSICS } from './config';
 import {
+  CAFE_FRESNEL_F0,
   CafeIntroChoreoSimulation,
   CafeTimeline,
   FogWipeGrid,
   GlassRainSimulation,
+  RainHeightMap,
+  computeGlassFresnel,
 } from './simulation';
 
 export interface CafeCanAnchorLike {
@@ -46,16 +49,40 @@ interface BokehOrb {
 }
 
 const INTRO_BOKEH_ORBS: readonly BokehOrb[] = [
-  { nx: 0.14, ny: 0.28, rNorm: 0.14, rgb: '245, 158, 11', alpha: 0.56, driftPhase: 0.2 },
-  { nx: 0.26, ny: 0.62, rNorm: 0.17, rgb: '45, 212, 191', alpha: 0.42, driftPhase: 1.1 },
-  { nx: 0.42, ny: 0.22, rNorm: 0.12, rgb: '244, 114, 182', alpha: 0.38, driftPhase: 2.3 },
-  { nx: 0.62, ny: 0.32, rNorm: 0.15, rgb: '245, 158, 11', alpha: 0.50, driftPhase: 0.7 },
-  { nx: 0.78, ny: 0.24, rNorm: 0.13, rgb: '45, 212, 191', alpha: 0.48, driftPhase: 3.1 },
-  { nx: 0.86, ny: 0.58, rNorm: 0.17, rgb: '244, 114, 182', alpha: 0.46, driftPhase: 1.9 },
-  { nx: 0.50, ny: 0.74, rNorm: 0.14, rgb: '245, 158, 11', alpha: 0.34, driftPhase: 2.7 },
-  { nx: 0.18, ny: 0.82, rNorm: 0.11, rgb: '244, 114, 182', alpha: 0.34, driftPhase: 4.0 },
-  { nx: 0.70, ny: 0.78, rNorm: 0.13, rgb: '45, 212, 191', alpha: 0.38, driftPhase: 0.5 },
+  { nx: 0.16, ny: 0.30, rNorm: 0.14, rgb: '245, 158, 11', alpha: 0.30, driftPhase: 0.2 },
+  { nx: 0.28, ny: 0.64, rNorm: 0.18, rgb: '30, 96, 148', alpha: 0.44, driftPhase: 1.1 },
+  { nx: 0.38, ny: 0.24, rNorm: 0.13, rgb: '244, 114, 182', alpha: 0.22, driftPhase: 2.3 },
+  { nx: 0.66, ny: 0.24, rNorm: 0.16, rgb: '196, 222, 255', alpha: 0.46, driftPhase: 0.7 },
+  { nx: 0.78, ny: 0.34, rNorm: 0.15, rgb: '45, 212, 191', alpha: 0.30, driftPhase: 3.1 },
+  { nx: 0.84, ny: 0.62, rNorm: 0.19, rgb: '18, 64, 118', alpha: 0.46, driftPhase: 1.9 },
+  { nx: 0.52, ny: 0.72, rNorm: 0.16, rgb: '125, 178, 224', alpha: 0.28, driftPhase: 2.7 },
+  { nx: 0.18, ny: 0.80, rNorm: 0.13, rgb: '28, 72, 120', alpha: 0.34, driftPhase: 4.0 },
+  { nx: 0.72, ny: 0.78, rNorm: 0.15, rgb: '45, 180, 196', alpha: 0.32, driftPhase: 0.5 },
 ];
+
+function sampleBehindGlassColor(nx: number, ny: number, timeSec: number): [number, number, number] {
+  let r = 18 + (1 - nx) * 24;
+  let g = 16 + Math.sin(ny * Math.PI) * 14;
+  let b = 26 + nx * 24;
+  for (let i = 0; i < INTRO_BOKEH_ORBS.length; i++) {
+    const orb = INTRO_BOKEH_ORBS[i];
+    const ox = orb.nx + Math.sin(timeSec * 0.25 + orb.driftPhase) * 0.015;
+    const oy = orb.ny + Math.cos(timeSec * 0.2 + orb.driftPhase) * 0.012;
+    const dist = Math.hypot((nx - ox) * 1.4, ny - oy);
+    const w = Math.max(0, 1 - dist / (orb.rNorm * 1.65));
+    if (w <= 0) continue;
+    const parts = orb.rgb.split(',').map((s) => Number(s.trim()));
+    const boost = w * w * orb.alpha * 1.15;
+    r += parts[0] * boost;
+    g += parts[1] * boost;
+    b += parts[2] * boost;
+  }
+  return [
+    Math.min(255, Math.round(r)),
+    Math.min(255, Math.round(g)),
+    Math.min(255, Math.round(b)),
+  ];
+}
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
@@ -154,9 +181,10 @@ export default function CafeGlassOverlay({
       ? fogCtx.createImageData(CAFE_PHYSICS.fogGridW, CAFE_PHYSICS.fogGridH)
       : null;
 
-    const timeline = new CafeTimeline({ reducedMotion: false });
+    const timeline = new CafeTimeline({ reducedMotion: Boolean(reduceEffects) });
     const fogGrid = new FogWipeGrid(CAFE_PHYSICS.fogGridW, CAFE_PHYSICS.fogGridH);
     const rainSim = new GlassRainSimulation(maxDrops, maxTrails, 4409 + applyToken);
+    const rainHeightMap = new RainHeightMap(128, 72);
     const choreoSim = new CafeIntroChoreoSimulation(beanCount, smokeCount, 2714 + applyToken);
 
     const shouldPlayIntro = lastPlayedTokenRef.current !== applyToken;
@@ -230,11 +258,10 @@ export default function CafeGlassOverlay({
       if (timeline.recordInput(true).skipped) {
         if (e.key === ' ') {
           e.preventDefault();
-          e.stopImmediatePropagation();
         }
         rainSim.clear();
         fogGrid.fill(0.0);
-        fogGrid.stepRegrow(6, 0, false);
+        fogGrid.stepRegrow(0, 0, false);
       }
     };
 
@@ -251,25 +278,48 @@ export default function CafeGlassOverlay({
       const anchorNx = anchor.rimRadiusPx > 1 ? anchor.centerX / Math.max(1, viewW) : 0.5;
       const anchorNy = anchor.rimRadiusPx > 1 ? anchor.centerY / Math.max(1, viewH) : 0.46;
 
-      // 1. Blurred night café city bokeh glow behind fogged glass during intro
+      // 1. Blurred night café city bokeh glow behind fogged glass during intro (7-sided rimmed, additive, edge cat-eye squeeze)
       if (tState.introBokehAlpha > 0.01) {
         ctx.save();
         ctx.fillStyle = `rgba(9, 10, 18, ${0.84 * tState.introBokehAlpha})`;
         ctx.fillRect(0, 0, viewW, viewH);
+        ctx.globalCompositeOperation = 'lighter';
 
         for (let i = 0; i < INTRO_BOKEH_ORBS.length; i++) {
           const orb = INTRO_BOKEH_ORBS[i];
-          const ox = (orb.nx + Math.sin(elapsedSec * 0.25 + orb.driftPhase) * 0.015) * viewW;
-          const oy = (orb.ny + Math.cos(elapsedSec * 0.2 + orb.driftPhase) * 0.012) * viewH;
-          const rad = orb.rNorm * Math.min(viewW, viewH) * 1.45;
-          const grad = ctx.createRadialGradient(ox, oy, rad * 0.06, ox, oy, rad);
-          grad.addColorStop(0, `rgba(${orb.rgb}, ${orb.alpha * tState.introBokehAlpha})`);
-          grad.addColorStop(0.55, `rgba(${orb.rgb}, ${orb.alpha * 0.36 * tState.introBokehAlpha})`);
+          const nx = orb.nx + Math.sin(elapsedSec * 0.25 + orb.driftPhase) * 0.015;
+          const ny = orb.ny + Math.cos(elapsedSec * 0.2 + orb.driftPhase) * 0.012;
+          const ox = nx * viewW;
+          const oy = ny * viewH;
+          const rad = orb.rNorm * Math.min(viewW, viewH) * 1.15;
+          const offX = nx - 0.5;
+          const offY = ny - 0.5;
+          const offLen = Math.hypot(offX, offY);
+          const angleToCenter = Math.atan2(offY, offX);
+          const squeezeX = offLen > 0.08 ? Math.max(0.62, 1 - offLen * 0.55) : 1;
+
+          ctx.save();
+          ctx.translate(ox, oy);
+          ctx.rotate(angleToCenter);
+          ctx.scale(squeezeX, 1);
+
+          const grad = ctx.createRadialGradient(0, 0, rad * 0.1, 0, 0, rad);
+          grad.addColorStop(0, `rgba(${orb.rgb}, ${orb.alpha * 0.52 * tState.introBokehAlpha})`);
+          grad.addColorStop(0.76, `rgba(${orb.rgb}, ${orb.alpha * 0.78 * tState.introBokehAlpha})`);
           grad.addColorStop(1, `rgba(${orb.rgb}, 0)`);
           ctx.fillStyle = grad;
+
           ctx.beginPath();
-          ctx.arc(ox, oy, rad, 0, Math.PI * 2);
+          for (let s = 0; s < 7; s++) {
+            const a = (s / 7) * Math.PI * 2;
+            const px = Math.cos(a) * rad;
+            const py = Math.sin(a) * rad;
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
           ctx.fill();
+          ctx.restore();
         }
         ctx.restore();
       }
@@ -426,17 +476,18 @@ export default function CafeGlassOverlay({
         ctx.restore();
       }
 
-      // 5. Refractive raindrops on glass (inverted optical lens bending + dark rim + meniscus highlight)
+      // 5. Refractive raindrops on glass using height-map finite-difference normals & F0 = 0.02 Fresnel
       const dropVis =
         tState.phase === 'intro_rain'
           ? 1
           : tState.phase === 'intro_wipe'
           ? 1 - tState.wipeProgress * 0.72
           : tState.phase === 'hero'
-          ? 0.28
+          ? 0.22
           : tState.outroEdgeFog * 0.85;
       if (dropVis > 0.04) {
         const panePx = viewH;
+        const refractStrength = 0.055;
         for (let i = 0; i < rainSim.drops.length; i++) {
           const d = rainSim.drops[i];
           if (!d.active) continue;
@@ -448,45 +499,61 @@ export default function CafeGlassOverlay({
           );
           const stretchY = d.sliding ? 1.38 : 1.08;
 
+          const edgeNormal = rainHeightMap.sampleNormal(
+            d.x,
+            Math.min(0.99, d.y + 0.012),
+            4.2
+          );
+          const refractedRgb = sampleBehindGlassColor(
+            Math.max(0, Math.min(1, d.x + edgeNormal.nx * refractStrength)),
+            Math.max(0, Math.min(1, d.y + edgeNormal.ny * refractStrength)),
+            elapsedSec
+          );
+          const invertedTopRgb = sampleBehindGlassColor(
+            Math.max(0, Math.min(1, d.x - edgeNormal.nx * refractStrength)),
+            Math.max(0, Math.min(1, d.y - 0.08)),
+            elapsedSec
+          );
+          const rimFresnel = computeGlassFresnel(edgeNormal.nz * 0.45, CAFE_FRESNEL_F0);
+
           ctx.save();
           ctx.globalAlpha = dropVis;
           // Contact dark refraction shadow & outer lens rim
-          ctx.fillStyle = 'rgba(8, 12, 22, 0.28)';
+          ctx.fillStyle = 'rgba(6, 10, 18, 0.34)';
           ctx.beginPath();
           ctx.ellipse(px, py + 1.2, rPx, rPx * stretchY, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Bent bokeh interior (curved spherical drop flips upper/lower window lights)
+          // Bent bokeh interior driven by height-map uv + normal.xy * strength refraction
           const refrGrad = ctx.createLinearGradient(
             px,
             py - rPx * stretchY,
             px,
             py + rPx * stretchY
           );
-          if (i % 3 === 0) {
-            refrGrad.addColorStop(0, 'rgba(18, 34, 48, 0.45)');
-            refrGrad.addColorStop(0.55, 'rgba(245, 178, 92, 0.34)');
-            refrGrad.addColorStop(1, 'rgba(255, 222, 168, 0.62)');
-          } else if (i % 3 === 1) {
-            refrGrad.addColorStop(0, 'rgba(28, 18, 36, 0.45)');
-            refrGrad.addColorStop(0.55, 'rgba(45, 212, 191, 0.32)');
-            refrGrad.addColorStop(1, 'rgba(164, 246, 236, 0.56)');
-          } else {
-            refrGrad.addColorStop(0, 'rgba(18, 22, 34, 0.45)');
-            refrGrad.addColorStop(0.6, 'rgba(244, 114, 182, 0.28)');
-            refrGrad.addColorStop(1, 'rgba(255, 244, 250, 0.56)');
-          }
+          refrGrad.addColorStop(
+            0,
+            `rgba(${Math.round(invertedTopRgb[0] * 0.45)}, ${Math.round(invertedTopRgb[1] * 0.45)}, ${Math.round(invertedTopRgb[2] * 0.52)}, 0.52)`
+          );
+          refrGrad.addColorStop(
+            0.55,
+            `rgba(${refractedRgb[0]}, ${refractedRgb[1]}, ${refractedRgb[2]}, 0.42)`
+          );
+          refrGrad.addColorStop(
+            1,
+            `rgba(${Math.min(255, refractedRgb[0] + 45)}, ${Math.min(255, refractedRgb[1] + 45)}, ${Math.min(255, refractedRgb[2] + 45)}, 0.72)`
+          );
           ctx.fillStyle = refrGrad;
           ctx.beginPath();
           ctx.ellipse(px, py, rPx * 0.9, rPx * stretchY * 0.9, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
-          ctx.lineWidth = 0.7;
+          ctx.strokeStyle = `rgba(255, 248, 240, ${Math.min(0.65, 0.14 + rimFresnel * 0.55)})`;
+          ctx.lineWidth = 0.75;
           ctx.stroke();
 
-          // Crisp convex highlight glinting from top-left lamp angle
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+          // Crisp convex highlight glinting from top-left warm lamp angle
+          ctx.fillStyle = 'rgba(255, 248, 236, 0.82)';
           ctx.beginPath();
           ctx.arc(px - rPx * 0.28, py - rPx * 0.32, Math.max(0.8, rPx * 0.22), 0, Math.PI * 2);
           ctx.fill();
@@ -534,8 +601,10 @@ export default function CafeGlassOverlay({
 
       if (tState.phase === 'intro_rain') {
         rainSim.step(dt, lowTier ? 24 : 42, fogGrid);
+        rainHeightMap.stampFromSim(rainSim, CAFE_PHYSICS.paneHeightM);
       } else if (tState.phase === 'intro_wipe') {
         rainSim.step(dt, lowTier ? 12 : 20, fogGrid);
+        rainHeightMap.stampFromSim(rainSim, CAFE_PHYSICS.paneHeightM);
         const anchor = canAnchorRef.current;
         const ax = anchor.rimRadiusPx > 1 ? anchor.centerX / Math.max(1, viewW) : 0.5;
         const ay = anchor.rimRadiusPx > 1 ? anchor.centerY / Math.max(1, viewH) : 0.46;
@@ -543,9 +612,11 @@ export default function CafeGlassOverlay({
         fogGrid.wipeCircle(ax, ay, rad, 1.0);
       } else if (tState.phase === 'hero') {
         rainSim.step(dt, lowTier ? 1.2 : 2.2);
+        rainHeightMap.stampFromSim(rainSim, CAFE_PHYSICS.paneHeightM);
         fogGrid.stepRegrow(dt, 0, false);
       } else if (tState.phase === 'outro' || tState.phase === 'closed' || tState.phase === 'waking') {
         rainSim.step(dt, lowTier ? 2.5 : 5.0);
+        rainHeightMap.stampFromSim(rainSim, CAFE_PHYSICS.paneHeightM);
         fogGrid.stepRegrow(dt, tState.outroEdgeFog, false);
       }
 
@@ -604,6 +675,7 @@ export default function CafeGlassOverlay({
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
       document.removeEventListener('visibilitychange', handleVisibility);
       rainSim.clear();
+      rainHeightMap.clear();
       cleanupCanvas();
     };
   }, [active, applyToken, reduceEffects, canAnchorRef]);

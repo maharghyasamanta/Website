@@ -694,14 +694,157 @@ export interface DropTrailSegment {
   alpha: number;
 }
 
+export const WATER_DENSITY_KG_M3 = 1000;
+export const CAFE_FRESNEL_F0 = 0.02;
+
 /** Exact spherical-cap volume (hemisphere proportional to r^3). */
 export function dropVolumeM3(radiusM: number): number {
   return ((2 * Math.PI) / 3) * radiusM * radiusM * radiusM;
 }
 
+/** Exact gravitational weight (N) of a hemispherical water drop: proportional to r^3. */
+export function computeDropWeightN(radiusM: number): number {
+  const r = Math.max(0, radiusM);
+  return WATER_DENSITY_KG_M3 * CAFE_PHYSICS.gravityMs2 * dropVolumeM3(r);
+}
+
+/**
+ * Contact-line capillary holding force (N): proportional to r.
+ * Calibrated at dropStickRadiusM so weight == holding force at critical radius.
+ */
+export function computeDropHoldingForceN(radiusM: number): number {
+  const r = Math.max(0, radiusM);
+  const rCrit = CAFE_PHYSICS.dropStickRadiusM;
+  const kCap = computeDropWeightN(rCrit) / Math.max(1e-9, rCrit);
+  return kCap * r;
+}
+
+/** Schlick Fresnel reflectance F = F0 + (1 - F0)(1 - cos theta)^5 with glass F0 = 0.02. */
+export function computeGlassFresnel(
+  cosTheta: number,
+  f0: number = CAFE_FRESNEL_F0
+): number {
+  const c = clamp01(cosTheta);
+  const m = 1 - c;
+  const m2 = m * m;
+  return f0 + (1 - f0) * (m2 * m2 * m);
+}
+
 /** Exact volume-conserving merge radius: r_new = cbrt(r1^3 + r2^3). */
 export function mergeDropRadii(r1M: number, r2M: number): number {
   return Math.cbrt(r1M * r1M * r1M + r2M * r2M * r2M);
+}
+
+/**
+ * Pooled height-map buffer storing spherical-cap drop domes + wet trails,
+ * with central finite-difference normals for background UV refraction (uv + normal.xy * strength).
+ */
+export class RainHeightMap {
+  readonly width: number;
+  readonly height: number;
+  readonly heights: Float32Array;
+  readonly bytes: Uint8Array;
+
+  constructor(width: number = 128, height: number = 72) {
+    this.width = width;
+    this.height = height;
+    this.heights = new Float32Array(width * height);
+    this.bytes = new Uint8Array(width * height);
+  }
+
+  clear(): void {
+    this.heights.fill(0);
+    this.bytes.fill(0);
+  }
+
+  stampFromSim(sim: GlassRainSimulation, paneHeightM: number = CAFE_PHYSICS.paneHeightM): void {
+    const h = this.heights;
+    const w = this.width;
+    const hh = this.height;
+    h.fill(0);
+
+    const aspect = w / Math.max(1, hh);
+
+    // 1. Write subtle wet trails left behind by sliding drops
+    for (let i = 0; i < sim.trails.length; i++) {
+      const tr = sim.trails[i];
+      if (!tr.active || tr.alpha <= 0.02) continue;
+      const cx = tr.x * (w - 1);
+      const y0 = Math.max(0, Math.floor(Math.min(tr.yTop, tr.yBot) * (hh - 1)));
+      const y1 = Math.min(hh - 1, Math.ceil(Math.max(tr.yTop, tr.yBot) * (hh - 1)));
+      const rx = Math.max(0.9, tr.widthNorm * w * 0.42);
+      const x0 = Math.max(0, Math.floor(cx - rx));
+      const x1 = Math.min(w - 1, Math.ceil(cx + rx));
+      const trailPeak = 0.24 * clamp01(tr.alpha);
+      for (let py = y0; py <= y1; py++) {
+        const rowOff = py * w;
+        for (let px = x0; px <= x1; px++) {
+          const dx = Math.abs(px - cx) / rx;
+          if (dx >= 1) continue;
+          const profile = (1 - dx * dx) * trailPeak;
+          if (profile > h[rowOff + px]) h[rowOff + px] = profile;
+        }
+      }
+    }
+
+    // 2. Write spherical-cap drop domes (weight scales curvature slightly)
+    for (let i = 0; i < sim.drops.length; i++) {
+      const d = sim.drops[i];
+      if (!d.active) continue;
+      const rNormY = clamp(d.radiusM / paneHeightM, 0.004, 0.055);
+      const stretchY = d.sliding ? 1.38 : 1.05;
+      const ryPx = Math.max(1.3, rNormY * hh * stretchY * 1.35);
+      const rxPx = Math.max(1.3, (rNormY / aspect) * w * 1.35);
+      const cx = d.x * (w - 1);
+      const cy = d.y * (hh - 1);
+      const x0 = Math.max(0, Math.floor(cx - rxPx));
+      const x1 = Math.min(w - 1, Math.ceil(cx + rxPx));
+      const y0 = Math.max(0, Math.floor(cy - ryPx));
+      const y1 = Math.min(hh - 1, Math.ceil(cy + ryPx));
+      const domePeak = clamp(0.45 + (d.radiusM / 0.005) * 0.55, 0.4, 1.0);
+
+      for (let py = y0; py <= y1; py++) {
+        const ny = (py - cy) / ryPx;
+        const rowOff = py * w;
+        for (let px = x0; px <= x1; px++) {
+          const nx = (px - cx) / rxPx;
+          const r2 = nx * nx + ny * ny;
+          if (r2 >= 1) continue;
+          const dome = Math.sqrt(1 - r2) * domePeak;
+          if (dome > h[rowOff + px]) h[rowOff + px] = dome;
+        }
+      }
+    }
+
+    const bytes = this.bytes;
+    for (let i = 0; i < h.length; i++) {
+      bytes[i] = Math.max(0, Math.min(255, Math.round(h[i] * 255)));
+    }
+  }
+
+  sampleHeight(nx: number, ny: number): number {
+    const x = clamp(Math.round(nx * (this.width - 1)), 0, this.width - 1);
+    const y = clamp(Math.round(ny * (this.height - 1)), 0, this.height - 1);
+    return this.heights[y * this.width + x];
+  }
+
+  /** Central finite-difference surface normal for refraction (uv + normal.xy * strength). */
+  sampleNormal(
+    nx: number,
+    ny: number,
+    slopeScale: number = 4.0
+  ): { nx: number; ny: number; nz: number } {
+    const ix = clamp(Math.round(nx * (this.width - 1)), 1, Math.max(1, this.width - 2));
+    const iy = clamp(Math.round(ny * (this.height - 1)), 1, Math.max(1, this.height - 2));
+    const hL = this.heights[iy * this.width + (ix - 1)];
+    const hR = this.heights[iy * this.width + (ix + 1)];
+    const hU = this.heights[(iy - 1) * this.width + ix];
+    const hD = this.heights[(iy + 1) * this.width + ix];
+    const gx = (hL - hR) * slopeScale;
+    const gy = (hU - hD) * slopeScale;
+    const invLen = 1 / Math.hypot(gx, gy, 1);
+    return { nx: gx * invLen, ny: gy * invLen, nz: invLen };
+  }
 }
 
 /** Pooled raindrop simulation on vertical glass with stick-then-slide & volume-conserving merge. */
@@ -764,7 +907,7 @@ export class GlassRainSimulation {
         d.radiusM = radiusM;
         d.vy = 0;
         d.phase = this.rng() * Math.PI * 2;
-        d.sliding = radiusM >= CAFE_PHYSICS.dropStickRadiusM;
+        d.sliding = computeDropWeightN(radiusM) > computeDropHoldingForceN(radiusM);
         d.lastTrailY = d.y;
         this.activeDropCount++;
         return d;
@@ -802,50 +945,50 @@ export class GlassRainSimulation {
       this.spawnTimer += dt * spawnRatePerSec;
       while (this.spawnTimer >= 1) {
         this.spawnTimer -= 1;
-        const r = 0.0014 + Math.pow(this.rng(), 1.55) * 0.0018;
+        const r = 0.0014 + Math.pow(this.rng(), 1.55) * 0.0021;
         this.spawnDrop(0.03 + this.rng() * 0.94, 0.02 + this.rng() * 0.78, r);
       }
     }
 
-    // 2. Fade old cleared trails slowly
+    // 2. Fade old wet trails slowly
     for (let i = 0; i < this.trails.length; i++) {
       const t = this.trails[i];
       if (!t.active) continue;
-      t.alpha -= dt * 0.14;
+      t.alpha -= dt * 0.12;
       if (t.alpha <= 0.01) {
         t.active = false;
         this.activeTrailCount = Math.max(0, this.activeTrailCount - 1);
       }
     }
 
-    // 3. Drop stick-then-slide gravity physics
-    const gNorm = CAFE_PHYSICS.gravityMs2 / CAFE_PHYSICS.paneHeightM;
-    const stickR = CAFE_PHYSICS.dropStickRadiusM;
-
+    // 3. Exact r^3 weight vs r capillary holding force stick-then-slide physics
     for (let i = 0; i < this.drops.length; i++) {
       const d = this.drops[i];
       if (!d.active) continue;
 
+      const weightN = computeDropWeightN(d.radiusM);
+      const holdN = computeDropHoldingForceN(d.radiusM);
+
       if (!d.sliding) {
-        // Slowly collect micro-mist until heavy enough to overcome surface tension
+        // Slowly collect micro-mist until weight (~r^3) exceeds capillary holding force (~r)
         d.radiusM += dt * 0.00018;
-        if (d.radiusM >= stickR) {
+        if (computeDropWeightN(d.radiusM) > computeDropHoldingForceN(d.radiusM)) {
           d.sliding = true;
           d.lastTrailY = d.y;
         }
       } else {
-        // Gravity minus surface friction scaling with drop radius ratio
-        const excess = clamp((d.radiusM - stickR * 0.85) / stickR, 0.15, 2.2);
-        const accel = gNorm * 0.014 * excess;
-        d.vy += (accel - d.vy * CAFE_PHYSICS.dropViscousDrag) * dt;
-        d.vy = Math.max(0.025, Math.min(0.65, d.vy));
+        const massKg = Math.max(1e-8, WATER_DENSITY_KG_M3 * dropVolumeM3(d.radiusM));
+        const netForceN = Math.max(0.02 * weightN, weightN - holdN);
+        const accelNorm = (netForceN / massKg) / CAFE_PHYSICS.paneHeightM;
+        d.vy += (accelNorm * 0.018 - d.vy * CAFE_PHYSICS.dropViscousDrag) * dt;
+        d.vy = Math.max(0.025, Math.min(0.68, d.vy));
 
         const prevY = d.y;
         d.y += d.vy * dt;
         // Subtle deterministic capillary wobble (no random jitter)
-        d.x = clamp(d.x + Math.sin(d.y * 28 + d.phase) * 0.0009, 0.01, 0.99);
+        d.x = clamp(d.x + Math.sin(d.y * 28 + d.phase) * 0.0007, 0.01, 0.99);
 
-        if (d.y - d.lastTrailY > 0.012) {
+        if (d.y - d.lastTrailY > 0.010) {
           this.pushTrail(d.x, d.lastTrailY, d.y, d.radiusM);
           d.lastTrailY = d.y;
         }
@@ -860,7 +1003,7 @@ export class GlassRainSimulation {
       }
     }
 
-    // 4. Exact volume-conserving pairwise merge when drops collide
+    // 4. Exact volume-conserving pairwise merge when drops collide: r = cbrt(r1^3 + r2^3)
     const n = this.drops.length;
     for (let i = 0; i < n; i++) {
       const a = this.drops[i];
@@ -868,8 +1011,7 @@ export class GlassRainSimulation {
       for (let j = i + 1; j < n; j++) {
         const b = this.drops[j];
         if (!b.active) continue;
-        // Fast normalized bounding radius (~meters converted to pane height fraction)
-        const mergeDist = (a.radiusM + b.radiusM) / CAFE_PHYSICS.paneHeightM * 2.2;
+        const mergeDist = ((a.radiusM + b.radiusM) / CAFE_PHYSICS.paneHeightM) * 2.2;
         const dx = a.x - b.x;
         const dy = a.y - b.y;
         if (dx * dx + dy * dy < mergeDist * mergeDist) {
@@ -880,7 +1022,10 @@ export class GlassRainSimulation {
           a.y = (a.y * vA + b.y * vB) / vTot;
           a.vy = (a.vy * vA + b.vy * vB) / vTot;
           a.radiusM = Math.min(0.0085, mergeDropRadii(a.radiusM, b.radiusM));
-          a.sliding = a.sliding || b.sliding || a.radiusM >= stickR;
+          a.sliding =
+            a.sliding ||
+            b.sliding ||
+            computeDropWeightN(a.radiusM) > computeDropHoldingForceN(a.radiusM);
           a.lastTrailY = Math.min(a.lastTrailY, b.lastTrailY);
           b.active = false;
           this.activeDropCount = Math.max(0, this.activeDropCount - 1);
@@ -1173,7 +1318,7 @@ export class CafeHeroSimulation {
         b.rotX += b.angVel * dt;
         b.rotZ += b.angVel * 0.65 * dt;
 
-        // Solid collision clearance around can (|x| >= 0.04 m) AND cup/saucer (~0.056..0.110 m)
+        // Solid collision clearance around can (|x| >= 0.041 m) AND cup/saucer (~0.056..0.110 m)
         const minCanClearM = 0.041;
         if (Math.abs(b.xM) < minCanClearM) {
           const s = b.xM >= 0 ? 1 : -1;
@@ -1191,14 +1336,15 @@ export class CafeHeroSimulation {
         if (b.yM <= floorYM) {
           b.yM = floorYM;
           if (Math.abs(b.vyM) > 0.04) {
-            // Inelastic collision loses energy (e = 0.32 < 1 -> never bounces higher than dropped)
-            b.vyM = -b.vyM * 0.32;
-            b.vxM *= 0.65;
-            b.angVel *= 0.55;
+            // Inelastic collision loses energy (e = 0.30 < 1 -> never bounces higher than dropped)
+            b.vyM = -b.vyM * 0.30;
+            b.vxM *= 0.62;
+            b.angVel *= 0.52;
           } else {
             b.vyM = 0;
             b.vxM = 0;
             b.angVel = 0;
+            b.rotX = Math.sin(b.rotX) >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
           }
         }
       } else {

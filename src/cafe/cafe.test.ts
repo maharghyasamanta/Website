@@ -11,11 +11,16 @@ import {
   isCafeEnabledForItem,
 } from './config';
 import {
+  CAFE_FRESNEL_F0,
   CafeHeroSimulation,
   CafeIntroChoreoSimulation,
   CafeTimeline,
   FogWipeGrid,
   GlassRainSimulation,
+  RainHeightMap,
+  computeDropHoldingForceN,
+  computeDropWeightN,
+  computeGlassFresnel,
   createCafeRng,
   dropVolumeM3,
   evaluateNeonFlickerOn,
@@ -307,4 +312,43 @@ test('Poured espresso conserves liquid volume (reservoir + cup = 1) and hero bea
   assert.ok(hero.cupFillLevel > startCup + 0.2, 'cup must visibly fill during extraction');
   assert.ok(hero.reservoirLevel < startRes - 0.2, 'reservoir must visibly drain by equal amount');
 });
+
+test('SI step is 1/120s, weight scales as r^3 vs holding force as r, and RainHeightMap produces valid normals + F0=0.02 Fresnel', () => {
+  assert.ok(Math.abs(CAFE_PHYSICS.fixedDt - 1 / 120) < 1e-9);
+
+  // Weight ~ r^3, Holding ~ r, balance point at dropStickRadiusM
+  const r1 = CAFE_PHYSICS.dropStickRadiusM * 0.5;
+  const r2 = CAFE_PHYSICS.dropStickRadiusM * 2.0;
+  assert.ok(Math.abs(computeDropWeightN(r2) / computeDropWeightN(r1) - 64) < 1e-4);
+  assert.ok(Math.abs(computeDropHoldingForceN(r2) / computeDropHoldingForceN(r1) - 4) < 1e-4);
+  const wStick = computeDropWeightN(CAFE_PHYSICS.dropStickRadiusM);
+  const hStick = computeDropHoldingForceN(CAFE_PHYSICS.dropStickRadiusM);
+  assert.ok(Math.abs(wStick - hStick) < wStick * 1e-5);
+
+  // Schlick Fresnel F0 = 0.02
+  assert.equal(computeGlassFresnel(1.0, CAFE_FRESNEL_F0), 0.02);
+  assert.equal(computeGlassFresnel(0.0, CAFE_FRESNEL_F0), 1.0);
+  assert.ok(computeGlassFresnel(0.5, CAFE_FRESNEL_F0) > 0.04);
+
+  // RainHeightMap stamps domes + wet trails and returns unit finite-difference normals
+  const sim = new GlassRainSimulation(12, 24, 321);
+  sim.spawnDrop(0.5, 0.4, 0.0042);
+  sim.step(0.15, 0);
+  const hmap = new RainHeightMap(128, 72);
+  hmap.stampFromSim(sim, CAFE_PHYSICS.paneHeightM);
+
+  const dropX = sim.drops[0].x;
+  const dropY = sim.drops[0].y;
+  const dropCenterH = hmap.sampleHeight(dropX, dropY);
+  assert.ok(dropCenterH > 0.4, 'drop dome peak should stamp cleanly into height map');
+
+  const edgeN = hmap.sampleNormal(dropX + 0.008, dropY, 4.0);
+  const len = Math.hypot(edgeN.nx, edgeN.ny, edgeN.nz);
+  assert.ok(Math.abs(len - 1) < 1e-5, 'surface normal must be unit length');
+  assert.ok(Math.abs(edgeN.nx) > 0.05 || Math.abs(edgeN.ny) > 0.05, 'drop flank must bend normals');
+
+  const flatN = hmap.sampleNormal(0.1, 0.1, 4.0);
+  assert.ok(flatN.nz > 0.99, 'dry glass normal points outward cleanly');
+});
+
 

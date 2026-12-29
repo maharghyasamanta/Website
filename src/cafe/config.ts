@@ -27,9 +27,9 @@ export const CAFE_TIMING = {
 } as const;
 
 export const CAFE_PHYSICS = {
-  /** Fixed simulation step (60 Hz) for deterministic, jitter-free physics. */
-  fixedDt: 1 / 60,
-  maxStepsPerFrame: 6,
+  /** Fixed simulation step (120 Hz) for deterministic, jitter-free SI physics. */
+  fixedDt: 1 / 120,
+  maxStepsPerFrame: 12,
   /** Real gravitational acceleration (m/s^2). */
   gravityMs2: 9.81,
 

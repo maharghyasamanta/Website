@@ -93,18 +93,18 @@ export function createBackdropPMREM(
     addPanel(6, 9, [6.8, 1.0, 1.5], [0, 0.4, 0], 0xf58216, 1.35);
     addPanel(16, 16, [0, -4.4, 0], [0, 0, 0], 0x4b2f1c, 0.58);
   } else {
-    // 'cafe' — Night café window: amber, teal & rose bokeh + warm lamp + dark wooden counter
-    envScene.background = new THREE.Color('#090b17');
-    addPanel(18, 10, [0, 2.2, -8], [0, 0, 0], 0x11162a, 0.85);
-    addOrb(1.8, [-3.4, 2.4, -6.5], 0xf59e0b, 2.1);
-    addOrb(1.6, [3.2, 2.2, -6.5], 0x2dd4bf, 1.9);
-    addOrb(1.5, [4.0, 3.8, -6.5], 0xf472b6, 1.6);
-    addOrb(1.3, [-1.4, 3.6, -6.5], 0xf59e0b, 1.5);
-    // Warm amber table lamp lobe on left/front-right, cool teal/rose neon rim on right/back
-    addPanel(6, 9, [-6.5, 1.6, 2.5], [0, 0.5, 0], 0xffb35c, 1.85);
-    addPanel(6, 9, [6.5, 1.4, -2.0], [0, 0.5, 0], 0x2dd4bf, 1.85);
-    addPanel(5, 7, [3.8, 2.6, -5.0], [0, 0.5, 0], 0xf472b6, 1.35);
-    addPanel(16, 16, [0, -4.0, 0], [0, 0, 0], 0x281811, 0.52);
+    // 'cafe' — Starry sea-facing night window: deep indigo sky, silver moon upper-right, warm lamp left, cool teal & rose neon accents
+    envScene.background = new THREE.Color('#040814');
+    addPanel(20, 10, [0, 2.8, -8.5], [0, 0, 0], 0x0a1c36, 0.95);
+    addPanel(20, 5, [0, -1.2, -8.5], [0, 0, 0], 0x051526, 0.85);
+    // Silver-blue moon lobe upper-right matching the sea-facing window horizon
+    addOrb(1.8, [3.2, 3.0, -6.8], 0xcfe4ff, 2.45);
+    addOrb(1.5, [-2.4, 2.4, -6.2], 0xf472b6, 0.95);
+    // Warm amber table lamp lobe on left, cool teal ocean moonlight & subtle rose neon lobes on right
+    addPanel(6.5, 9.5, [-6.5, 1.2, 2.4], [0, 0.4, 0], 0xffb35c, 2.05);
+    addPanel(6.5, 9.5, [6.5, 1.4, -1.2], [0, 0.4, 0], 0x45d7e8, 1.95);
+    addPanel(5.5, 7.5, [4.8, 2.4, -3.8], [0, 0.5, 0], 0x9ab8f5, 1.35);
+    addPanel(16, 16, [0, -4.0, 0], [0, 0, 0], 0x201510, 0.55);
   }
 
   const target = pmrem.fromScene(envScene, 0.045);

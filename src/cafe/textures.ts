@@ -205,14 +205,26 @@ export function createSoftSteamTexture(): THREE.CanvasTexture {
   c.width = size;
   c.height = size;
   const ctx = c.getContext('2d')!;
-  const r = size * 0.5;
-  const g = ctx.createRadialGradient(r, r, 0, r, r, r);
-  g.addColorStop(0, 'rgba(255, 246, 236, 0.72)');
-  g.addColorStop(0.32, 'rgba(244, 234, 224, 0.34)');
-  g.addColorStop(0.68, 'rgba(220, 210, 204, 0.08)');
-  g.addColorStop(1, 'rgba(220, 210, 204, 0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
+  const lobes: ReadonlyArray<[number, number, number, number]> = [
+    [0.50, 0.50, 0.44, 0.72],
+    [0.39, 0.46, 0.30, 0.50],
+    [0.61, 0.42, 0.28, 0.46],
+    [0.48, 0.62, 0.26, 0.42],
+  ];
+  for (const [lx, ly, lr, alpha] of lobes) {
+    const cx = lx * size;
+    const cy = ly * size;
+    const r = lr * size;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, `rgba(255, 250, 244, ${alpha})`);
+    g.addColorStop(0.45, `rgba(248, 240, 232, ${alpha * 0.48})`);
+    g.addColorStop(0.82, `rgba(235, 228, 224, ${alpha * 0.10})`);
+    g.addColorStop(1, 'rgba(235, 228, 224, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;

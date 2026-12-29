@@ -1263,7 +1263,9 @@ export default function SodaSceneCanvas({
           if (disposed) return;
           const isMobileLike = (typeof window !== 'undefined' ? window.innerWidth : 1280) < 768;
           cafeCtrl = new mod.CafeController({
+            renderer,
             scene,
+            camera,
             canRoot: coffeeCanRig.root,
             pivotRoot: itemPivots[COFFEE_FLAVOR_ID],
             lowTier: isSoftwareGl || isMobileLike,
@@ -1271,11 +1273,20 @@ export default function SodaSceneCanvas({
             onStatus: (st) => {
               document.body.dataset.cafePhase = st.phase;
               document.body.dataset.cafeActive = String(st.active);
+              document.body.dataset.cafeStable = String(
+                st.active && st.phase === 'hero' && !cafeCtrl?.isIntroOrTransition()
+              );
             },
             onStayTextAlpha: (alpha) => {
               onCafeStayAlphaRef.current?.(alpha);
             },
           });
+          const rect = renderer.domElement.getBoundingClientRect();
+          cafeCtrl.resize(
+            Math.max(1, Math.round(rect.width)),
+            Math.max(1, Math.round(rect.height)),
+            renderer.getPixelRatio()
+          );
           cafeCtrl.setState(
             isMidnightCafeEquipped() ? COFFEE_FLAVOR_ID : '__off__',
             stateRef.current.cafeApplyToken
@@ -2083,6 +2094,7 @@ export default function SodaSceneCanvas({
       campaStudio?.resize(viewW, viewH, safeDpr);
       nagpurCtrl?.resize(viewW, viewH, safeDpr);
       orchardCtrl?.resize(viewW, viewH, safeDpr);
+      cafeCtrl?.resize(viewW, viewH, safeDpr);
       controls.update();
       updateRoastCanAnchor();
       if (isSoftwareGl) {
@@ -3158,37 +3170,45 @@ export default function SodaSceneCanvas({
       }
       syncBotanicalDataset();
 
-      // Update lazy-loaded modular Holo Skins layer on Zero Lime (`blue`)
+      // Update lazy-loaded modular Holo Skins layer strictly when Zero Lime (`blue`) is the active item
+      const isZeroLimeHero = activeHero === ZERO_LIME_FLAVOR_ID;
       const targetBlueSkin =
-        st.viewMode === 'showcase' || st.viewMode === 'story'
+        (st.viewMode === 'showcase' || st.viewMode === 'story') && isZeroLimeHero
           ? (st.activeSkins.blue ?? null)
           : null;
       if (targetBlueSkin && !blueSkinManager) {
         ensureSkinManager();
       }
-      if (activeHero === 'blue') {
+      if (isZeroLimeHero) {
         ensurePortraits();
       }
       if (blueSkinManager) {
         blueSkinManager.equip(targetBlueSkin, {
-          reduceEffects: st.reduceEffects || isReducedMotion,
+          reduceEffects: st.reduceEffects || isReducedMotion || !isZeroLimeHero,
           isCompactViewport: viewportWidthForBotanical < 768,
-          playIntro: true,
+          playIntro: isZeroLimeHero,
         });
-        blueSkinManager.update({
-          dt,
-          elapsedSec: elapsed,
-          explodedAmount: activeHero === 'blue' ? st.explodedValue : 0,
-          reduceEffects: st.reduceEffects || isReducedMotion,
-          isCompactViewport: viewportWidthForBotanical < 768,
-          canYawRad: blueCanRig.root.rotation.y,
-          pageHidden,
-          stageVisible: isStageVisible,
-        });
+        if (isZeroLimeHero || blueSkinManager.getStatus().liveHandles > 0) {
+          blueSkinManager.update({
+            dt,
+            elapsedSec: elapsed,
+            explodedAmount: isZeroLimeHero ? st.explodedValue : 0,
+            reduceEffects: st.reduceEffects || isReducedMotion || !isZeroLimeHero,
+            isCompactViewport: viewportWidthForBotanical < 768,
+            canYawRad: blueCanRig.root.rotation.y,
+            pageHidden,
+            stageVisible: isStageVisible,
+          });
+        }
         syncSkinDataset();
         if (import.meta.env.DEV && onSkinPerfUpdateRef.current && now - lastPerfEmitMs > 250) {
-          lastPerfEmitMs = now;
-          onSkinPerfUpdateRef.current(blueSkinManager.getPerfSnapshot());
+          if (isZeroLimeHero) {
+            lastPerfEmitMs = now;
+            onSkinPerfUpdateRef.current(blueSkinManager.getPerfSnapshot());
+          } else if (activeHero !== COFFEE_FLAVOR_ID) {
+            lastPerfEmitMs = now;
+            onSkinPerfUpdateRef.current(null);
+          }
         }
       }
 
@@ -3876,13 +3896,24 @@ export default function SodaSceneCanvas({
           if (scene.environment !== cafeEnv) scene.environment = cafeEnv;
           if (!prevCafeActiveNow) wakeRender(2800);
           cafeCtrl!.update(dt);
+          if (import.meta.env.DEV && onSkinPerfUpdateRef.current && now - lastPerfEmitMs > 250) {
+            lastPerfEmitMs = now;
+            onSkinPerfUpdateRef.current(cafeCtrl!.getPerfSnapshot());
+          }
           const dimScale = cafeCtrl!.getLightDimScale();
           // Keep base lighting subtle so Midnight Café's warm-left & cool-neon-right lights sculpt the can
           for (let i = 0; i < baseLights.length; i++) {
             baseLights[i].visible = true;
-            baseLights[i].intensity = baseLightIntensities[i] * 0.28 * dimScale;
+            baseLights[i].intensity = baseLightIntensities[i] * 0.24 * dimScale;
           }
           updateRoastCanAnchor();
+        } else if (
+          import.meta.env.DEV &&
+          onSkinPerfUpdateRef.current &&
+          now - lastPerfEmitMs > 250
+        ) {
+          lastPerfEmitMs = now;
+          onSkinPerfUpdateRef.current(null);
         }
         tableRig.setVisible(false);
         berriesFGGroup.visible = false;
@@ -3899,6 +3930,9 @@ export default function SodaSceneCanvas({
           coffeeFlowerStates[i].group.visible = false;
         }
       } else if (prevCafeActiveNow) {
+        if (import.meta.env.DEV && onSkinPerfUpdateRef.current) {
+          onSkinPerfUpdateRef.current(null);
+        }
         for (let i = 0; i < baseLights.length; i++) {
           baseLights[i].visible = !studioActiveNow && !nagpurActiveNow;
           baseLights[i].intensity = baseLightIntensities[i];
@@ -4027,7 +4061,8 @@ export default function SodaSceneCanvas({
         scene.environment = baseEnvMap;
       }
 
-      if (!renderedByStudio && !renderedByOrchard) {
+      const renderedByCafe = cafeActiveNow && cafeCtrl ? cafeCtrl.render() : false;
+      if (!renderedByStudio && !renderedByOrchard && !renderedByCafe) {
         renderer.render(scene, camera);
       }
 
