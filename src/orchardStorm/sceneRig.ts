@@ -749,6 +749,8 @@ export class OrchardSceneRig {
       metalness: 0,
       clearcoat: 0.24,
       clearcoatRoughness: 0.34,
+      emissive: new THREE.Color(0x3a5b1d),
+      emissiveIntensity: 0.32,
       alphaTest: 0.45,
       side: THREE.DoubleSide,
       envMapIntensity: 0.56,
@@ -1205,6 +1207,8 @@ export class OrchardSceneRig {
       roughness: 0.36,
       clearcoat: 0.34,
       clearcoatRoughness: 0.28,
+      emissive: new THREE.Color(0x3a5b1d),
+      emissiveIntensity: 0.32,
       alphaTest: 0.45,
       side: THREE.DoubleSide,
       envMapIntensity: 0.72,
@@ -1248,17 +1252,27 @@ export class OrchardSceneRig {
       this.branchGroup.add(node);
     }
 
-    // Hero fruit pedicel rooted at main branch midpoint curve.getPointAt(0.50) (<= 1 mm contact)
-    const pedicelAnchor = curve.getPointAt(0.50);
+    // Hero fruit pedicel rooted at main branch directly above x = 0 (<= 1 mm contact)
+    const pedicelAnchor = new THREE.Vector3();
+    let bestAbsX = Infinity;
+    const probe = new THREE.Vector3();
+    for (let s = 0; s <= 100; s++) {
+      curve.getPointAt(s / 100, probe);
+      const ax = Math.abs(probe.x);
+      if (ax < bestAbsX) {
+        bestAbsX = ax;
+        pedicelAnchor.copy(probe);
+      }
+    }
     const orangeY = 0.36;
     const calyxTopY = orangeY + 0.245 * ORCHARD_ORANGE_OBLATE_Y * 0.89;
     const pedicelLenY = calyxTopY - pedicelAnchor.y;
     const pedicelCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0.012, 0),
-      new THREE.Vector3(0.010, pedicelLenY * 0.42, 0.006),
+      new THREE.Vector3(0.008, pedicelLenY * 0.42, 0.004),
       new THREE.Vector3(0, pedicelLenY - 0.012, 0),
     ]);
-    const stemGeo = new THREE.TubeGeometry(pedicelCurve, 10, 0.013, 8, false);
+    const stemGeo = new THREE.TubeGeometry(pedicelCurve, 10, 0.012, 8, false);
     this.disposables.push(stemGeo);
     const stem = new THREE.Mesh(stemGeo, stemMat);
     this.branchStemPivot.position.copy(pedicelAnchor);

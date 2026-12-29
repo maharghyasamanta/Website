@@ -259,14 +259,14 @@ const ORCHARD_GRADE_SHADER = {
       baseCol *= vig;
 
       // Filmic highlight rolloff shoulder keeping peak luminance < 0.97
-      baseCol = baseCol / (1.0 + max(vec3(0.0), baseCol - 0.76) * 0.62);
-      baseCol = min(baseCol, vec3(0.965));
+      baseCol = baseCol / (1.0 + max(vec3(0.0), baseCol - 0.74) * 0.68);
+      baseCol = min(baseCol, vec3(0.945));
 
       // Fine organic film grain (strictly zeroed over center can label)
       float g = (hash12(gl_FragCoord.xy + fract(uTime * 19.7) * 100.0) - 0.5) * 0.014;
       baseCol += g * outerWeight;
 
-      gl_FragColor = vec4(clamp(baseCol, 0.0, 0.968), 1.0);
+      gl_FragColor = vec4(clamp(baseCol, 0.0, 0.948), 1.0);
     }
   `,
 };

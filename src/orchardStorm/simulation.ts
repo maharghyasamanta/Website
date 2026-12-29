@@ -1206,7 +1206,14 @@ export class OrchardPhysicsSimulation {
           ORCHARD_ORANGE_MASS_KG
         );
         const physAx = drag.ax;
-        const physAy = -ORCHARD_PHYSICS.gravityMps2 * (0.28 + 0.2 * (1 - gustStrength)) + drag.ay;
+        const lowCushion =
+          gatherBlend <= 0.02 && gustStrength > 0.2 && o.y < 0.20
+            ? (0.20 - o.y) * 28.0 * gustStrength
+            : 0;
+        const physAy =
+          -ORCHARD_PHYSICS.gravityMps2 * (0.22 + 0.16 * (1 - gustStrength)) +
+          drag.ay +
+          lowCushion;
         const physAz = drag.az;
         let physVx = o.vx + physAx * dt;
         let physVy = o.vy + physAy * dt;
@@ -1440,15 +1447,30 @@ export class OrchardPhysicsSimulation {
         }
 
         l.x += l.vx * dt;
-        l.y = Math.max(ORCHARD_TABLE_TOP_Y_M + 0.004, l.y + l.vy * dt);
         l.z += l.vz * dt;
-        l.rotX += 3.2 * dt;
-        l.rotY += 2.4 * dt;
-        l.rotZ += 1.9 * dt;
+        // Graceful wind-borne leaf flutter (avoid vertical knife angles near the table)
+        l.rotX = lerp(l.rotX, -1.1 + Math.sin(this.simTimeSec * 2.8 + i * 0.9) * 0.42, dt * 2.6);
+        l.rotY += 1.6 * dt;
+        l.rotZ += 1.5 * dt;
+        const sX = Math.sin(l.rotX), cX = Math.cos(l.rotX);
+        const sY = Math.sin(l.rotY), cY = Math.cos(l.rotY);
+        const sZ = Math.sin(l.rotZ), cZ = Math.cos(l.rotZ);
+        const uyX = Math.abs(cX * sZ + sX * sY * cZ);
+        const uyY = Math.abs(cX * cZ - sX * sY * sZ);
+        const uyZ = Math.abs(sX * cY);
+        const leafHalfH = (0.022 * uyX + 0.044 * uyY + 0.008 * uyZ) * l.scale;
+        const nextLeafY = l.y + l.vy * dt;
+        const minLeafY = ORCHARD_TABLE_TOP_Y_M + leafHalfH + 0.045;
+        if (nextLeafY < minLeafY) {
+          l.y = minLeafY;
+          if (l.vy < 0) l.vy = -l.vy * 0.25 + 0.10;
+        } else {
+          l.y = nextLeafY;
+        }
 
         if (l.x > 0.55) {
           l.x = -0.45 - (i % 5) * 0.04;
-          l.y = 0.03 + this.rng() * 0.18;
+          l.y = 0.095 + this.rng() * 0.18;
         }
       } else if (snap.inIntro && t < ORCHARD_TIMING.shot8EndSec) {
         l.visible = false;
@@ -1486,10 +1508,17 @@ export class OrchardPhysicsSimulation {
             l.x += l.vx * dt;
             l.y += l.vy * dt;
             l.z += l.vz * dt;
-            l.rotX += 1.4 * dt;
-            l.rotZ += 1.8 * dt;
-            if (l.y <= ORCHARD_TABLE_TOP_Y_M + 0.0009) {
-              l.y = ORCHARD_TABLE_TOP_Y_M + 0.0009;
+            l.rotX = lerp(l.rotX, -Math.PI * 0.5, dt * 3.2);
+            l.rotZ += 1.4 * dt;
+            const sX = Math.sin(l.rotX), cX = Math.cos(l.rotX);
+            const sY = Math.sin(l.rotY), cY = Math.cos(l.rotY);
+            const sZ = Math.sin(l.rotZ), cZ = Math.cos(l.rotZ);
+            const uyX = Math.abs(cX * sZ + sX * sY * cZ);
+            const uyY = Math.abs(cX * cZ - sX * sY * sZ);
+            const uyZ = Math.abs(sX * cY);
+            const leafHalfH = (0.022 * uyX + 0.044 * uyY + 0.008 * uyZ) * l.scale;
+            if (l.y <= ORCHARD_TABLE_TOP_Y_M + leafHalfH + 0.0015) {
+              l.y = ORCHARD_TABLE_TOP_Y_M + 0.0012;
               l.vx = l.vy = l.vz = 0;
               l.rotX = -Math.PI * 0.5;
               l.rotY = 0;
