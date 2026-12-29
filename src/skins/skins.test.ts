@@ -13,10 +13,12 @@ import {
   sceneYToCanHeightMeters,
 } from './config';
 import {
+  BIRIYANI_FLAVOR_ID,
   CAMPA_COLA_CAN_FLAVOR_ID,
   CAMPA_ORANGE_FLAVOR_ID,
   CAMPA_VIOLET_BLOOM_SKIN_ID,
   COFFEE_FLAVOR_ID,
+  DUM_REVEAL_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
   NAGPUR_SUNRISE_SKIN_ID,
   ORCHARD_STORM_SKIN_ID,
@@ -620,6 +622,7 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
     ORCHARD_STORM_SKIN_ID,
     ROAST_VORTEX_SKIN_ID,
     MIDNIGHT_CAFE_SKIN_ID,
+    DUM_REVEAL_SKIN_ID,
   ]);
 
   const violet = getCatalogById(CAMPA_VIOLET_BLOOM_SKIN_ID);
@@ -648,6 +651,12 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
   assert.equal(cafe.targetItemId, COFFEE_FLAVOR_ID);
   assert.equal(cafe.tier, 'HOLO');
   assert.equal(getCatalogForItem(COFFEE_FLAVOR_ID).length, 2);
+
+  const dum = getCatalogById(DUM_REVEAL_SKIN_ID);
+  assert.ok(dum);
+  assert.equal(dum.targetItemId, BIRIYANI_FLAVOR_ID);
+  assert.equal(dum.tier, 'HOLO');
+  assert.equal(getCatalogForItem(BIRIYANI_FLAVOR_ID).length, 1);
 
   const mem = createMemoryStorage();
   assert.equal(readEquippedSkinId(CAMPA_COLA_CAN_FLAVOR_ID, getCatalogIds(), mem), null);

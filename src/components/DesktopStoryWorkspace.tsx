@@ -326,10 +326,12 @@ export default function DesktopStoryWorkspace({
           aria-label={`Interactive 3D view of ${item.name}`}
           className="relative flex-1 min-w-0 flex items-center justify-center pointer-events-none"
         >
-          <div
-            aria-hidden="true"
-            className="w-[82%] max-w-[430px] h-[82%] max-h-[580px] rounded-[24px] border border-dashed border-[#e5b378]/28 pointer-events-none"
-          />
+          {activeFlavor !== 'biriyani' && (
+            <div
+              aria-hidden="true"
+              className="w-[82%] max-w-[430px] h-[82%] max-h-[580px] rounded-[24px] border border-dashed border-[#e5b378]/28 pointer-events-none"
+            />
+          )}
           <div
             aria-hidden="true"
             className="absolute bottom-6 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-[#090b10]/82 border border-[#f5f4ef]/14 font-mono text-[10.5px] tracking-[0.08em] uppercase text-[#f5f4ef]/75 whitespace-nowrap"

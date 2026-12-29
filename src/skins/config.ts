@@ -35,6 +35,12 @@ export const ROAST_VORTEX_SKIN_ID = 'coffee-roast-vortex';
 /** Second equippable HOLO skin id for Sparkling Coffee */
 export const MIDNIGHT_CAFE_SKIN_ID = 'coffee-midnight-cafe';
 
+/** Target flavor id for Chicken Biriyani read verbatim from src/data/flavors.ts */
+export const BIRIYANI_FLAVOR_ID = 'biriyani';
+
+/** Equippable HOLO skin id for Chicken Biriyani */
+export const DUM_REVEAL_SKIN_ID = 'biryani-dum-reveal';
+
 /** Physical height of the 350 ml aluminum beverage can in meters. */
 export const CAN_PHYSICAL_HEIGHT_M = 0.122;
 

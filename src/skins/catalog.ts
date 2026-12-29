@@ -4,10 +4,12 @@
  */
 
 import {
+  BIRIYANI_FLAVOR_ID,
   CAMPA_COLA_CAN_FLAVOR_ID,
   CAMPA_ORANGE_FLAVOR_ID,
   CAMPA_VIOLET_BLOOM_SKIN_ID,
   COFFEE_FLAVOR_ID,
+  DUM_REVEAL_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
   NAGPUR_SUNRISE_SKIN_ID,
   ORCHARD_STORM_SKIN_ID,
@@ -95,6 +97,16 @@ export const SKIN_CATALOG: readonly SkinMetadata[] = [
     accentHex: '#2DD4BF',
     previewSwatch: ['#160E0C', '#F59E0B', '#2DD4BF'],
   },
+  {
+    id: DUM_REVEAL_SKIN_ID,
+    version: 1,
+    name: 'Dum Reveal',
+    subtitle: 'Hand-hammered copper handi on coals, layered basmati soak, dough crack, steam bloom & whole spices',
+    targetItemId: BIRIYANI_FLAVOR_ID,
+    tier: 'HOLO',
+    accentHex: '#D97706',
+    previewSwatch: ['#C67343', '#F2A922', '#26140D'],
+  },
 ] as const;
 
 export function getCatalogIds(): string[] {
@@ -112,10 +124,12 @@ export function getCatalogById(id: string): SkinMetadata | null {
 export type { SkinPerfSnapshot } from './types';
 
 export {
+  BIRIYANI_FLAVOR_ID,
   CAMPA_COLA_CAN_FLAVOR_ID,
   CAMPA_ORANGE_FLAVOR_ID,
   CAMPA_VIOLET_BLOOM_SKIN_ID,
   COFFEE_FLAVOR_ID,
+  DUM_REVEAL_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
   NAGPUR_SUNRISE_SKIN_ID,
   ORCHARD_STORM_SKIN_ID,

@@ -12,19 +12,20 @@ export const ORCHARD_SKIN_ID = 'campa-orange-orchard-storm';
 /** One sentence: the feeling the viewer should remember. */
 export const ORCHARD_ONE_IDEA = 'This drink comes straight from the orchard.';
 
-/** Palette: two main colours (deep leaf green + ripe orange) and one accent (warm amber sun). */
+/** Palette: two main colours (citrus leaf green + ripe mandarin orange) and one accent (amber sun). */
 export const ORCHARD_PALETTE = {
-  deepLeafGreen: '#1C3D1E',
-  leafSunlit: '#35682D',
-  ripeOrange: '#F27405',
-  peelDeep: '#C84E04',
+  deepLeafGreen: '#4F7A2A',
+  leafSunlit: '#6E9448',
+  ripeOrange: '#E8872A',
+  peelDeep: '#C96B1B',
   amberAccent: '#FBBF24',
-  pithCream: '#FDF4DC',
-  timberWarm: '#563722',
-  timberWet: '#321E12',
+  pithCream: '#F7EDD1',
+  barkBrown: '#6F5E48',
+  timberWarm: '#735136',
+  timberWet: '#3C2719',
   skyGoldLow: '#FFE7B3',
-  skyGoldHigh: '#274337',
-  sunGlow: '#FFF4D2',
+  skyGoldHigh: '#3A5866',
+  sunGlow: '#FFF0D8',
 } as const;
 
 /** Real physical scale calibrated identically to createCoffeeCanRig (-1.425..+1.425 = 2.85 scene units). */
@@ -35,7 +36,10 @@ export const ORCHARD_CAN_RADIUS_M = 0.0285; // ~57 mm slim 250 ml can diameter
 export const ORCHARD_CAN_BOTTOM_Y_SCENE = -1.15;
 export const ORCHARD_TABLE_TOP_Y_M = -0.0005; // Table surface sits flush beneath the can chime
 export const ORCHARD_ORANGE_RADIUS_M = 0.029; // ~58 mm Nagpur mandarin matching 57 mm slim can
+export const ORCHARD_ORANGE_OBLATE_Y = 0.915; // Real mandarin Y oblate ratio (0.90-0.93)
 export const ORCHARD_ORANGE_MASS_KG = 0.175;
+export const ORCHARD_SLICE_RADIUS_M = 0.0265;
+export const ORCHARD_SLICE_THICKNESS_M = 0.008; // 8 mm juicy fresh-cut orange wheel (spec: 7-9 mm)
 export const ORCHARD_GOLDEN_ANGLE_RAD = (137.507764 * Math.PI) / 180;
 
 /**
@@ -82,6 +86,9 @@ export const ORCHARD_PHYSICS = {
   dragCoeffSegment: 0.72,
   dragCoeffLeaf: 1.15,
   dragCoeffDrop: 0.47,
+  orangeRestitution: 0.35,
+  orangeFriction: 0.6,
+  minOrangePairSpacingM: 0.0085, // >= 8 mm between settled fruit surfaces
   /** Vortex angular momentum constant omega = k / r^2 capped to maxOmegaRadPerSec. */
   vortexK: 0.145,
   vortexMinR: 0.038,
@@ -107,6 +114,13 @@ export interface OrchardTierSpec {
   readonly splashSheetCount: number;
   readonly orchardTreeCount: number;
   readonly condensationDropCount: number;
+  readonly orangeSegsW: number;
+  readonly orangeSegsH: number;
+  readonly leafSegsX: number;
+  readonly leafSegsY: number;
+  readonly enableTranslucency: boolean;
+  readonly enableMotionBlur: boolean;
+  readonly enableJuicePuddle: boolean;
   readonly enablePostShader: boolean;
   readonly textureSize: 256 | 512;
 }
@@ -117,12 +131,19 @@ export const ORCHARD_TIER_SPECS: Record<OrchardQualityTier, OrchardTierSpec> = {
   LOW: {
     tier: 'LOW',
     stormOrangeCount: 18,
-    segmentCount: 6,
+    segmentCount: 7,
     leafCount: 34,
     splashDropCount: 64,
     splashSheetCount: 8,
     orchardTreeCount: 18,
     condensationDropCount: 24,
+    orangeSegsW: 48,
+    orangeSegsH: 36,
+    leafSegsX: 8,
+    leafSegsY: 12,
+    enableTranslucency: false,
+    enableMotionBlur: false,
+    enableJuicePuddle: false,
     enablePostShader: false,
     textureSize: 256,
   },
@@ -135,30 +156,51 @@ export const ORCHARD_TIER_SPECS: Record<OrchardQualityTier, OrchardTierSpec> = {
     splashSheetCount: 10,
     orchardTreeCount: 24,
     condensationDropCount: 32,
+    orangeSegsW: 64,
+    orangeSegsH: 48,
+    leafSegsX: 10,
+    leafSegsY: 14,
+    enableTranslucency: true,
+    enableMotionBlur: true,
+    enableJuicePuddle: true,
     enablePostShader: true,
     textureSize: 256,
   },
   HIGH: {
     tier: 'HIGH',
     stormOrangeCount: 28,
-    segmentCount: 10,
+    segmentCount: 8,
     leafCount: 56,
     splashDropCount: 128,
     splashSheetCount: 12,
     orchardTreeCount: 30,
     condensationDropCount: 42,
+    orangeSegsW: 64,
+    orangeSegsH: 48,
+    leafSegsX: 10,
+    leafSegsY: 14,
+    enableTranslucency: true,
+    enableMotionBlur: true,
+    enableJuicePuddle: true,
     enablePostShader: true,
     textureSize: 512,
   },
   ULTRA: {
     tier: 'ULTRA',
     stormOrangeCount: 32,
-    segmentCount: 12,
+    segmentCount: 8,
     leafCount: 66,
     splashDropCount: 150,
     splashSheetCount: 14,
     orchardTreeCount: 36,
     condensationDropCount: 54,
+    orangeSegsW: 64,
+    orangeSegsH: 48,
+    leafSegsX: 10,
+    leafSegsY: 14,
+    enableTranslucency: true,
+    enableMotionBlur: true,
+    enableJuicePuddle: true,
     enablePostShader: true,
     textureSize: 512,
   },

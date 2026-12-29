@@ -23,10 +23,12 @@ import IngredientCalloutOverlay, {
 } from './components/IngredientCalloutOverlay';
 import { SectionDrawer, ShopModal, ContactModal } from './components/SectionDrawer';
 import {
+  BIRIYANI_FLAVOR_ID,
   CAMPA_COLA_CAN_FLAVOR_ID,
   CAMPA_ORANGE_FLAVOR_ID,
   CAMPA_VIOLET_BLOOM_SKIN_ID,
   COFFEE_FLAVOR_ID,
+  DUM_REVEAL_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
   NAGPUR_SUNRISE_SKIN_ID,
   ORCHARD_STORM_SKIN_ID,
@@ -41,6 +43,7 @@ import {
   type SkinPerfSnapshot,
 } from './skins/catalog';
 import type { OrchardStormController } from './orchardStorm/OrchardStormController';
+import type { DumRevealController } from './dumReveal/DumRevealController';
 import { createDefaultCanAnchor, type RoastCanAnchor } from './roast/simulation';
 import { createCardCanThumbnailDataUrl } from './three/proceduralTextures';
 
@@ -240,8 +243,12 @@ export default function App() {
   const [orchardMuted, setOrchardMuted] = useState(true);
   const [roastDuskTextAlpha, setRoastDuskTextAlpha] = useState(0);
   const [cafeStayTextAlpha, setCafeStayTextAlpha] = useState(0);
+  const [dumUiAlpha, setDumUiAlpha] = useState(1);
+  const [dumOutroTextAlpha, setDumOutroTextAlpha] = useState(0);
+  const [dumMuted, setDumMuted] = useState(true);
   const roastCanAnchorRef = useRef<RoastCanAnchor>(createDefaultCanAnchor(1280, 720));
   const orchardControllerRef = useRef<OrchardStormController | null>(null);
+  const dumControllerRef = useRef<DumRevealController | null>(null);
   const [equippedSkins, setEquippedSkins] = useState<Partial<Record<FlavorId, string | null>>>(() => {
     const validIds = getCatalogIds();
     const urlSkin =
@@ -253,15 +260,18 @@ export default function App() {
     const savedCampa = readEquippedSkinId(CAMPA_COLA_CAN_FLAVOR_ID, validIds);
     const savedOrange = readEquippedSkinId(CAMPA_ORANGE_FLAVOR_ID, validIds);
     const savedCoffee = readEquippedSkinId(COFFEE_FLAVOR_ID, validIds);
+    const savedBiriyani = readEquippedSkinId(BIRIYANI_FLAVOR_ID, validIds);
     const chosenBlue = urlSkinItem === ZERO_LIME_FLAVOR_ID ? urlSkin : savedBlue;
     const chosenCampa = urlSkinItem === CAMPA_COLA_CAN_FLAVOR_ID ? urlSkin : savedCampa;
     const chosenOrange = urlSkinItem === CAMPA_ORANGE_FLAVOR_ID ? urlSkin : savedOrange;
     const chosenCoffee = urlSkinItem === COFFEE_FLAVOR_ID ? urlSkin : savedCoffee;
+    const chosenBiriyani = urlSkinItem === BIRIYANI_FLAVOR_ID ? urlSkin : savedBiriyani;
     const initial: Partial<Record<FlavorId, string | null>> = {};
     if (chosenBlue) initial[ZERO_LIME_FLAVOR_ID] = chosenBlue;
     if (chosenCampa) initial[CAMPA_COLA_CAN_FLAVOR_ID] = chosenCampa;
     if (chosenOrange) initial[CAMPA_ORANGE_FLAVOR_ID] = chosenOrange;
     if (chosenCoffee) initial[COFFEE_FLAVOR_ID] = chosenCoffee;
+    if (chosenBiriyani) initial[BIRIYANI_FLAVOR_ID] = chosenBiriyani;
     return initial;
   });
   const [orchardApplyToken, setOrchardApplyToken] = useState<number>(() =>
@@ -272,6 +282,9 @@ export default function App() {
   );
   const [cafeApplyToken, setCafeApplyToken] = useState<number>(() =>
     equippedSkins[COFFEE_FLAVOR_ID] === MIDNIGHT_CAFE_SKIN_ID ? 1 : 0
+  );
+  const [dumApplyToken, setDumApplyToken] = useState<number>(() =>
+    equippedSkins[BIRIYANI_FLAVOR_ID] === DUM_REVEAL_SKIN_ID ? 1 : 0
   );
   const [cart, setCart] = useState<Partial<Record<FlavorId, number>>>({});
   const [sceneMounted, setSceneMounted] = useState(false);
@@ -557,6 +570,9 @@ export default function App() {
     } else if (itemId === COFFEE_FLAVOR_ID && skinId === MIDNIGHT_CAFE_SKIN_ID) {
       setCafeApplyToken((n) => n + 1);
       setSkinsOpen(false);
+    } else if (itemId === BIRIYANI_FLAVOR_ID && skinId === DUM_REVEAL_SKIN_ID) {
+      setDumApplyToken((n) => n + 1);
+      setSkinsOpen(false);
     }
   }, []);
 
@@ -693,6 +709,13 @@ export default function App() {
             onRoastDuskAlpha={setRoastDuskTextAlpha}
             cafeApplyToken={cafeApplyToken}
             onCafeStayAlpha={setCafeStayTextAlpha}
+            dumApplyToken={dumApplyToken}
+            dumControllerRef={dumControllerRef}
+            onDumUiAlpha={setDumUiAlpha}
+            onDumOutroAlpha={setDumOutroTextAlpha}
+            onDumStatus={(st) => {
+              if (st) setDumMuted(st.muted);
+            }}
             onCanvasReady={(c) => {
               webglCanvasRef.current = c;
             }}
@@ -703,9 +726,12 @@ export default function App() {
       <div
         className={
           viewMode === 'showcase' &&
-          flavor === CAMPA_ORANGE_FLAVOR_ID &&
-          activeFlavorSkinId === ORCHARD_STORM_SKIN_ID &&
-          orchardUiAlpha < 0.08
+          ((flavor === CAMPA_ORANGE_FLAVOR_ID &&
+            activeFlavorSkinId === ORCHARD_STORM_SKIN_ID &&
+            orchardUiAlpha < 0.08) ||
+            (flavor === BIRIYANI_FLAVOR_ID &&
+              activeFlavorSkinId === DUM_REVEAL_SKIN_ID &&
+              dumUiAlpha < 0.08))
             ? 'pointer-events-none select-none'
             : undefined
         }
@@ -714,7 +740,11 @@ export default function App() {
           flavor === CAMPA_ORANGE_FLAVOR_ID &&
           activeFlavorSkinId === ORCHARD_STORM_SKIN_ID
             ? { opacity: orchardUiAlpha, transition: 'opacity 120ms linear' }
-            : undefined
+            : viewMode === 'showcase' &&
+                flavor === BIRIYANI_FLAVOR_ID &&
+                activeFlavorSkinId === DUM_REVEAL_SKIN_ID
+              ? { opacity: dumUiAlpha, transition: 'opacity 120ms linear' }
+              : undefined
         }
       >
         <Header
@@ -778,9 +808,12 @@ export default function App() {
       {viewMode === 'showcase' && (
         <div
           className={
-            flavor === CAMPA_ORANGE_FLAVOR_ID &&
-            activeFlavorSkinId === ORCHARD_STORM_SKIN_ID &&
-            orchardUiAlpha < 0.08
+            (flavor === CAMPA_ORANGE_FLAVOR_ID &&
+              activeFlavorSkinId === ORCHARD_STORM_SKIN_ID &&
+              orchardUiAlpha < 0.08) ||
+            (flavor === BIRIYANI_FLAVOR_ID &&
+              activeFlavorSkinId === DUM_REVEAL_SKIN_ID &&
+              dumUiAlpha < 0.08)
               ? 'pointer-events-none select-none'
               : undefined
           }
@@ -788,7 +821,9 @@ export default function App() {
             flavor === CAMPA_ORANGE_FLAVOR_ID &&
             activeFlavorSkinId === ORCHARD_STORM_SKIN_ID
               ? { opacity: orchardUiAlpha, transition: 'opacity 120ms linear' }
-              : undefined
+              : flavor === BIRIYANI_FLAVOR_ID && activeFlavorSkinId === DUM_REVEAL_SKIN_ID
+                ? { opacity: dumUiAlpha, transition: 'opacity 120ms linear' }
+                : undefined
           }
         >
           <IngredientCalloutOverlay
@@ -809,7 +844,8 @@ export default function App() {
                   activeFlavorSkinId === MIDNIGHT_CAFE_SKIN_ID)) ||
               (flavor === CAMPA_ORANGE_FLAVOR_ID &&
                 (activeFlavorSkinId === NAGPUR_SUNRISE_SKIN_ID ||
-                  activeFlavorSkinId === ORCHARD_STORM_SKIN_ID))
+                  activeFlavorSkinId === ORCHARD_STORM_SKIN_ID)) ||
+              (flavor === BIRIYANI_FLAVOR_ID && activeFlavorSkinId === DUM_REVEAL_SKIN_ID)
             }
             exploded={exploded}
             hasSkins={activeFlavorSkins.length > 0}
@@ -892,7 +928,7 @@ export default function App() {
           <div
             aria-live="polite"
             data-testid="orchard-sunset-message"
-            className="pointer-events-none fixed inset-x-0 bottom-[26%] z-30 flex justify-center px-6"
+            className="pointer-events-none fixed inset-x-0 top-[116px] z-30 flex justify-center px-6 sm:top-[126px]"
             style={{ opacity: orchardSunsetTextAlpha }}
           >
             <p className="rounded-sm bg-black/75 px-6 py-2 font-serif text-sm tracking-[0.22em] text-[#FEF3C7]/95 uppercase drop-shadow-[0_2px_10px_rgba(20,10,4,0.9)] sm:text-base">
@@ -929,13 +965,60 @@ export default function App() {
           </div>
         )}
 
+      {viewMode === 'showcase' &&
+        flavor === BIRIYANI_FLAVOR_ID &&
+        activeFlavorSkinId === DUM_REVEAL_SKIN_ID &&
+        dumOutroTextAlpha > 0.01 && (
+          <div
+            aria-live="polite"
+            data-testid="dum-outro-message"
+            className="pointer-events-none fixed inset-x-0 bottom-[26%] z-30 flex justify-center px-6"
+            style={{ opacity: dumOutroTextAlpha }}
+          >
+            <p className="rounded-sm bg-black/78 px-6 py-2 font-serif text-sm tracking-[0.22em] text-[#FEF3C7]/95 uppercase drop-shadow-[0_2px_10px_rgba(16,8,4,0.92)] sm:text-base">
+              Slow cooked. Worth the wait.
+            </p>
+          </div>
+        )}
+
+      {viewMode === 'showcase' &&
+        flavor === BIRIYANI_FLAVOR_ID &&
+        activeFlavorSkinId === DUM_REVEAL_SKIN_ID &&
+        !overlayPaused && (
+          <div className="fixed top-[106px] right-3 z-[70] flex items-center gap-2 sm:top-[78px] sm:right-6">
+            <button
+              type="button"
+              data-testid="dum-replay-btn"
+              onClick={() => setDumApplyToken((n) => n + 1)}
+              className="rounded-sm border border-amber-300/35 bg-black/75 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-amber-100 uppercase transition-colors hover:border-amber-200 hover:bg-black/90"
+            >
+              Replay
+            </button>
+            <button
+              type="button"
+              data-testid="dum-mute-btn"
+              aria-pressed={!dumMuted}
+              onClick={() => {
+                const nextMuted = dumControllerRef.current?.toggleMute() ?? true;
+                setDumMuted(nextMuted);
+              }}
+              className="rounded-sm border border-amber-300/35 bg-black/75 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-amber-100 uppercase transition-colors hover:border-amber-200 hover:bg-black/90"
+            >
+              {dumMuted ? 'Sound: Off' : 'Sound: On'}
+            </button>
+          </div>
+        )}
+
       {!overlayPaused && (
         <div
           className={
             viewMode === 'showcase' &&
-            flavor === CAMPA_ORANGE_FLAVOR_ID &&
-            activeFlavorSkinId === ORCHARD_STORM_SKIN_ID &&
-            orchardUiAlpha < 0.08
+            ((flavor === CAMPA_ORANGE_FLAVOR_ID &&
+              activeFlavorSkinId === ORCHARD_STORM_SKIN_ID &&
+              orchardUiAlpha < 0.08) ||
+              (flavor === BIRIYANI_FLAVOR_ID &&
+                activeFlavorSkinId === DUM_REVEAL_SKIN_ID &&
+                dumUiAlpha < 0.08))
               ? 'pointer-events-none select-none'
               : undefined
           }
@@ -944,7 +1027,11 @@ export default function App() {
             flavor === CAMPA_ORANGE_FLAVOR_ID &&
             activeFlavorSkinId === ORCHARD_STORM_SKIN_ID
               ? { opacity: orchardUiAlpha, transition: 'opacity 120ms linear' }
-              : undefined
+              : viewMode === 'showcase' &&
+                  flavor === BIRIYANI_FLAVOR_ID &&
+                  activeFlavorSkinId === DUM_REVEAL_SKIN_ID
+                ? { opacity: dumUiAlpha, transition: 'opacity 120ms linear' }
+                : undefined
           }
         >
           <ControlsDock

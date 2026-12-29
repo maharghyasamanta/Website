@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 
-export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard';
+export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum';
 
 export interface BackdropEnvHandle {
   texture: THREE.Texture;
@@ -82,16 +82,30 @@ export function createBackdropPMREM(
     addPanel(8, 7, [0, 0.6, 7.5], [0, 0, 0], 0x8b4c24, 0.5);
     addPanel(16, 16, [0, -4.2, 0], [0, 0, 0], 0x1b0b04, 0.45);
   } else if (kind === 'orchard') {
-    // 'orchard' — Orchard Storm golden-hour upper-left sun + deep citrus foliage + warm timber bounce
-    envScene.background = new THREE.Color('#2d3e24');
-    addPanel(22, 10, [0, 3.6, -9], [0, 0.8, 0], 0xf6c26b, 1.4);
-    addPanel(20, 6, [0, 7.6, 0], [0, 0, 0], 0x263f26, 0.72);
-    // Upper-left key sun lobe matching ORCHARD_PHYSICS.sunDir (-0.62, 0.58, 0.52)
-    addOrb(2.2, [-5.6, 4.8, 4.2], 0xffe8b5, 3.1);
-    addPanel(7, 9, [-6.8, 2.5, 3.5], [0, 0.4, 0], 0xffd07a, 1.65);
-    // Cool-green shaded orchard bounce + right warm orange peel bounce
-    addPanel(6, 9, [6.8, 1.0, 1.5], [0, 0.4, 0], 0xf58216, 1.35);
-    addPanel(16, 16, [0, -4.4, 0], [0, 0, 0], 0x4b2f1c, 0.58);
+    // 'orchard' — 5200K upper-left morning sun + cool zenith sky + citrus foliage + timber bounce
+    envScene.background = new THREE.Color('#2d4222');
+    addPanel(22, 10, [0, 3.6, -9], [0, 0.8, 0], 0xf7d288, 1.32);
+    addPanel(20, 6, [0, 7.8, 0], [0, 0, 0], 0xd4e5f7, 0.88);
+    // Upper-left 5200K key sun lobe matching ORCHARD_PHYSICS.sunDir (-0.62, 0.58, 0.52)
+    addOrb(2.2, [-5.6, 5.2, 4.7], 0xfff0d8, 2.85);
+    addPanel(7, 9, [-6.8, 2.6, 3.5], [0, 0.4, 0], 0xffe4b8, 1.48);
+    // Citrus foliage shadow fill + subtle warm mandarin bounce + weathered bark/oak table floor
+    addPanel(7, 9, [6.8, 1.8, 1.5], [0, 0.4, 0], 0x4f7a2a, 1.16);
+    addPanel(5, 7, [5.4, 0.5, 4.0], [0, 0.2, 0], 0xe8872a, 0.98);
+    addPanel(16, 16, [0, -4.4, 0], [0, 0, 0], 0x6f5e48, 0.62);
+  } else if (kind === 'dum') {
+    // 'dum' — Dum Reveal warm hearth room: soft ember floor, warm key upper-left, cream front fill, subtle cool right rim
+    envScene.background = new THREE.Color('#2b170e');
+    addPanel(22, 12, [0, 2.5, -8.5], [0, 0, 0], 0x3b2013, 0.92);
+    addPanel(16, 8, [0, 7.2, 0], [0, 0, 0], 0x5c3a26, 0.80);
+    // Broad warm front softbox so curved copper never drops into pitch-black mirror patches
+    addPanel(14, 9, [0, 1.4, 8.2], [0, 0, 0], 0xebc193, 0.95);
+    addOrb(2.6, [-5.0, 4.5, 3.8], 0xffe8c6, 2.25);
+    addPanel(8, 10, [-6.5, 2.8, 2.5], [0, 0.4, 0], 0xffcc8a, 1.45);
+    // Subtle cool night rim on right for hammered rim edge separation
+    addPanel(6.5, 9.5, [6.8, 1.8, -1.2], [0, 0.3, 0], 0x9fc2f2, 1.05);
+    // Soft warm charcoal-amber under-bounce (never harsh crimson)
+    addPanel(14, 14, [0, -4.0, 0], [0, 0, 0], 0xa44a16, 0.58);
   } else {
     // 'cafe' — Starry sea-facing night window: deep indigo sky, silver moon upper-right, warm lamp left, cool teal & rose neon accents
     envScene.background = new THREE.Color('#040814');

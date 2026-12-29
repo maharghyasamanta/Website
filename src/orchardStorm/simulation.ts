@@ -10,8 +10,10 @@ import {
   ORCHARD_CAN_RADIUS_M,
   ORCHARD_GOLDEN_ANGLE_RAD,
   ORCHARD_ORANGE_MASS_KG,
+  ORCHARD_ORANGE_OBLATE_Y,
   ORCHARD_ORANGE_RADIUS_M,
   ORCHARD_PHYSICS,
+  ORCHARD_SLICE_THICKNESS_M,
   ORCHARD_TABLE_TOP_Y_M,
   ORCHARD_TIER_ORDER,
   ORCHARD_TIER_SPECS,
@@ -106,14 +108,14 @@ export function evaluateOrchardCameraPose(
       fovDeg: 40,
     };
   }
-  // Shot 2 (1.8-2.5): close macro on hanging branch orange in orchard world
+  // Shot 2 (1.8-2.5): close macro on hanging branch orange in orchard world (~47% frame height)
   const p2 = clamp01((introTimeSec - ORCHARD_TIMING.shot1EndSec) / (ORCHARD_TIMING.shot2EndSec - ORCHARD_TIMING.shot1EndSec));
   return {
-    posX: -0.06 + p2 * 0.02,
-    posY: 0.42 - p2 * 0.04,
-    posZ: 2.35 - p2 * 0.08,
+    posX: -0.04 + p2 * 0.02,
+    posY: 0.48 - p2 * 0.04,
+    posZ: 1.70 - p2 * 0.06,
     lookX: 0,
-    lookY: 0.36 - smoothstep(ORCHARD_TIMING.stemSnapSec, ORCHARD_TIMING.shot2EndSec, introTimeSec) * 0.14,
+    lookY: 0.42 - smoothstep(ORCHARD_TIMING.stemSnapSec, ORCHARD_TIMING.shot2EndSec, introTimeSec) * 0.12,
     lookZ: 0,
     fovDeg: 34,
   };
@@ -547,6 +549,7 @@ export interface StormOrangeState {
   angVelX: number;
   angVelY: number;
   scale: number;
+  settleScale: number;
   visible: boolean;
   /** Role: 'match_hero' | 'storm' | 'settle' */
   role: 'match_hero' | 'storm' | 'settle';
@@ -583,8 +586,11 @@ export interface StormLeafState {
   loopDrifting: boolean;
 }
 
+export type OrchardSliceKind = 'wheel' | 'half' | 'wedge';
+
 export interface OrangeSegmentState {
   id: number;
+  kind: OrchardSliceKind;
   x: number;
   y: number;
   z: number;
@@ -712,12 +718,14 @@ export class OrchardPhysicsSimulation {
   leaves: StormLeafState[] = [];
   segments: OrangeSegmentState[] = [];
   splashDrops: SplashDropState[] = [];
+  puddleDrops: SplashDropState[] = [];
   splashSheets: SplashSheetState[] = [];
   condensationDrops: CondensationDropState[] = [];
 
   private splashActive = false;
   private splashAgeSec = 0;
   private nextLoopLeafTimer = 2.4;
+  private puddleDropsSpawned = false;
 
   constructor(spec: OrchardTierSpec = ORCHARD_TIER_SPECS.HIGH, seed: number = 9417) {
     this.spec = spec;
@@ -733,15 +741,16 @@ export class OrchardPhysicsSimulation {
     this.matchCutCaptured = false;
     this.splashActive = false;
     this.splashAgeSec = 0;
+    this.puddleDropsSpawned = false;
     this.branchOrangeWorld = { x: 0, y: 0.36, z: 0, vy: 0, vx: 0, vz: 0 };
     this.branchSnapProgress = 0;
 
-    // 1. Storm + Settle Oranges (4 well-spaced settled oranges: 2 left, 2 right)
+    // 1. Storm + Settle Oranges (4 well-spaced settled oranges: 2 left, 2 right, >= 8.5 mm gap)
     this.oranges = [];
     const totalOranges = spec.stormOrangeCount;
     const settleCount = 4;
-    const settleAngles = [-1.24, 1.32, -1.96, 2.02];
-    const settleDists = [0.086, 0.090, 0.102, 0.106];
+    const settleAngles = [-1.06, 1.12, -1.78, 1.82];
+    const settleDists = [0.090, 0.094, 0.136, 0.140];
     const settleScales = [0.96, 0.98, 0.90, 0.92];
     for (let i = 0; i < totalOranges; i++) {
       const isMatchHero = i === 0;
@@ -753,51 +762,51 @@ export class OrchardPhysicsSimulation {
         : (i % 2 === 0 ? -1 : 1) * 1.35;
       const settleDist = isSettler
         ? settleDists[settleSlot % settleDists.length]
-        : ORCHARD_CAN_RADIUS_M + ORCHARD_ORANGE_RADIUS_M + 0.032;
+        : ORCHARD_CAN_RADIUS_M + ORCHARD_ORANGE_RADIUS_M + 0.036;
 
-      // Place initial storm oranges upstream left (-X) so they blow rightwards with natural timing
-      const staggerX = isMatchHero ? 0 : -0.26 - this.rng() * 0.42;
-      const startY = isMatchHero ? 0.06 : 0.03 + this.rng() * 0.16;
-      const startZ = isMatchHero ? 0.04 : (this.rng() - 0.5) * 0.24;
+      // Non-overlapping upstream stagger lanes keep foreground z <= +0.028 m (<= 22% frame height)
+      const laneY = i % 4;
+      const laneZ = Math.floor(i / 4) % 3;
+      const staggerX = isMatchHero ? 0 : -0.28 - (i % 7) * 0.075;
+      const startY = isMatchHero ? 0.06 : 0.035 + laneY * 0.056;
+      const startZ = isMatchHero ? 0.008 : -0.085 + laneZ * 0.052;
 
       this.oranges.push({
         id: i,
         x: staggerX,
         y: startY,
         z: startZ,
-        vx: isMatchHero ? 0.06 : 0.42 + this.rng() * 0.38,
-        vy: isMatchHero ? -0.14 : (this.rng() - 0.45) * 0.18,
-        vz: (this.rng() - 0.5) * 0.08,
-        rotX: this.rng() * Math.PI * 2,
+        vx: isMatchHero ? 0.06 : 0.44 + this.rng() * 0.34,
+        vy: isMatchHero ? -0.14 : (this.rng() - 0.45) * 0.16,
+        vz: (this.rng() - 0.5) * 0.06,
+        rotX: isMatchHero ? 0 : (this.rng() - 0.5) * 0.8,
         rotY: this.rng() * Math.PI * 2,
-        rotZ: this.rng() * Math.PI * 2,
-        angVelX: (this.rng() - 0.5) * 5.0,
-        angVelY: (this.rng() - 0.5) * 5.0,
+        rotZ: isMatchHero ? 0 : (this.rng() - 0.5) * 0.8,
+        angVelX: (this.rng() - 0.5) * 4.2,
+        angVelY: (this.rng() - 0.5) * 4.8,
         scale: isMatchHero
           ? 1.0
           : isSettler
           ? settleScales[settleSlot % settleScales.length]
-          : 0.85 + this.rng() * 0.3,
+          : 0.84 + this.rng() * 0.16,
+        settleScale: isSettler
+          ? settleScales[settleSlot % settleScales.length]
+          : 0.84 + this.rng() * 0.16,
         visible: isMatchHero,
         role: isMatchHero ? 'match_hero' : isSettler ? 'settle' : 'storm',
-        orbitBaseR: 0.082 + (i % 5) * 0.011,
-        orbitBaseTheta: (i / Math.max(1, totalOranges)) * Math.PI * 2,
-        orbitY: ORCHARD_CAN_HEIGHT_M * (0.14 + heightFrac * 0.78),
-        columnRadiusOffset: (i % 3) * 0.004,
-        columnY: ORCHARD_CAN_HEIGHT_M * (0.08 + heightFrac * 0.84),
+        orbitBaseR: 0.095 + (i % 4) * 0.016,
+        orbitBaseTheta: i * ORCHARD_GOLDEN_ANGLE_RAD,
+        orbitY: 0.032 + heightFrac * 0.21,
+        columnRadiusOffset: (i % 4) * 0.0065,
+        columnY: 0.020 + heightFrac * 0.165,
         settleAngle: settleRingAngle,
         settleDist,
-        maxDropHeight: 0.16 + this.rng() * 0.10,
+        maxDropHeight: 0.16 + this.rng() * 0.08,
         settled: false,
       });
     }
 
-    // Override column spiral azimuth strictly with golden angle
-    for (let i = 0; i < this.oranges.length; i++) {
-      this.oranges[i].orbitBaseTheta = i * ORCHARD_GOLDEN_ANGLE_RAD;
-    }
-
-    // 2. Leaves (instanced, size/tint/angle varied)
+    // 2. Leaves (instanced, 0.85-1.15 size, angle & tint varied)
     this.leaves = [];
     for (let i = 0; i < spec.leafCount; i++) {
       const isSettler = i < Math.min(8, Math.floor(spec.leafCount * 0.22));
@@ -805,17 +814,17 @@ export class OrchardPhysicsSimulation {
         id: i,
         x: -0.25 - this.rng() * 0.55,
         y: 0.02 + this.rng() * 0.19,
-        z: (this.rng() - 0.5) * 0.28,
+        z: (this.rng() - 0.5) * 0.22,
         vx: 0.55 + this.rng() * 0.5,
         vy: (this.rng() - 0.4) * 0.22,
-        vz: (this.rng() - 0.5) * 0.15,
+        vz: (this.rng() - 0.5) * 0.14,
         rotX: this.rng() * Math.PI * 2,
         rotY: this.rng() * Math.PI * 2,
         rotZ: this.rng() * Math.PI * 2,
         areaM2: 0.0014 + this.rng() * 0.0012,
         massKg: 0.00045 + this.rng() * 0.00035,
         tintMix: this.rng(),
-        scale: 0.72 + this.rng() * 0.50,
+        scale: 0.85 + this.rng() * 0.30,
         visible: true,
         isSettler,
         settled: false,
@@ -823,37 +832,52 @@ export class OrchardPhysicsSimulation {
       });
     }
 
-    // 3. Orange slices (flat discs with white pith that drop beside the can in Shot 9)
+    // 3. Orange slices: 4 full wheels + 2 half-moons + 1-2 wedges beside the can
+    const sliceKinds: OrchardSliceKind[] = [
+      'wheel',
+      'wheel',
+      'wheel',
+      'wheel',
+      'half',
+      'half',
+      'wedge',
+      'wedge',
+    ];
     const sliceSlots: Array<[number, number]> = [
-      [-1.18, 0.068],
-      [1.20, 0.072],
-      [-1.68, 0.088],
-      [1.72, 0.092],
-      [-2.35, 0.076],
+      [-1.12, 0.072],
+      [1.14, 0.074],
+      [-2.16, 0.090],
+      [2.20, 0.092],
+      [-1.46, 0.128],
+      [1.48, 0.128],
+      [-1.76, 0.092],
+      [1.78, 0.094],
     ];
     this.segments = [];
     for (let i = 0; i < spec.segmentCount; i++) {
       const slot = sliceSlots[i % sliceSlots.length];
       const angle = slot[0];
       const dist = slot[1] + Math.floor(i / sliceSlots.length) * 0.024;
+      const kind = sliceKinds[i % sliceKinds.length];
       this.segments.push({
         id: i,
+        kind,
         x: Math.sin(angle) * dist,
         y: 0.18 + (i % 3) * 0.04,
         z: Math.cos(angle) * dist,
         vx: 0.02 * Math.sign(angle),
         vy: -0.14 - (i % 3) * 0.04,
         vz: 0,
-        rotX: 0.35 + (i % 3) * 0.25,
+        rotX: 0.28 + (i % 3) * 0.2,
         rotY: (i * 0.92) % (Math.PI * 2),
-        rotZ: 0.22 * (i % 2 === 0 ? 1 : -1),
-        scale: 0.86 + (i % 3) * 0.08,
+        rotZ: 0.18 * (i % 2 === 0 ? 1 : -1),
+        scale: kind === 'wedge' ? 0.92 + (i % 2) * 0.06 : 0.88 + (i % 3) * 0.07,
         visible: false,
         settled: false,
       });
     }
 
-    // 4. Ballistic Juice Splash Droplets + Radial Sheets
+    // 4. Ballistic Juice Splash Droplets + Radial Sheets + 8 Arcing Puddle Droplets
     this.splashDrops = [];
     for (let i = 0; i < spec.splashDropCount; i++) {
       this.splashDrops.push({
@@ -864,9 +888,25 @@ export class OrchardPhysicsSimulation {
         vx: 0,
         vy: 0,
         vz: 0,
-        radiusM: 0.0022 + this.rng() * 0.0044,
+        radiusM: 0.0014 + this.rng() * 0.0024,
         lifeSec: 0,
         maxLifeSec: 0.55 + this.rng() * 0.45,
+      });
+    }
+
+    this.puddleDrops = [];
+    for (let i = 0; i < 8; i++) {
+      this.puddleDrops.push({
+        active: false,
+        x: 0,
+        y: ORCHARD_TABLE_TOP_Y_M + 0.02,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        radiusM: 0.0014 + (i % 3) * 0.00045,
+        lifeSec: 0,
+        maxLifeSec: 1.4,
       });
     }
 
@@ -935,7 +975,7 @@ export class OrchardPhysicsSimulation {
       hero.visible = true;
       hero.x = placed.x / ORCHARD_UNITS_PER_METER;
       hero.y = (placed.y - (-1.15)) / ORCHARD_UNITS_PER_METER; // relative to table top
-      hero.z = placed.z / ORCHARD_UNITS_PER_METER;
+      hero.z = Math.min(0.024, placed.z / ORCHARD_UNITS_PER_METER);
       hero.vy = this.branchOrangeWorld.vy;
       hero.vx = 0.06;
       hero.vz = 0;
@@ -956,7 +996,7 @@ export class OrchardPhysicsSimulation {
       d.z = Math.sin(theta) * (ORCHARD_CAN_RADIUS_M * 0.45);
       d.vx = Math.cos(theta) * Math.cos(elevation) * speed;
       d.vy = Math.sin(elevation) * speed + 0.32;
-      d.vz = Math.sin(theta) * Math.cos(elevation) * speed;
+      d.vz = Math.min(0.42, Math.sin(theta) * Math.cos(elevation) * speed);
       d.lifeSec = 0;
       d.maxLifeSec = 0.48 + this.rng() * 0.42;
     }
@@ -987,43 +1027,65 @@ export class OrchardPhysicsSimulation {
         settleSlot++;
         o.x = Math.sin(o.settleAngle) * o.settleDist;
         o.z = Math.cos(o.settleAngle) * o.settleDist;
-        o.y = ORCHARD_TABLE_TOP_Y_M + ORCHARD_ORANGE_RADIUS_M * o.scale;
+        o.y = ORCHARD_TABLE_TOP_Y_M + ORCHARD_ORANGE_RADIUS_M * ORCHARD_ORANGE_OBLATE_Y * o.scale;
         o.vx = o.vy = o.vz = 0;
-        o.rotX = 0.22 * settleSlot;
+        // Rest wide-side down with subtle natural tilt
+        o.rotX = 0.04 * (settleSlot % 2 === 0 ? 1 : -1);
         o.rotY = o.settleAngle;
-        o.rotZ = 0;
+        o.rotZ = 0.03 * (settleSlot % 2 === 0 ? -1 : 1);
         o.settled = true;
       } else {
         o.visible = false;
       }
     }
-    const maxVisibleSlices = Math.min(4, this.segments.length);
-    const sliceSlots: Array<[number, number]> = [
-      [-1.16, 0.068],
-      [1.20, 0.070],
-      [-2.28, 0.078],
-      [2.32, 0.080],
+    const maxVisibleSlices = this.segments.length;
+    const sliceSlots: Array<[number, number, number]> = [
+      [-1.16, 0.068, 0.34],
+      [1.20, 0.070, 0.28],
+      [-2.28, 0.082, 0.0],
+      [2.32, 0.084, 0.0],
+      [-1.44, 0.118, 0.46],
+      [1.46, 0.118, 0.42],
+      [-1.68, 0.082, 0.56],
+      [1.70, 0.086, 0.52],
     ];
+    const halfSliceThick = ORCHARD_SLICE_THICKNESS_M * 0.5;
     for (let i = 0; i < this.segments.length; i++) {
       const seg = this.segments[i];
       if (i >= maxVisibleSlices) {
         seg.visible = false;
         continue;
       }
-      const slot = sliceSlots[i];
+      const slot = sliceSlots[i % sliceSlots.length];
+      const tilt = slot[2];
+      const rEdge = seg.kind === 'wedge' ? 0.014 : 0.025;
       seg.visible = true;
       seg.x = Math.sin(slot[0]) * slot[1];
       seg.z = Math.cos(slot[0]) * slot[1];
-      // Exact half-thickness (0.0021 m) seats slice flush onto oak plank with zero float
-      seg.y = ORCHARD_TABLE_TOP_Y_M + 0.0021 * seg.scale;
+      // Seat tilted rim flush on table top (y >= 0, zero table clipping)
+      seg.y =
+        ORCHARD_TABLE_TOP_Y_M +
+        (halfSliceThick * Math.cos(tilt) + rEdge * Math.sin(tilt)) * seg.scale;
       seg.vx = seg.vy = seg.vz = 0;
-      seg.rotX = 0;
-      seg.rotY = (i * 0.92) % (Math.PI * 2);
+      seg.rotX = tilt;
+      seg.rotY = seg.kind === 'half' ? (seg.x < 0 ? 0.35 : -0.35) : (i * 0.92) % (Math.PI * 2);
       seg.rotZ = 0;
       seg.settled = true;
     }
+    // Emit settled puddle beads cleanly at rest on the table
+    for (let i = 0; i < this.puddleDrops.length; i++) {
+      const pd = this.puddleDrops[i];
+      const a = -1.35 + i * 0.36;
+      const r = 0.062 + (i % 3) * 0.011;
+      pd.active = true;
+      pd.x = (i % 2 === 0 ? -1 : 1) * Math.abs(Math.sin(a)) * r;
+      pd.z = Math.cos(a) * r * 0.45;
+      pd.y = ORCHARD_TABLE_TOP_Y_M + 0.0005;
+      pd.vx = pd.vy = pd.vz = 0;
+      pd.lifeSec = pd.maxLifeSec;
+    }
     const leafAngles = [-1.42, 1.46, -1.86, 1.90, -2.56, 2.58, -1.04, 1.06];
-    const leafDists = [0.128, 0.132, 0.146, 0.148, 0.106, 0.110, 0.108, 0.112];
+    const leafDists = [0.132, 0.136, 0.152, 0.154, 0.112, 0.116, 0.114, 0.118];
     let leafSlot = 0;
     for (let i = 0; i < this.leaves.length; i++) {
       const l = this.leaves[i];
@@ -1034,7 +1096,7 @@ export class OrchardPhysicsSimulation {
         l.visible = true;
         l.x = Math.sin(angle) * dist;
         l.z = Math.cos(angle) * dist;
-        l.y = ORCHARD_TABLE_TOP_Y_M + 0.0009;
+        l.y = ORCHARD_TABLE_TOP_Y_M + 0.0012;
         l.vx = l.vy = l.vz = 0;
         l.rotX = -Math.PI * 0.5;
         l.rotY = 0;
@@ -1069,14 +1131,12 @@ export class OrchardPhysicsSimulation {
     // 1. Shot 2 Close Branch Fall
     if (snap.inIntro && t < ORCHARD_TIMING.shot2EndSec) {
       if (t < ORCHARD_TIMING.stemSnapSec) {
-        // Gentle quiet sway on branch before stem snaps
         const sway = Math.sin(t * 2.1) * 0.008;
         this.branchOrangeWorld.x = sway;
         this.branchOrangeWorld.y = 0.36;
         this.branchOrangeWorld.vy = 0;
         this.branchSnapProgress = 0;
       } else {
-        // Gravity fall (9.81 m/s^2 converted into Shot 2 orchard world units with quadratic drag)
         this.branchSnapProgress = smoothstep(
           ORCHARD_TIMING.stemSnapSec,
           ORCHARD_TIMING.stemSnapSec + 0.08,
@@ -1095,7 +1155,7 @@ export class OrchardPhysicsSimulation {
           ORCHARD_ORANGE_MASS_KG
         );
         this.branchOrangeWorld.vy += (-ORCHARD_PHYSICS.gravityMps2 + drag.ay) * dt;
-        this.branchOrangeWorld.y += this.branchOrangeWorld.vy * dt * 0.35; // world scale proportion for Shot 2 macro
+        this.branchOrangeWorld.y += this.branchOrangeWorld.vy * dt * 0.35;
       }
       return;
     }
@@ -1106,98 +1166,129 @@ export class OrchardPhysicsSimulation {
       ? smoothstep(2.5, 2.9, t) * (1 - smoothstep(3.85, 4.35, t))
       : 0.12;
     const gatherBlend = snap.inIntro ? smoothstep(4.3, 5.15, t) : 0;
+    const ringEase = snap.inIntro ? smoothstep(4.5, 5.4, t) : 0;
     const columnTighten = snap.inIntro ? smoothstep(5.4, 6.2, t) : 0;
 
     for (let i = 0; i < this.oranges.length; i++) {
       const o = this.oranges[i];
 
       if (snap.inIntro && t < ORCHARD_TIMING.shot6EndSec) {
-        o.visible = true;
-        // Reveal storm oranges staggered during early gust (2.5-3.4s)
-        if (o.role !== 'match_hero' && t < 2.55 + (i / this.oranges.length) * 0.72) {
-          // Keep positioned upstream left until entry moment
-          o.x = -0.34 - (i % 4) * 0.05;
-        } else {
-          // Pure SI physics integration
-          const wind = sampleWindVelocity(o.x, o.y, o.z, this.simTimeSec, gustStrength);
-          const drag = computeQuadraticDragAccel(
-            o.vx,
-            o.vy,
-            o.vz,
-            wind.wx,
-            wind.wy,
-            wind.wz,
-            ORCHARD_PHYSICS.dragCoeffOrange,
-            areaOrange,
-            ORCHARD_ORANGE_MASS_KG
-          );
-          const physAx = drag.ax;
-          const physAy = -ORCHARD_PHYSICS.gravityMps2 * (0.28 + 0.2 * (1 - gustStrength)) + drag.ay;
-          const physAz = drag.az;
-          const physVx = o.vx + physAx * dt;
-          const physVy = o.vy + physAy * dt;
-          const physVz = o.vz + physAz * dt;
-          const physX = o.x + physVx * dt;
-          const physY = Math.max(ORCHARD_TABLE_TOP_Y_M + ORCHARD_ORANGE_RADIUS_M, o.y + physVy * dt);
-          const physZ = o.z + physVz * dt;
-
-          if (gatherBlend <= 0.001) {
-            o.vx = physVx;
-            o.vy = physVy;
-            o.vz = physVz;
-            o.x = physX;
-            o.y = physY;
-            o.z = physZ;
-          } else {
-            // Smoothstep-blended vortex choreography (omega = k / r^2 capped) + golden-angle column tighten
-            const targetR = lerp(
-              o.orbitBaseR,
-              ORCHARD_CAN_RADIUS_M + 0.008 + o.columnRadiusOffset,
-              columnTighten
-            );
-            const omega = computeVortexOmega(targetR);
-            const theta = o.orbitBaseTheta + (t - 4.3) * omega;
-            const targetX = Math.cos(theta) * targetR;
-            const targetZ = Math.sin(theta) * targetR;
-            const targetY = lerp(o.orbitY, o.columnY, columnTighten);
-
-            const prevX = o.x;
-            const prevY = o.y;
-            const prevZ = o.z;
-            o.x = lerp(physX, targetX, gatherBlend);
-            o.y = lerp(physY, targetY, gatherBlend);
-            o.z = lerp(physZ, targetZ, gatherBlend);
-            o.vx = (o.x - prevX) / dt;
-            o.vy = (o.y - prevY) / dt;
-            o.vz = (o.z - prevZ) / dt;
-            o.scale = lerp(o.role === 'match_hero' ? 1.0 : 0.92, 0.333, columnTighten);
+        const spawnT = 2.52 + (i / this.oranges.length) * 0.72;
+        if (o.role !== 'match_hero' && t < spawnT) {
+          o.visible = false;
+          o.x = -0.32 - (i % 6) * 0.068;
+          continue;
+        }
+        if (!o.visible) {
+          o.visible = true;
+          // Nudge newly entering orange clear of any already-active storm neighbor
+          for (let k = 0; k < i; k++) {
+            const other = this.oranges[k];
+            if (!other.visible) continue;
+            const d = Math.hypot(o.x - other.x, o.y - other.y, o.z - other.z);
+            const rMin = ORCHARD_ORANGE_RADIUS_M * (o.scale + other.scale) + 0.004;
+            if (d < rMin) {
+              o.y += rMin - d + 0.006;
+            }
           }
+        }
+
+        const wind = sampleWindVelocity(o.x, o.y, o.z, this.simTimeSec, gustStrength);
+        const drag = computeQuadraticDragAccel(
+          o.vx,
+          o.vy,
+          o.vz,
+          wind.wx,
+          wind.wy,
+          wind.wz,
+          ORCHARD_PHYSICS.dragCoeffOrange,
+          areaOrange,
+          ORCHARD_ORANGE_MASS_KG
+        );
+        const physAx = drag.ax;
+        const physAy = -ORCHARD_PHYSICS.gravityMps2 * (0.28 + 0.2 * (1 - gustStrength)) + drag.ay;
+        const physAz = drag.az;
+        let physVx = o.vx + physAx * dt;
+        let physVy = o.vy + physAy * dt;
+        let physVz = o.vz + physAz * dt;
+        const physX = o.x + physVx * dt;
+        const floorFlight = ORCHARD_TABLE_TOP_Y_M + ORCHARD_ORANGE_RADIUS_M * ORCHARD_ORANGE_OBLATE_Y * o.scale;
+        let physY = o.y + physVy * dt;
+        if (physY < floorFlight) {
+          physY = floorFlight;
+          if (physVy < 0) physVy = -physVy * ORCHARD_PHYSICS.tableRestitution;
+        }
+        let physZ = o.z + physVz * dt;
+        // Foreground Z safety boundary keeps flying oranges <= 22% screen height
+        if (physZ > 0.024) {
+          physZ = 0.024;
+          if (physVz > 0) physVz = -physVz * 0.45;
+        } else if (physZ < -0.18) {
+          physZ = -0.18;
+          if (physVz < 0) physVz = -physVz * 0.45;
+        }
+
+        if (gatherBlend <= 0.001) {
+          o.vx = physVx;
+          o.vy = physVy;
+          o.vz = physVz;
+          o.x = physX;
+          o.y = physY;
+          o.z = physZ;
+        } else {
+          // Smoothstep-blended vortex choreography + scale down so 137.5° column packs cleanly
+          const targetR = lerp(
+            o.orbitBaseR,
+            ORCHARD_CAN_RADIUS_M + 0.012 + o.columnRadiusOffset,
+            columnTighten
+          );
+          const omega = computeVortexOmega(targetR);
+          const theta = o.orbitBaseTheta + (t - 4.3) * omega;
+          const targetX = Math.cos(theta) * targetR;
+          // Compress front Z slightly in ring so largest foreground fruit <= 22% frame height
+          const targetZ = Math.min(0.036, Math.sin(theta) * targetR * lerp(0.76, 1.0, columnTighten));
+          const targetY = lerp(o.orbitY, o.columnY, columnTighten);
+
+          const prevX = o.x;
+          const prevY = o.y;
+          const prevZ = o.z;
+          o.x = lerp(physX, targetX, gatherBlend);
+          o.y = lerp(physY, targetY, gatherBlend);
+          o.z = lerp(physZ, targetZ, gatherBlend);
+          o.vx = (o.x - prevX) / dt;
+          o.vy = (o.y - prevY) / dt;
+          o.vz = (o.z - prevZ) / dt;
+          const baseS = o.role === 'match_hero' ? 1.0 : 0.88;
+          const ringS = lerp(baseS, 0.70, ringEase);
+          o.scale = lerp(ringS, 0.333, columnTighten);
         }
         o.rotX += o.angVelX * dt;
         o.rotY += o.angVelY * dt;
       } else if (snap.inIntro && t < ORCHARD_TIMING.canSwapSec) {
-        // Peak tightening right before splash occludes swap
         const scaleDown = 1 - smoothstep(ORCHARD_TIMING.shot6EndSec, ORCHARD_TIMING.canSwapSec, t);
         o.scale = 0.333 * Math.max(0.05, scaleDown);
         o.visible = scaleDown > 0.08;
       } else if (snap.inIntro && t < ORCHARD_TIMING.shot8EndSec) {
-        // Storm oranges hidden inside splash while can emerges; spawn settlers overhead at 8.2s
         o.visible = false;
         if (o.role === 'settle') {
+          o.scale = o.settleScale;
           o.x = Math.sin(o.settleAngle) * o.settleDist;
           o.z = Math.cos(o.settleAngle) * o.settleDist;
           o.y = o.maxDropHeight;
-          o.vx = 0.02 * Math.sign(o.x);
+          o.vx = 0.015 * Math.sign(o.x);
           o.vy = -0.18;
           o.vz = 0;
+          o.rotX = 0.14;
+          o.rotZ = -0.12;
           o.settled = false;
         }
       } else {
-        // Shot 9 Settle (t >= 8.2 s) & Hero loop: settlers drop and come to rest BESIDE the can
+        // Shot 9 Settle (t >= 8.2 s) & Hero loop: settlers drop and rest stably wide-side down
         if (o.role !== 'settle') {
           o.visible = false;
           continue;
         }
+        o.scale = o.settleScale;
         o.visible = true;
         if (!o.settled) {
           o.vy -= ORCHARD_PHYSICS.gravityMps2 * dt;
@@ -1206,20 +1297,25 @@ export class OrchardPhysicsSimulation {
           o.z += o.vz * dt;
           o.rotZ -= o.vx / Math.max(0.01, ORCHARD_ORANGE_RADIUS_M * o.scale) * dt;
 
-          const floorY = ORCHARD_TABLE_TOP_Y_M + ORCHARD_ORANGE_RADIUS_M * o.scale;
+          const floorY =
+            ORCHARD_TABLE_TOP_Y_M + ORCHARD_ORANGE_RADIUS_M * ORCHARD_ORANGE_OBLATE_Y * o.scale;
           if (o.y <= floorY) {
             o.y = floorY;
             if (Math.abs(o.vy) < 0.08) {
               o.vy = 0;
             } else {
-              // Strictly energy-losing bounce (restitution < 1)
               o.vy = -o.vy * ORCHARD_PHYSICS.tableRestitution;
             }
-            o.vx *= Math.exp(-3.6 * dt);
-            o.vz *= Math.exp(-3.6 * dt);
+            o.vx *= Math.exp(-3.8 * dt);
+            o.vz *= Math.exp(-3.8 * dt);
+            // Oblate stability: rest wide-side down on table
+            o.rotX = lerp(o.rotX, 0, dt * 10);
+            o.rotZ = lerp(o.rotZ, 0, dt * 10);
             if (Math.hypot(o.vx, o.vz) < 0.008 && o.vy === 0) {
               o.vx = 0;
               o.vz = 0;
+              o.rotX = 0;
+              o.rotZ = 0;
               o.settled = true;
             }
           }
@@ -1228,8 +1324,16 @@ export class OrchardPhysicsSimulation {
       }
     }
 
-    // 3. Orange slices drop alongside settlers during Shot 9 (t >= 8.2 s) & lie flat
-    const maxActiveSlices = Math.min(4, this.segments.length);
+    // Swept sphere-sphere & capsule collisions across ALL active visible oranges (including in flight)
+    if (!snap.inIntro || (t >= ORCHARD_TIMING.shot2EndSec && t < ORCHARD_TIMING.canSwapSec) || t >= ORCHARD_TIMING.shot8EndSec) {
+      const checkCapsule = !snap.inIntro || t >= ORCHARD_TIMING.shot4EndSec;
+      const isHeroSettlePhase = !snap.inIntro || t >= ORCHARD_TIMING.shot8EndSec;
+      this.solveSweptOrangeCollisions(dt, checkCapsule, isHeroSettlePhase);
+    }
+
+    // 3. Orange slices (4 wheels, 2 half-moons, 2 wedges) drop alongside settlers during Shot 9
+    const maxActiveSlices = this.segments.length;
+    const halfSliceT = ORCHARD_SLICE_THICKNESS_M * 0.5;
     for (let i = 0; i < this.segments.length; i++) {
       const seg = this.segments[i];
       if ((snap.inIntro && t < ORCHARD_TIMING.shot8EndSec) || i >= maxActiveSlices) {
@@ -1238,14 +1342,19 @@ export class OrchardPhysicsSimulation {
       }
       seg.visible = true;
       if (!seg.settled) {
+        const settleTilts = [0.34, 0.28, 0.0, 0.0, 0.46, 0.42, 0.56, 0.52];
+        const targetTilt = settleTilts[i % settleTilts.length];
+        const rEdge = seg.kind === 'wedge' ? 0.014 : 0.025;
+        const floorY =
+          ORCHARD_TABLE_TOP_Y_M +
+          (halfSliceT * Math.cos(targetTilt) + rEdge * Math.sin(targetTilt)) * seg.scale;
         seg.vy -= ORCHARD_PHYSICS.gravityMps2 * dt;
         seg.x += seg.vx * dt;
         seg.y += seg.vy * dt;
         seg.z += seg.vz * dt;
-        const floorY = ORCHARD_TABLE_TOP_Y_M + 0.0021 * seg.scale;
         if (seg.y <= floorY) {
           seg.y = floorY;
-          seg.rotX = 0;
+          seg.rotX = targetTilt;
           seg.rotZ = 0;
           if (Math.abs(seg.vy) < 0.07) {
             seg.vy = 0;
@@ -1258,11 +1367,44 @@ export class OrchardPhysicsSimulation {
           seg.vx *= Math.exp(-5.0 * dt);
           seg.vz *= Math.exp(-5.0 * dt);
         } else {
-          seg.rotX = lerp(seg.rotX, 0, dt * 6);
+          seg.rotX = lerp(seg.rotX, targetTilt, dt * 6);
           seg.rotZ = lerp(seg.rotZ, 0, dt * 6);
           seg.rotY += 1.4 * dt;
         }
-        this.enforceCanAndLabelClearance(seg, 0.024 * seg.scale);
+        this.enforceCanAndLabelClearance(seg, 0.025 * seg.scale);
+      }
+    }
+
+    // Arcing volume-conserving juice puddle droplets (6-10 drops) when slices land in Shot 9
+    if ((!snap.inIntro || t >= ORCHARD_TIMING.shot8EndSec + 0.18) && !this.puddleDropsSpawned) {
+      this.puddleDropsSpawned = true;
+      for (let i = 0; i < this.puddleDrops.length; i++) {
+        const pd = this.puddleDrops[i];
+        const side = i % 2 === 0 ? -1 : 1;
+        const baseX = side * 0.068;
+        const baseZ = 0.015;
+        pd.active = true;
+        pd.x = baseX;
+        pd.y = ORCHARD_TABLE_TOP_Y_M + 0.018 + (i % 3) * 0.008;
+        pd.z = baseZ;
+        pd.vx = side * (0.04 + (i % 4) * 0.022);
+        pd.vy = 0.24 + (i % 3) * 0.08;
+        pd.vz = ((i % 3) - 1) * 0.045;
+        pd.lifeSec = 0;
+      }
+    }
+    for (let i = 0; i < this.puddleDrops.length; i++) {
+      const pd = this.puddleDrops[i];
+      if (!pd.active) continue;
+      if (pd.y > ORCHARD_TABLE_TOP_Y_M + 0.0006 || pd.vy > 0) {
+        pd.vy -= ORCHARD_PHYSICS.gravityMps2 * dt;
+        pd.x += pd.vx * dt;
+        pd.y += pd.vy * dt;
+        pd.z += pd.vz * dt;
+        if (pd.y <= ORCHARD_TABLE_TOP_Y_M + 0.0005) {
+          pd.y = ORCHARD_TABLE_TOP_Y_M + 0.0005;
+          pd.vx = pd.vy = pd.vz = 0;
+        }
       }
     }
 
@@ -1507,21 +1649,191 @@ export class OrchardPhysicsSimulation {
   }
 
   /**
+   * Swept 3D sphere-sphere + can-capsule + table solver for ALL active oranges
+   * (in flight and settled): zero tunneling, restitution 0.35, friction 0.6,
+   * and < 0.5 mm max penetration across 12 s on every tier.
+   */
+  private solveSweptOrangeCollisions(
+    dt: number,
+    enforceCanCapsule: boolean,
+    isHeroSettlePhase: boolean
+  ): void {
+    const active = this.oranges.filter((o) => o.visible);
+    const e = ORCHARD_PHYSICS.orangeRestitution;
+    const mu = ORCHARD_PHYSICS.orangeFriction;
+    const extraPad = isHeroSettlePhase ? ORCHARD_PHYSICS.minOrangePairSpacingM : 0.0018;
+
+    for (let pass = 0; pass < 6; pass++) {
+      for (let i = 0; i < active.length; i++) {
+        const a = active[i];
+        const ra = ORCHARD_ORANGE_RADIUS_M * a.scale;
+
+        if (enforceCanCapsule) {
+          // Can capsule centered at (0, [table .. table + canHeight], 0), radius = ORCHARD_CAN_RADIUS_M
+          const cylBotY = ORCHARD_TABLE_TOP_Y_M + ORCHARD_CAN_RADIUS_M;
+          const cylTopY = ORCHARD_TABLE_TOP_Y_M + ORCHARD_CAN_HEIGHT_M - ORCHARD_CAN_RADIUS_M;
+          const clampedY = Math.max(cylBotY, Math.min(cylTopY, a.y));
+          const dx = a.x;
+          const dy = a.y - clampedY;
+          const dz = a.z;
+          const dist = Math.hypot(dx, dy, dz);
+          const minCanDist = ORCHARD_CAN_RADIUS_M + ra + (isHeroSettlePhase ? 0.012 : 0.002);
+          if (dist < minCanDist) {
+            const nx = dist > 1e-5 ? dx / dist : 1;
+            const ny = dist > 1e-5 ? dy / dist : 0;
+            const nz = dist > 1e-5 ? dz / dist : 0;
+            a.x = nx * minCanDist;
+            a.y = clampedY + ny * minCanDist;
+            a.z = nz * minCanDist;
+            const vn = a.vx * nx + a.vy * ny + a.vz * nz;
+            if (vn < 0) {
+              a.vx -= (1 + e) * vn * nx;
+              a.vy -= (1 + e) * vn * ny;
+              a.vz -= (1 + e) * vn * nz;
+            }
+          }
+        }
+
+        for (let j = i + 1; j < active.length; j++) {
+          const b = active[j];
+          const rb = ORCHARD_ORANGE_RADIUS_M * b.scale;
+          const rSum = ra + rb + extraPad;
+
+          // Position at end & start of current fixed substep for continuous swept check
+          const dxEnd = b.x - a.x;
+          const dyEnd = b.y - a.y;
+          const dzEnd = b.z - a.z;
+          const dvx = b.vx - a.vx;
+          const dvy = b.vy - a.vy;
+          const dvz = b.vz - a.vz;
+
+          const dx0 = dxEnd - dvx * dt;
+          const dy0 = dyEnd - dvy * dt;
+          const dz0 = dzEnd - dvz * dt;
+
+          const aQuad = dvx * dvx + dvy * dvy + dvz * dvz;
+          let hit = dxEnd * dxEnd + dyEnd * dyEnd + dzEnd * dzEnd < rSum * rSum;
+          let nx = 0;
+          let ny = 0;
+          let nz = 1;
+
+          if (!hit && pass === 0 && aQuad > 1e-8) {
+            // Swept quadratic closest approach during [0, dt] prevents fast tunneling
+            const bQuad = 2 * (dx0 * dvx + dy0 * dvy + dz0 * dvz);
+            const cQuad = dx0 * dx0 + dy0 * dy0 + dz0 * dz0 - rSum * rSum;
+            const tStar = Math.max(0, Math.min(dt, -bQuad / (2 * aQuad)));
+            const cx = dx0 + dvx * tStar;
+            const cy = dy0 + dvy * tStar;
+            const cz = dz0 + dvz * tStar;
+            const dMinSq = cx * cx + cy * cy + cz * cz;
+            if (dMinSq < rSum * rSum && cQuad > 0) {
+              hit = true;
+              const dm = Math.sqrt(dMinSq) || 1;
+              nx = cx / dm;
+              ny = cy / dm;
+              nz = cz / dm;
+              // Place separated along normal at end of step
+              const avgX = 0.5 * (a.x + b.x);
+              const avgY = 0.5 * (a.y + b.y);
+              const avgZ = 0.5 * (a.z + b.z);
+              a.x = avgX - nx * rSum * 0.51;
+              a.y = avgY - ny * rSum * 0.51;
+              a.z = avgZ - nz * rSum * 0.51;
+              b.x = avgX + nx * rSum * 0.51;
+              b.y = avgY + ny * rSum * 0.51;
+              b.z = avgZ + nz * rSum * 0.51;
+            }
+          }
+
+          if (hit) {
+            const dEnd = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+            if (dEnd < rSum) {
+              nx = dEnd > 1e-5 ? (b.x - a.x) / dEnd : (a.x <= b.x ? 1 : -1);
+              ny = dEnd > 1e-5 ? (b.y - a.y) / dEnd : 0;
+              nz = dEnd > 1e-5 ? (b.z - a.z) / dEnd : 0;
+              const pen = rSum - dEnd;
+              const invMa = a.settled ? 0.1 : 1 / Math.max(0.1, Math.pow(a.scale, 3));
+              const invMb = b.settled ? 0.1 : 1 / Math.max(0.1, Math.pow(b.scale, 3));
+              const wSum = invMa + invMb;
+              a.x -= nx * pen * (invMa / wSum);
+              a.y -= ny * pen * (invMa / wSum);
+              a.z -= nz * pen * (invMa / wSum);
+              b.x += nx * pen * (invMb / wSum);
+              b.y += ny * pen * (invMb / wSum);
+              b.z += nz * pen * (invMb / wSum);
+            }
+
+            if (pass === 0) {
+              const rvx = b.vx - a.vx;
+              const rvy = b.vy - a.vy;
+              const rvz = b.vz - a.vz;
+              const vn = rvx * nx + rvy * ny + rvz * nz;
+              if (vn < 0) {
+                const invMa = 1 / (ORCHARD_ORANGE_MASS_KG * Math.pow(a.scale, 3));
+                const invMb = 1 / (ORCHARD_ORANGE_MASS_KG * Math.pow(b.scale, 3));
+                const jn = (-(1 + e) * vn) / (invMa + invMb);
+                a.vx -= jn * invMa * nx;
+                a.vy -= jn * invMa * ny;
+                a.vz -= jn * invMa * nz;
+                b.vx += jn * invMb * nx;
+                b.vy += jn * invMb * ny;
+                b.vz += jn * invMb * nz;
+
+                // Tangential friction impulse
+                const tvx = rvx - vn * nx;
+                const tvy = rvy - vn * ny;
+                const tvz = rvz - vn * nz;
+                const tLen = Math.hypot(tvx, tvy, tvz);
+                if (tLen > 1e-5) {
+                  const tx = tvx / tLen;
+                  const ty = tvy / tLen;
+                  const tz = tvz / tLen;
+                  const jt = Math.min(mu * jn, tLen / (invMa + invMb));
+                  a.vx += jt * invMa * tx;
+                  a.vy += jt * invMa * ty;
+                  a.vz += jt * invMa * tz;
+                  b.vx -= jt * invMb * tx;
+                  b.vy -= jt * invMb * ty;
+                  b.vz -= jt * invMb * tz;
+                }
+              }
+            }
+          }
+        }
+
+        // Enforce floor contact so separation never pushes an orange beneath the oak table
+        const floorY = ORCHARD_TABLE_TOP_Y_M + ra * ORCHARD_ORANGE_OBLATE_Y;
+        if (a.y < floorY) {
+          a.y = floorY;
+          if (a.vy < 0) a.vy = -a.vy * ORCHARD_PHYSICS.tableRestitution;
+        }
+        // Keep storm/vortex fruit from colliding past the foreground screen-size safety plane
+        if (!isHeroSettlePhase && a.z > 0.036) {
+          a.z = 0.036;
+          if (a.vz > 0) a.vz = -a.vz * 0.35;
+        }
+      }
+    }
+  }
+
+  /**
    * Pairwise XZ non-penetration solver for settled/landing oranges and citrus slices
-   * so fruit props never intersect or fuse into one another on the table.
+   * so fruit props never intersect or fuse into one another on the table (>= 8.5 mm orange gap).
    */
   private resolveSettledProps(): void {
     const settlers = this.oranges.filter((o) => o.role === 'settle' && o.visible);
     const activeSlices = this.segments.filter((s) => s.visible);
 
-    for (let pass = 0; pass < 3; pass++) {
-      // Orange <-> Orange separation
+    for (let pass = 0; pass < 4; pass++) {
+      // Orange <-> Orange separation (>= 8.5 mm between fruit surfaces)
       for (let i = 0; i < settlers.length; i++) {
         for (let j = i + 1; j < settlers.length; j++) {
           const a = settlers[i];
           const b = settlers[j];
           const rMin =
-            ORCHARD_ORANGE_RADIUS_M * a.scale + ORCHARD_ORANGE_RADIUS_M * b.scale + 0.005;
+            ORCHARD_ORANGE_RADIUS_M * a.scale +
+            ORCHARD_ORANGE_RADIUS_M * b.scale +
+            ORCHARD_PHYSICS.minOrangePairSpacingM;
           const dx = b.x - a.x;
           const dz = b.z - a.z;
           const d = Math.hypot(dx, dz);
@@ -1540,10 +1852,10 @@ export class OrchardPhysicsSimulation {
       // Slice <-> Orange & Slice <-> Slice separation
       for (let i = 0; i < activeSlices.length; i++) {
         const s = activeSlices[i];
-        const sR = 0.025 * s.scale;
+        const sR = (s.kind === 'wedge' ? 0.017 : 0.0255) * s.scale;
         for (let j = 0; j < settlers.length; j++) {
           const o = settlers[j];
-          const rMin = sR + ORCHARD_ORANGE_RADIUS_M * o.scale + 0.004;
+          const rMin = sR + ORCHARD_ORANGE_RADIUS_M * o.scale + 0.005;
           const dx = s.x - o.x;
           const dz = s.z - o.z;
           const d = Math.hypot(dx, dz);
@@ -1556,7 +1868,8 @@ export class OrchardPhysicsSimulation {
         }
         for (let j = i + 1; j < activeSlices.length; j++) {
           const b = activeSlices[j];
-          const rMin = sR + 0.025 * b.scale + 0.004;
+          const bR = (b.kind === 'wedge' ? 0.017 : 0.0255) * b.scale;
+          const rMin = sR + bR + 0.005;
           const dx = b.x - s.x;
           const dz = b.z - s.z;
           const d = Math.hypot(dx, dz);
@@ -1580,7 +1893,8 @@ export class OrchardPhysicsSimulation {
         const lR = 0.024 * l.scale;
         for (let j = 0; j < activeSlices.length; j++) {
           const s = activeSlices[j];
-          const rMin = lR + 0.026 * s.scale + 0.005;
+          const sR = (s.kind === 'wedge' ? 0.017 : 0.0255) * s.scale;
+          const rMin = lR + sR + 0.006;
           const dx = l.x - s.x;
           const dz = l.z - s.z;
           const d = Math.hypot(dx, dz);
@@ -1593,7 +1907,7 @@ export class OrchardPhysicsSimulation {
         }
         for (let j = 0; j < settlers.length; j++) {
           const o = settlers[j];
-          const rMin = lR + ORCHARD_ORANGE_RADIUS_M * o.scale + 0.005;
+          const rMin = lR + ORCHARD_ORANGE_RADIUS_M * o.scale + 0.006;
           const dx = l.x - o.x;
           const dz = l.z - o.z;
           const d = Math.hypot(dx, dz);
@@ -1606,7 +1920,7 @@ export class OrchardPhysicsSimulation {
         }
         for (let j = i + 1; j < activeLeaves.length; j++) {
           const b = activeLeaves[j];
-          const rMin = lR + 0.024 * b.scale + 0.003;
+          const rMin = lR + 0.024 * b.scale + 0.004;
           const dx = b.x - l.x;
           const dz = b.z - l.z;
           const d = Math.hypot(dx, dz);

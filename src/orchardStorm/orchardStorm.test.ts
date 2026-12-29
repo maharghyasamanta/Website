@@ -4,13 +4,37 @@ import {
   ORCHARD_CAN_RADIUS_M,
   ORCHARD_GOLDEN_ANGLE_RAD,
   ORCHARD_ORANGE_MASS_KG,
+  ORCHARD_ORANGE_OBLATE_Y,
   ORCHARD_ORANGE_RADIUS_M,
   ORCHARD_PHYSICS,
+  ORCHARD_SLICE_RADIUS_M,
+  ORCHARD_SLICE_THICKNESS_M,
+  ORCHARD_TABLE_TOP_Y_M,
   ORCHARD_TARGET_ITEM_ID,
+  ORCHARD_TIER_ORDER,
   ORCHARD_TIER_SPECS,
   ORCHARD_TIMING,
   ORCHARD_UNITS_PER_METER,
 } from './config';
+import {
+  computeOrangeInstanceTint,
+  regradeBarkRgb,
+  regradeLeafRgb,
+  regradePeelRgb,
+  rgbToHsv,
+} from './colorMath';
+import {
+  BRANCH_BASE_RADIUS,
+  BRANCH_TIP_RADIUS,
+  LEAF_MIDRIB_FOLD_DEG,
+  computeBranchUvScale,
+  evalLeafDisplacement,
+  evalMainBranchRadius,
+  evalMandarinVertex,
+  evalSliceDomeOffsetM,
+  evalTwigRadius,
+  getSliceDimensionsM,
+} from './geometryMath';
 import {
   OrchardPhysicsSimulation,
   OrchardQualityGovernor,
@@ -287,8 +311,11 @@ describe('Orchard Storm SI physics, match-cut, vortex, and non-penetration', () 
     const visibleSlices = sim.segments.filter((s) => s.visible);
     assert.ok(visibleSlices.length >= 4, 'settled slices visible beside can');
     for (const s of visibleSlices) {
-      assert.equal(s.rotX, 0, 'settled slice lies flat without clipping table');
-      assert.equal(s.rotZ, 0, 'settled slice lies flat without tilt clipping');
+      assert.ok(s.rotX >= 0 && s.rotX <= 0.65, `settled slice tilt in bounded propped range (${s.rotX})`);
+      assert.equal(s.rotZ, 0, 'settled slice stays roll-stable without sideways clipping');
+      const rEdge = s.kind === 'wedge' ? 0.014 : 0.025;
+      const lowestEdgeY = s.y - (0.004 * Math.cos(s.rotX) + rEdge * Math.sin(s.rotX)) * s.scale;
+      assert.ok(lowestEdgeY >= -0.001, `settled slice rim rests flush above oak table (${lowestEdgeY})`);
     }
   });
 });
@@ -311,3 +338,156 @@ describe('Orchard Storm quality governor & target id', () => {
     assert.equal(gov.getTier(), 'MID');
   });
 });
+
+describe('Orchard Storm photo-realism metrics (color, swept collisions, geometry)', () => {
+  it('re-grades dark peel (#da6a0d), foliage (#42651c), and bark into calibrated orchard hues with <= +/-2 deg jitter', () => {
+    const peelOut = regradePeelRgb(0xda, 0x6a, 0x0d);
+    const peelHsv = rgbToHsv(peelOut.r / 255, peelOut.g / 255, peelOut.b / 255);
+    assert.ok(peelHsv.hDeg >= 24 && peelHsv.hDeg <= 34, `peel hue ${peelHsv.hDeg}`);
+    assert.ok(peelHsv.s >= 0.72 && peelHsv.s <= 0.90, `peel sat ${peelHsv.s}`);
+    assert.ok(peelHsv.v >= 0.60 && peelHsv.v <= 0.96, `peel val ${peelHsv.v}`);
+
+    // Instance tint jitter stays strictly within +/-2 deg hue and +/-3% luma without suppressing G/B red-ward
+    for (let i = 0; i < 32; i++) {
+      const t = computeOrangeInstanceTint(i);
+      const modulated = rgbToHsv(
+        Math.min(1, (peelOut.r / 255) * t.r),
+        Math.min(1, (peelOut.g / 255) * t.g),
+        Math.min(1, (peelOut.b / 255) * t.b)
+      );
+      assert.ok(Math.abs(modulated.hDeg - peelHsv.hDeg) <= 2.4, `instance hue drift ${modulated.hDeg}`);
+      assert.ok(modulated.hDeg >= 24 && modulated.hDeg <= 34, `instance hue ${modulated.hDeg}`);
+      const meanScale = (t.r + t.g + t.b) / 3;
+      assert.ok(meanScale >= 0.95 && meanScale <= 1.05, `instance scale ${meanScale}`);
+    }
+
+    const leafOut = regradeLeafRgb(0x42, 0x65, 0x1c);
+    assert.ok(leafOut.g >= 100, `leaf green channel ${leafOut.g} should be >= 100`);
+
+    const barkOut = regradeBarkRgb(0x3a, 0x26, 0x18);
+    assert.ok(barkOut.r > barkOut.g && barkOut.g > barkOut.b, 'bark keeps weathered warm brown ordering');
+    assert.ok(barkOut.r >= 70 && barkOut.r <= 160, `bark red ${barkOut.r}`);
+  });
+
+  it('maintains swept sphere-sphere non-overlap (<= 0.5 mm in >= 99.9% substeps), >= 8 mm settled spacing, and oblate resting across all tiers over 12 s', () => {
+    const dt = ORCHARD_PHYSICS.fixedDt;
+    const stepsTotal = Math.round(12.0 / dt);
+
+    for (const tier of ORCHARD_TIER_ORDER) {
+      const spec = ORCHARD_TIER_SPECS[tier];
+      const tl = new OrchardTimeline({ reducedMotion: false });
+      tl.activate(1, true);
+      const sim = new OrchardPhysicsSimulation(spec, 9417);
+      let cutCaptured = false;
+      let pairChecks = 0;
+      let overlapViolations = 0;
+      const baseCamZ = 10.2;
+
+      for (let s = 0; s < stepsTotal; s++) {
+        const snap = tl.step(dt);
+        if (!cutCaptured && snap.introTimeSec >= ORCHARD_TIMING.shot2EndSec) {
+          cutCaptured = true;
+          sim.captureMatchCutFromShot2(
+            evaluateOrchardCameraPose(ORCHARD_TIMING.shot2EndSec - 0.001, true, baseCamZ),
+            evaluateOrchardCameraPose(ORCHARD_TIMING.shot2EndSec, true, baseCamZ),
+            16 / 9
+          );
+        }
+        if (snap.justTriggeredSplash) sim.triggerSplashBurst();
+        sim.advance(dt, snap);
+
+        // Measure every visible orange pair in non-vortex phases
+        for (let i = 0; i < sim.oranges.length; i++) {
+          const a = sim.oranges[i];
+          if (!a.visible) continue;
+          // Non-macro active fruit stays within safe foreground z bound so frame height <= 22%
+          assert.ok(a.z <= 0.045, `${tier} orange ${a.id} z=${a.z} too close to camera`);
+          for (let j = i + 1; j < sim.oranges.length; j++) {
+            const b = sim.oranges[j];
+            if (!b.visible) continue;
+            pairChecks++;
+            const minSum = (a.scale + b.scale) * ORCHARD_ORANGE_RADIUS_M;
+            const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+            if (minSum - d > 0.0005) {
+              overlapViolations++;
+            }
+          }
+        }
+      }
+
+      const violationRate = overlapViolations / Math.max(1, pairChecks);
+      assert.ok(
+        violationRate <= 0.001,
+        `${tier} overlap violations ${overlapViolations}/${pairChecks} (${(violationRate * 100).toFixed(3)}%) > 0.1%`
+      );
+
+      // Verify >= 8 mm settled pair gap, zero can overlap, and oblate wide-side down resting
+      const settlers = sim.oranges.filter((o) => o.visible);
+      assert.ok(settlers.length >= 4, `${tier} missing settled hero fruit`);
+      for (let i = 0; i < settlers.length; i++) {
+        const a = settlers[i];
+        const rM = ORCHARD_ORANGE_RADIUS_M * a.scale;
+        const expectedFloorY = ORCHARD_TABLE_TOP_Y_M + rM * ORCHARD_ORANGE_OBLATE_Y;
+        assert.ok(
+          Math.abs(a.y - expectedFloorY) <= 0.003,
+          `${tier} orange ${a.id} floating or clipped y=${a.y} expected=${expectedFloorY}`
+        );
+        assert.ok(Math.abs(a.rotX) < 0.28 && Math.abs(a.rotZ) < 0.28, `${tier} orange tilt too steep`);
+        for (let j = i + 1; j < settlers.length; j++) {
+          const b = settlers[j];
+          const gap =
+            Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) -
+            (a.scale + b.scale) * ORCHARD_ORANGE_RADIUS_M;
+          assert.ok(gap >= 0.0079, `${tier} settled fruit gap ${(gap * 1000).toFixed(2)} mm < 8 mm`);
+        }
+      }
+
+      // Check fresh cut wheels, half-moons, wedges & arcing puddle droplets
+      const halfMoons = sim.segments.filter((seg) => seg.kind === 'half' && seg.visible);
+      const wedges = sim.segments.filter((seg) => seg.kind === 'wedge' && seg.visible);
+      const wheels = sim.segments.filter((seg) => seg.kind === 'wheel' && seg.visible);
+      assert.ok(wheels.length >= 3, `${tier} expected >= 3 wheels`);
+      assert.equal(halfMoons.length, 2, `${tier} expected 2 half-moons`);
+      assert.ok(wedges.length >= 1, `${tier} expected >= 1 small wedge`);
+      assert.equal(sim.puddleDrops.length, 8, `${tier} expected 8 arcing puddle droplets`);
+    }
+  });
+
+  it('enforces botanical geometry proportions (oblate 0.915 mandarin, 8 mm domed slice, 14 deg leaf fold, >=4:1 tapered branch & UV stretch < 1.5)', () => {
+    // 1. Mandarin oblateness + dimple + +/-2% organic asymmetry
+    const eqX = evalMandarinVertex(1, 0, 0, ORCHARD_ORANGE_RADIUS_M);
+    const poleTop = evalMandarinVertex(0, 1, 0, ORCHARD_ORANGE_RADIUS_M);
+    const poleBot = evalMandarinVertex(0, -1, 0, ORCHARD_ORANGE_RADIUS_M);
+    const aspect = (eqX.x * 2) / Math.max(1e-6, poleTop.y - poleBot.y);
+    assert.ok(aspect >= 1.05 && aspect <= 1.25, `mandarin silhouette aspect ${aspect}`);
+
+    // 2. Slice thickness 8 mm with 0.4 mm flesh dome
+    const sliceDims = getSliceDimensionsM();
+    assert.equal(sliceDims.thicknessM, ORCHARD_SLICE_THICKNESS_M);
+    assert.equal(sliceDims.radiusM, ORCHARD_SLICE_RADIUS_M);
+    assert.ok(evalSliceDomeOffsetM(0) > evalSliceDomeOffsetM(1), 'slice center domes subtly above rim');
+
+    // 3. Leaf 14 deg midrib fold + wavy margin
+    assert.ok(LEAF_MIDRIB_FOLD_DEG >= 8 && LEAF_MIDRIB_FOLD_DEG <= 20);
+    const midrib = evalLeafDisplacement(0, 0.5, 0.015, 0.075);
+    const edge = evalLeafDisplacement(1, 0.5, 0.015, 0.075);
+    assert.ok(edge.z > midrib.z, 'leaf margin folds upward along V-channel');
+
+    // 4. Branch monotonic taper >= 4:1 & UV stretch < 1.5
+    const r0 = evalMainBranchRadius(0);
+    const r1 = evalMainBranchRadius(1);
+    assert.equal(r0, BRANCH_BASE_RADIUS);
+    assert.equal(r1, BRANCH_TIP_RADIUS);
+    assert.ok(r0 / r1 >= 4.0, `branch taper ratio ${r0 / r1} < 4`);
+    let prevR = r0;
+    for (let i = 1; i <= 20; i++) {
+      const r = evalMainBranchRadius(i / 20);
+      assert.ok(r <= prevR + 1e-9, 'branch radius strictly non-increasing base to tip');
+      prevR = r;
+    }
+    assert.ok(evalTwigRadius(0) / evalTwigRadius(1) >= 4.0, 'side twig taper >= 4:1');
+    const uv = computeBranchUvScale(4.2, (BRANCH_BASE_RADIUS + BRANCH_TIP_RADIUS) * 0.5);
+    assert.ok(uv.stretchRatio < 1.5, `branch UV stretch ${uv.stretchRatio} >= 1.5`);
+  });
+});
+

@@ -508,6 +508,12 @@ export default function HeroOverlay({
             ds.orchardPhase !== 'idle' &&
             ds.orchardPhase !== 'disposed') ||
           (ds.cafeActive === 'true' && (ds.cafePhase ?? '').startsWith('intro')) ||
+          (ds.dumActive === 'true' &&
+            ds.dumPhase !== 'hero' &&
+            ds.dumPhase !== 'outro_closing' &&
+            ds.dumPhase !== 'waking' &&
+            ds.dumPhase !== 'idle' &&
+            ds.dumPhase !== 'disposed') ||
           (ds.roastActive === 'true' &&
             ds.roastPhase !== 'hero' &&
             ds.roastPhase !== 'outro' &&

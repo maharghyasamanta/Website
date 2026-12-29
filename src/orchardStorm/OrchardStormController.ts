@@ -12,9 +12,12 @@
  */
 import * as THREE from 'three';
 import {
+  ORCHARD_ORANGE_RADIUS_M,
   ORCHARD_TARGET_ITEM_ID,
   ORCHARD_TIMING,
+  ORCHARD_UNITS_PER_METER,
   isOrchardEnabledForItem,
+  orchardCanYMToSceneY,
   type OrchardQualityTier,
 } from './config';
 import {
@@ -27,7 +30,11 @@ import {
 } from './simulation';
 import { OrchardSceneRig } from './sceneRig';
 import { OrchardSoundEngine } from './audio';
-import { OrchardPostComposer } from './postShader';
+import {
+  ORCHARD_MAX_BLUR_BODIES,
+  OrchardPostComposer,
+  type OrchardMotionBlurItem,
+} from './postShader';
 
 export interface OrchardStatusSnapshot {
   active: boolean;
@@ -59,6 +66,7 @@ export interface OrchardStormControllerOptions {
 }
 
 const _projVec = new THREE.Vector3();
+const _projNext = new THREE.Vector3();
 
 export class OrchardStormController {
   private readonly renderer: THREE.WebGLRenderer;
@@ -131,6 +139,7 @@ export class OrchardStormController {
       if (!this.isSoftwareGl && spec.enablePostShader && !this.postComposer) {
         this.postComposer = new OrchardPostComposer(this.renderer, this.scene, this.camera);
         this.postComposer.setSize(this.viewW, this.viewH, this.dpr);
+        this.postComposer.setMotionBlurEnabled(spec.enableMotionBlur && !this.isSoftwareGl);
       }
     }
     return this.rig;
@@ -253,6 +262,8 @@ export class OrchardStormController {
       simT += stepDt;
     }
     const finalSnap = this.timeline.getSnapshot();
+    this.elapsedSec = target;
+    this.rig?.setViewAspect(this.viewW / Math.max(1, this.viewH));
     this.rig?.sync(this.sim, finalSnap, this.elapsedSec, this.canRoot?.rotation.y ?? 0);
     if (this.canRoot) this.canRoot.visible = finalSnap.canVisible;
     if (finalSnap.inIntro) {
@@ -266,6 +277,92 @@ export class OrchardStormController {
     this.emitSunsetAlpha(finalSnap.sunsetTextAlpha);
     this.syncBodyAttributes(finalSnap);
     this.emitStatus(true);
+  }
+
+  renderForTest(): boolean {
+    if (!this.postComposer || !this.active || this.isSoftwareGl) return false;
+    this.syncPostUniforms(this.timeline.getSnapshot());
+    this.postComposer.render();
+    return true;
+  }
+
+  private collectMotionBlurItems(): OrchardMotionBlurItem[] {
+    if (!this.governor.getSpec().enableMotionBlur || this.isSoftwareGl) return [];
+    const items: OrchardMotionBlurItem[] = [];
+    const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+    for (let i = 0; i < this.sim.oranges.length; i++) {
+      const o = this.sim.oranges[i];
+      if (!o.visible) continue;
+      const spd = Math.hypot(o.vx, o.vy, o.vz);
+      if (spd < 0.28) continue;
+      const wx = o.x * ORCHARD_UNITS_PER_METER;
+      const wy = orchardCanYMToSceneY(o.y);
+      const wz = o.z * ORCHARD_UNITS_PER_METER;
+      _projVec.set(wx, wy, wz);
+      const dist = Math.max(0.25, _projVec.distanceTo(this.camera.position));
+      _projVec.project(this.camera);
+      _projNext
+        .set(
+          wx + o.vx * 0.03 * ORCHARD_UNITS_PER_METER,
+          wy + o.vy * 0.03 * ORCHARD_UNITS_PER_METER,
+          wz + o.vz * 0.03 * ORCHARD_UNITS_PER_METER
+        )
+        .project(this.camera);
+      const radiusScene = ORCHARD_ORANGE_RADIUS_M * o.scale * ORCHARD_UNITS_PER_METER;
+      const radiusUv = radiusScene / Math.max(0.2, dist * tanHalfFov * 2);
+      items.push({
+        uvX: (_projVec.x + 1) * 0.5,
+        uvY: (_projVec.y + 1) * 0.5,
+        radiusUv,
+        velUvX: (_projNext.x - _projVec.x) * 0.5,
+        velUvY: (_projNext.y - _projVec.y) * 0.5,
+      });
+      if (items.length >= ORCHARD_MAX_BLUR_BODIES) break;
+    }
+    return items;
+  }
+
+  private syncPostUniforms(snap: OrchardTimelineSnapshot): void {
+    if (!this.postComposer) return;
+    let minX = 0.41;
+    let minY = 0.30;
+    let maxX = 0.59;
+    let maxY = 0.72;
+    let focusUvX = 0.5;
+    let focusUvY = 0.5;
+    if (this.canRoot && snap.canVisible) {
+      _projVec.setFromMatrixPosition(this.canRoot.matrixWorld).project(this.camera);
+      const cx = (_projVec.x + 1) * 0.5;
+      const cy = (_projVec.y + 1) * 0.5;
+      focusUvX = cx;
+      focusUvY = cy;
+      minX = cx - 0.095;
+      maxX = cx + 0.095;
+      minY = cy - 0.22;
+      maxY = cy + 0.22;
+    } else if (snap.phase === 'close_branch') {
+      _projVec
+        .set(this.sim.branchOrangeWorld.x, this.sim.branchOrangeWorld.y, this.sim.branchOrangeWorld.z)
+        .project(this.camera);
+      focusUvX = (_projVec.x + 1) * 0.5;
+      focusUvY = (_projVec.y + 1) * 0.5;
+    }
+    const dofAmount =
+      snap.phase === 'close_branch' ? 0.56 : snap.phase === 'gust' ? 0.38 : 0.22;
+    const motionItems = this.collectMotionBlurItems();
+    this.postComposer.updateUniforms(
+      this.elapsedSec,
+      dofAmount,
+      snap.sunsetWeight,
+      snap.canVisible ? 1.0 : 0.0,
+      minX,
+      minY,
+      maxX,
+      maxY,
+      focusUvX,
+      focusUvY,
+      motionItems
+    );
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -323,7 +420,21 @@ export class OrchardStormController {
     overrideCamera: boolean;
     canExtraYawRad: number;
   } {
-    if (this.paused || (!this.active && !this.timeline.isExiting())) {
+    if (this.paused) {
+      if (this.active && this.timeline.getSnapshot().inIntro) {
+        const pausedSnap = this.timeline.getSnapshot();
+        const pose = evaluateOrchardCameraPose(pausedSnap.introTimeSec, true, baseCamZScene);
+        this.camera.position.set(pose.posX, pose.posY, pose.posZ);
+        this.camera.lookAt(pose.lookX, pose.lookY, pose.lookZ);
+        if (Math.abs(this.camera.fov - pose.fovDeg) > 0.05) {
+          this.camera.fov = pose.fovDeg;
+          this.camera.updateProjectionMatrix();
+        }
+        return { renderedByComposer: false, overrideCamera: true, canExtraYawRad: 0 };
+      }
+      return { renderedByComposer: false, overrideCamera: false, canExtraYawRad: 0 };
+    }
+    if (!this.active && !this.timeline.isExiting()) {
       return { renderedByComposer: false, overrideCamera: false, canExtraYawRad: 0 };
     }
     if (!this.rig) {
@@ -391,7 +502,9 @@ export class OrchardStormController {
       this.governor.recordDisplayIntervalMs(frameMs);
       const q = this.governor.recordFrame(frameMs, totalDt);
       if (q.changed) {
-        this.rig.setQualitySpec(this.governor.getSpec());
+        const nextSpec = this.governor.getSpec();
+        this.rig.setQualitySpec(nextSpec);
+        this.postComposer?.setMotionBlurEnabled(nextSpec.enableMotionBlur && !this.isSoftwareGl);
         this.emitStatus(true);
       }
     }
@@ -430,31 +543,7 @@ export class OrchardStormController {
     // Optional single-pass optical post shader with strict center label sharpness box
     let renderedByComposer = false;
     if (this.postComposer && this.active && !this.isSoftwareGl) {
-      let minX = 0.41;
-      let minY = 0.30;
-      let maxX = 0.59;
-      let maxY = 0.72;
-      if (this.canRoot && snap.canVisible) {
-        _projVec.setFromMatrixPosition(this.canRoot.matrixWorld).project(this.camera);
-        const cx = (_projVec.x + 1) * 0.5;
-        const cy = (_projVec.y + 1) * 0.5;
-        minX = cx - 0.095;
-        maxX = cx + 0.095;
-        minY = cy - 0.22;
-        maxY = cy + 0.22;
-      }
-      const dofAmount =
-        snap.phase === 'close_branch' ? 0.65 : snap.phase === 'gust' ? 0.45 : 0.26;
-      this.postComposer.updateUniforms(
-        this.elapsedSec,
-        dofAmount,
-        snap.sunsetWeight,
-        snap.canVisible ? 1.0 : 0.0,
-        minX,
-        minY,
-        maxX,
-        maxY
-      );
+      this.syncPostUniforms(snap);
       this.postComposer.render();
       renderedByComposer = true;
     }
