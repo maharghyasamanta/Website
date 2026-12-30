@@ -17,6 +17,12 @@ export const CAMPA_COLA_CAN_FLAVOR_ID = 'campaColaCan';
 /** Equippable HOLO studio skin id for Campa Cola Can */
 export const CAMPA_VIOLET_BLOOM_SKIN_ID = 'campa-cola-violet-bloom';
 
+/** Second equippable HOLO skin id for Campa Cola Can */
+export const GLACIAL_SHATTER_SKIN_ID = 'campa-cola-glacial-shatter';
+
+/** Third equippable HOLO skin id for Campa Cola Can */
+export const EMERALD_SOVEREIGN_SKIN_ID = 'campa-cola-emerald-sovereign';
+
 /** Target flavor id for Campa Orange read verbatim from src/data/flavors.ts */
 export const CAMPA_ORANGE_FLAVOR_ID = 'campaOrange';
 

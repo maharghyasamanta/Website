@@ -14,6 +14,8 @@ import {
   COFFEE_FLAVOR_ID,
   DUM_REVEAL_SKIN_ID,
   DYNASTY_LANTERN_SKIN_ID,
+  EMERALD_SOVEREIGN_SKIN_ID,
+  GLACIAL_SHATTER_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
   MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,
@@ -42,6 +44,14 @@ import type {
   DynastyLanternController,
   DynastyStatusSnapshot,
 } from '../dynastyLantern/DynastyLanternController';
+import type {
+  GlacialShatterController,
+  GlacialStatusSnapshot,
+} from '../glacialShatter/GlacialShatterController';
+import type {
+  EmeraldSovereignController,
+  EmeraldStatusSnapshot,
+} from '../emeraldSovereign/EmeraldSovereignController';
 import type { RoastController } from '../roast/RoastController';
 import type { CafeController } from '../cafe/CafeController';
 import type { RoastCanAnchor } from '../roast/simulation';
@@ -200,6 +210,14 @@ export interface SodaSceneProps {
   onDynastyUiAlpha?: (alpha: number) => void;
   onDynastyOutroAlpha?: (alpha: number) => void;
   onDynastyStatus?: (status: DynastyStatusSnapshot | null) => void;
+  glacialApplyToken?: number;
+  glacialControllerRef?: MutableRefObject<GlacialShatterController | null>;
+  onGlacialUiAlpha?: (alpha: number) => void;
+  onGlacialStatus?: (status: GlacialStatusSnapshot | null) => void;
+  emeraldApplyToken?: number;
+  emeraldControllerRef?: MutableRefObject<EmeraldSovereignController | null>;
+  onEmeraldUiAlpha?: (alpha: number) => void;
+  onEmeraldStatus?: (status: EmeraldStatusSnapshot | null) => void;
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
 }
 
@@ -361,6 +379,14 @@ export default function SodaSceneCanvas({
   onDynastyUiAlpha,
   onDynastyOutroAlpha,
   onDynastyStatus,
+  glacialApplyToken = 0,
+  glacialControllerRef,
+  onGlacialUiAlpha,
+  onGlacialStatus,
+  emeraldApplyToken = 0,
+  emeraldControllerRef,
+  onEmeraldUiAlpha,
+  onEmeraldStatus,
   onCanvasReady,
 }: SodaSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -405,6 +431,14 @@ export default function SodaSceneCanvas({
   onDynastyOutroAlphaRef.current = onDynastyOutroAlpha;
   const onDynastyStatusRef = useRef(onDynastyStatus);
   onDynastyStatusRef.current = onDynastyStatus;
+  const onGlacialUiAlphaRef = useRef(onGlacialUiAlpha);
+  onGlacialUiAlphaRef.current = onGlacialUiAlpha;
+  const onGlacialStatusRef = useRef(onGlacialStatus);
+  onGlacialStatusRef.current = onGlacialStatus;
+  const onEmeraldUiAlphaRef = useRef(onEmeraldUiAlpha);
+  onEmeraldUiAlphaRef.current = onEmeraldUiAlpha;
+  const onEmeraldStatusRef = useRef(onEmeraldStatus);
+  onEmeraldStatusRef.current = onEmeraldStatus;
   const onCanvasReadyRef = useRef(onCanvasReady);
   onCanvasReadyRef.current = onCanvasReady;
 
@@ -428,6 +462,8 @@ export default function SodaSceneCanvas({
     dumApplyToken,
     bambooApplyToken,
     dynastyApplyToken,
+    glacialApplyToken,
+    emeraldApplyToken,
     overlayOpen,
     isSwitching: false,
     switchSpinDeg: 0,
@@ -447,6 +483,8 @@ export default function SodaSceneCanvas({
   stateRef.current.dumApplyToken = dumApplyToken;
   stateRef.current.bambooApplyToken = bambooApplyToken;
   stateRef.current.dynastyApplyToken = dynastyApplyToken;
+  stateRef.current.glacialApplyToken = glacialApplyToken;
+  stateRef.current.emeraldApplyToken = emeraldApplyToken;
   stateRef.current.overlayOpen = overlayOpen;
   stateRef.current.slideDirection = slideDirection;
 
@@ -1074,6 +1112,130 @@ export default function SodaSceneCanvas({
         .catch((err) => {
           console.warn('[CampaStudio] unavailable after retry:', err);
           campaStudioLoading = false;
+        });
+    };
+    let glacialCtrl: GlacialShatterController | null = null;
+    let glacialLoading = false;
+    let prevGlacialActiveNow = false;
+    const isGlacialShatterEquipped = () =>
+      stateRef.current.flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+      stateRef.current.activeSkins[CAMPA_COLA_CAN_FLAVOR_ID] === GLACIAL_SHATTER_SKIN_ID;
+    const ensureGlacial = () => {
+      if (glacialCtrl || glacialLoading || disposed) return;
+      glacialLoading = true;
+      void importWithRetry(() => import('../glacialShatter/GlacialShatterController'), 2, 250)
+        .then((mod) => {
+          if (disposed) return;
+          const dprNow = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+          const initRect = container.getBoundingClientRect();
+          glacialCtrl = new mod.GlacialShatterController({
+            renderer,
+            scene,
+            camera,
+            isSoftwareGl,
+            width: Math.max(1, Math.round(initRect.width) || width),
+            height: Math.max(1, Math.round(initRect.height) || height),
+            dpr: dprNow,
+            reducedMotion: stateRef.current.reduceEffects,
+            onUiReturnAlpha: (alpha) => {
+              onGlacialUiAlphaRef.current?.(alpha);
+            },
+            onStatus: (st) => {
+              onGlacialStatusRef.current?.(st);
+            },
+          });
+          if (glacialControllerRef) glacialControllerRef.current = glacialCtrl;
+          glacialCtrl.setState(
+            isGlacialShatterEquipped() ? CAMPA_COLA_CAN_FLAVOR_ID : '__off__',
+            stateRef.current.glacialApplyToken
+          );
+          if (import.meta.env.DEV && typeof window !== 'undefined') {
+            (
+              window as unknown as {
+                __glacialSeek?: (t: number | null) => void;
+              }
+            ).__glacialSeek = (tSec: number | null) => {
+              if (!glacialCtrl) return;
+              if (tSec === null) {
+                glacialCtrl.setPaused(false);
+                wakeRender(3600);
+                return;
+              }
+              const asp = viewW / Math.max(1, viewH);
+              glacialCtrl.setPaused(true);
+              glacialCtrl.seekForTest(tSec, getCamZ(asp, stateRef.current.tableView));
+              if (!glacialCtrl.renderForTest()) {
+                renderer.render(scene, camera);
+              }
+            };
+          }
+          wakeRender(3600);
+        })
+        .catch((err) => {
+          console.warn('[GlacialShatter] unavailable after retry:', err);
+          glacialLoading = false;
+        });
+    };
+    let emeraldCtrl: EmeraldSovereignController | null = null;
+    let emeraldLoading = false;
+    let prevEmeraldActiveNow = false;
+    const isEmeraldSovereignEquipped = () =>
+      stateRef.current.flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+      stateRef.current.activeSkins[CAMPA_COLA_CAN_FLAVOR_ID] === EMERALD_SOVEREIGN_SKIN_ID;
+    const ensureEmerald = () => {
+      if (emeraldCtrl || emeraldLoading || disposed) return;
+      emeraldLoading = true;
+      void importWithRetry(() => import('../emeraldSovereign/EmeraldSovereignController'), 2, 250)
+        .then((mod) => {
+          if (disposed) return;
+          const dprNow = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+          const initRect = container.getBoundingClientRect();
+          emeraldCtrl = new mod.EmeraldSovereignController({
+            renderer,
+            scene,
+            camera,
+            isSoftwareGl,
+            width: Math.max(1, Math.round(initRect.width) || width),
+            height: Math.max(1, Math.round(initRect.height) || height),
+            dpr: dprNow,
+            reducedMotion: stateRef.current.reduceEffects,
+            onUiReturnAlpha: (alpha) => {
+              onEmeraldUiAlphaRef.current?.(alpha);
+            },
+            onStatus: (st) => {
+              onEmeraldStatusRef.current?.(st);
+            },
+          });
+          if (emeraldControllerRef) emeraldControllerRef.current = emeraldCtrl;
+          emeraldCtrl.setState(
+            isEmeraldSovereignEquipped() ? CAMPA_COLA_CAN_FLAVOR_ID : '__off__',
+            stateRef.current.emeraldApplyToken
+          );
+          if (import.meta.env.DEV && typeof window !== 'undefined') {
+            (
+              window as unknown as {
+                __emeraldSeek?: (t: number | null) => void;
+              }
+            ).__emeraldSeek = (tSec: number | null) => {
+              if (!emeraldCtrl) return;
+              if (tSec === null) {
+                emeraldCtrl.setPaused(false);
+                wakeRender(3600);
+                return;
+              }
+              const asp = viewW / Math.max(1, viewH);
+              emeraldCtrl.setPaused(true);
+              emeraldCtrl.seekForTest(tSec, getCamZ(asp, stateRef.current.tableView));
+              if (!emeraldCtrl.renderForTest()) {
+                renderer.render(scene, camera);
+              }
+            };
+          }
+          wakeRender(3600);
+        })
+        .catch((err) => {
+          console.warn('[EmeraldSovereign] unavailable after retry:', err);
+          emeraldLoading = false;
         });
     };
     const campaOrangeRig = createCoffeeCanRig(
@@ -2156,6 +2318,12 @@ export default function SodaSceneCanvas({
       if (dynastyCtrl?.recordInput(true)) {
         wakeRender(2400);
       }
+      if (glacialCtrl?.skipIntro()) {
+        wakeRender(2000);
+      }
+      if (emeraldCtrl?.skipIntro()) {
+        wakeRender(2000);
+      }
     };
     const handleIntroSkipKey = () => {
       if (blueSkinManager?.skipIntro()) {
@@ -2182,6 +2350,12 @@ export default function SodaSceneCanvas({
       }
       if (dynastyCtrl?.recordInput(true)) {
         wakeRender(2400);
+      }
+      if (glacialCtrl?.skipIntro()) {
+        wakeRender(2000);
+      }
+      if (emeraldCtrl?.skipIntro()) {
+        wakeRender(2000);
       }
     };
     window.addEventListener('keydown', handleIntroSkipKey);
@@ -2415,7 +2589,9 @@ export default function SodaSceneCanvas({
         !dumCtrl?.isIntroActive() &&
         !bambooCtrl?.isIntroActive() &&
         !dynastyCtrl?.isIntroActive() &&
-        !orchardCtrl?.isIntroActive()
+        !orchardCtrl?.isIntroActive() &&
+        !glacialCtrl?.isIntroActive() &&
+        !emeraldCtrl?.isIntroActive()
       ) {
         camera.position.z = getCamZ(asp, stateRef.current.tableView);
       }
@@ -2430,11 +2606,15 @@ export default function SodaSceneCanvas({
       dumCtrl?.resize(viewW, viewH, safeDpr);
       bambooCtrl?.resize(viewW, viewH, safeDpr);
       dynastyCtrl?.resize(viewW, viewH, safeDpr);
+      glacialCtrl?.resize(viewW, viewH, safeDpr);
+      emeraldCtrl?.resize(viewW, viewH, safeDpr);
       if (
         !dumCtrl?.isIntroActive() &&
         !bambooCtrl?.isIntroActive() &&
         !dynastyCtrl?.isIntroActive() &&
-        !orchardCtrl?.isIntroActive()
+        !orchardCtrl?.isIntroActive() &&
+        !glacialCtrl?.isIntroActive() &&
+        !emeraldCtrl?.isIntroActive()
       ) {
         controls.update();
       }
@@ -2468,6 +2648,8 @@ export default function SodaSceneCanvas({
               dumCtrl?.setPaused(document.hidden || !isStageVisible);
               bambooCtrl?.setPaused(document.hidden || !isStageVisible);
               dynastyCtrl?.setPaused(document.hidden || !isStageVisible);
+              glacialCtrl?.setPaused(document.hidden || !isStageVisible);
+              emeraldCtrl?.setPaused(document.hidden || !isStageVisible);
             },
             { threshold: 0.01 }
           )
@@ -2482,6 +2664,8 @@ export default function SodaSceneCanvas({
       dumCtrl?.setPaused(document.hidden || !isStageVisible);
       bambooCtrl?.setPaused(document.hidden || !isStageVisible);
       dynastyCtrl?.setPaused(document.hidden || !isStageVisible);
+      glacialCtrl?.setPaused(document.hidden || !isStageVisible);
+      emeraldCtrl?.setPaused(document.hidden || !isStageVisible);
       if (!document.hidden) {
         lastTime = performance.now();
         wakeRender(500);
@@ -2506,6 +2690,8 @@ export default function SodaSceneCanvas({
       dumCtrl?.handleContextRestored();
       bambooCtrl?.handleContextRestored();
       dynastyCtrl?.handleContextRestored();
+      glacialCtrl?.handleContextRestored();
+      emeraldCtrl?.handleContextRestored();
       portraitsGenerated = false;
       ensurePortraits();
       lastTime = performance.now();
@@ -2880,6 +3066,18 @@ export default function SodaSceneCanvas({
         stateRef.current.activeSkins[CAMPA_COLA_CAN_FLAVOR_ID] === CAMPA_VIOLET_BLOOM_SKIN_ID
       ) {
         ensureCampaStudio();
+      }
+      if (
+        nextFlavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+        stateRef.current.activeSkins[CAMPA_COLA_CAN_FLAVOR_ID] === GLACIAL_SHATTER_SKIN_ID
+      ) {
+        ensureGlacial();
+      }
+      if (
+        nextFlavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+        stateRef.current.activeSkins[CAMPA_COLA_CAN_FLAVOR_ID] === EMERALD_SOVEREIGN_SKIN_ID
+      ) {
+        ensureEmerald();
       }
       if (
         nextFlavor === CAMPA_ORANGE_FLAVOR_ID &&
@@ -4075,7 +4273,9 @@ export default function SodaSceneCanvas({
         !dumCtrl?.isIntroActive() &&
         !bambooCtrl?.isIntroActive() &&
         !dynastyCtrl?.isIntroActive() &&
-        !orchardCtrl?.isIntroActive()
+        !orchardCtrl?.isIntroActive() &&
+        !glacialCtrl?.isIntroActive() &&
+        !emeraldCtrl?.isIntroActive()
       ) {
         controls.update();
       }
@@ -4709,6 +4909,179 @@ export default function SodaSceneCanvas({
       }
       prevDynastyActiveNow = dynastyActiveNow;
 
+      const emeraldSkinEquipped =
+        st.flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+        st.activeSkins[CAMPA_COLA_CAN_FLAVOR_ID] === EMERALD_SOVEREIGN_SKIN_ID;
+      if (emeraldSkinEquipped) {
+        ensureEmerald();
+      }
+      emeraldCtrl?.setReducedMotion(st.reduceEffects);
+      emeraldCtrl?.setState(
+        emeraldSkinEquipped ? CAMPA_COLA_CAN_FLAVOR_ID : '__off__',
+        st.emeraldApplyToken
+      );
+      const emeraldActiveNow = emeraldSkinEquipped && Boolean(emeraldCtrl);
+
+      const glacialSkinEquipped =
+        st.flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+        st.activeSkins[CAMPA_COLA_CAN_FLAVOR_ID] === GLACIAL_SHATTER_SKIN_ID;
+      if (glacialSkinEquipped) {
+        ensureGlacial();
+      }
+      glacialCtrl?.setReducedMotion(st.reduceEffects);
+      glacialCtrl?.setState(
+        glacialSkinEquipped ? CAMPA_COLA_CAN_FLAVOR_ID : '__off__',
+        st.glacialApplyToken
+      );
+      const glacialActiveNow = glacialSkinEquipped && Boolean(glacialCtrl);
+      let renderedByGlacial = false;
+      if (glacialActiveNow) {
+        const glacialEnv = getBackdropEnvTex('glacial');
+        if (scene.environment !== glacialEnv) scene.environment = glacialEnv;
+        for (let i = 0; i < baseLights.length; i++) {
+          baseLights[i].visible = false;
+        }
+        tableRig.setVisible(false);
+        leavesBGGroup.visible = false;
+        berriesFGGroup.visible = false;
+        berriesBGGroup.visible = false;
+        bubblesInstanced.visible = false;
+        bgUniforms.uRayIntensity.value = 0;
+        bgUniforms.uMistStrength.value = 0;
+        bgUniforms.uPosterOpacity.value = 0;
+        for (const k of Object.keys(itemPivots) as FlavorId[]) {
+          if (k !== CAMPA_COLA_CAN_FLAVOR_ID) itemPivots[k].visible = false;
+        }
+        for (let i = 0; i < campaCanHibiscusStates.length; i++) {
+          campaCanHibiscusStates[i].group.visible = false;
+        }
+        for (let i = 0; i < coffeeFlowerStates.length; i++) {
+          coffeeFlowerStates[i].group.visible = false;
+        }
+        const colaPivot = itemPivots[CAMPA_COLA_CAN_FLAVOR_ID];
+        colaPivot.visible = true;
+        colaPivot.position.set(0, 0, 0);
+        colaPivot.rotation.set(0, 0, 0);
+        colaPivot.scale.setScalar(1.0);
+
+        const wasGlacialIntro = glacialCtrl!.isIntroActive();
+        const gRes = glacialCtrl!.update(isSoftwareGl ? rawDtSec : dt, baseOrchardCamZ);
+        renderedByGlacial = gRes.renderedByComposer;
+        if (!gRes.overrideCamera && wasGlacialIntro) {
+          const portraitPull = aspNow < 1 ? (1 - aspNow) * 1.45 : 0;
+          camera.position.set(0, 0.05, baseOrchardCamZ + portraitPull);
+          controls.target.set(0, 0.02, 0);
+          camera.fov = 35;
+          camera.updateProjectionMatrix();
+          controls.update();
+        }
+      } else {
+        if (glacialCtrl?.isExiting()) {
+          glacialCtrl.update(dt, baseOrchardCamZ);
+        }
+        if (prevGlacialActiveNow) {
+          for (let i = 0; i < baseLights.length; i++) {
+            baseLights[i].visible =
+              !studioActiveNow && !nagpurActiveNow && !orchardActiveNow && !emeraldActiveNow;
+            baseLights[i].intensity = baseLightIntensities[i];
+          }
+          if (!nagpurActiveNow && !studioActiveNow && !orchardActiveNow && !cafeActiveNow && !dumActiveNow && !bambooActiveNow && !dynastyActiveNow && !emeraldActiveNow) {
+            tableRig.setVisible(st.tableBlend > 0.02);
+            controls.target.copy(getCamTarget(st.tableView));
+            camera.fov = st.tableView ? 36 : 32;
+            camera.updateProjectionMatrix();
+            controls.update();
+            syncCarouselScene(
+              turnState.currentAngle,
+              st.flavor,
+              st.tableBlend,
+              st.explodedValue,
+              0,
+              turnState.progress,
+              turnState.active,
+              1
+            );
+          }
+          onGlacialUiAlphaRef.current?.(1);
+          onGlacialStatusRef.current?.(null);
+        }
+      }
+      prevGlacialActiveNow = glacialActiveNow;
+
+      let renderedByEmerald = false;
+      if (emeraldActiveNow) {
+        const emeraldEnv = getBackdropEnvTex('emerald');
+        if (scene.environment !== emeraldEnv) scene.environment = emeraldEnv;
+        for (let i = 0; i < baseLights.length; i++) {
+          baseLights[i].visible = false;
+        }
+        tableRig.setVisible(false);
+        leavesBGGroup.visible = false;
+        berriesFGGroup.visible = false;
+        berriesBGGroup.visible = false;
+        bubblesInstanced.visible = false;
+        bgUniforms.uRayIntensity.value = 0;
+        bgUniforms.uMistStrength.value = 0;
+        bgUniforms.uPosterOpacity.value = 0;
+        for (const k of Object.keys(itemPivots) as FlavorId[]) {
+          if (k !== CAMPA_COLA_CAN_FLAVOR_ID) itemPivots[k].visible = false;
+        }
+        for (let i = 0; i < campaCanHibiscusStates.length; i++) {
+          campaCanHibiscusStates[i].group.visible = false;
+        }
+        for (let i = 0; i < coffeeFlowerStates.length; i++) {
+          coffeeFlowerStates[i].group.visible = false;
+        }
+        const colaPivot = itemPivots[CAMPA_COLA_CAN_FLAVOR_ID];
+        colaPivot.visible = true;
+        colaPivot.position.set(0, 0, 0);
+        colaPivot.rotation.set(0, 0, 0);
+        colaPivot.scale.setScalar(1.0);
+
+        const wasEmeraldIntro = emeraldCtrl!.isIntroActive();
+        const eRes = emeraldCtrl!.update(isSoftwareGl ? rawDtSec : dt, baseOrchardCamZ);
+        renderedByEmerald = eRes.renderedByComposer;
+        if (!eRes.overrideCamera && wasEmeraldIntro) {
+          const portraitPull = aspNow < 1 ? (1 - aspNow) * 1.45 : 0;
+          camera.position.set(0, 0.06, baseOrchardCamZ + portraitPull);
+          controls.target.set(0, 0.01, 0);
+          camera.fov = 35;
+          camera.updateProjectionMatrix();
+          controls.update();
+        }
+      } else {
+        if (emeraldCtrl?.isExiting()) {
+          emeraldCtrl.update(dt, baseOrchardCamZ);
+        }
+        if (prevEmeraldActiveNow) {
+          for (let i = 0; i < baseLights.length; i++) {
+            baseLights[i].visible =
+              !studioActiveNow && !nagpurActiveNow && !orchardActiveNow && !glacialActiveNow;
+            baseLights[i].intensity = baseLightIntensities[i];
+          }
+          if (!nagpurActiveNow && !studioActiveNow && !orchardActiveNow && !cafeActiveNow && !dumActiveNow && !bambooActiveNow && !dynastyActiveNow && !glacialActiveNow) {
+            tableRig.setVisible(st.tableBlend > 0.02);
+            controls.target.copy(getCamTarget(st.tableView));
+            camera.fov = st.tableView ? 36 : 32;
+            camera.updateProjectionMatrix();
+            controls.update();
+            syncCarouselScene(
+              turnState.currentAngle,
+              st.flavor,
+              st.tableBlend,
+              st.explodedValue,
+              0,
+              turnState.progress,
+              turnState.active,
+              1
+            );
+          }
+          onEmeraldUiAlphaRef.current?.(1);
+          onEmeraldStatusRef.current?.(null);
+        }
+      }
+      prevEmeraldActiveNow = emeraldActiveNow;
+
       const biriyaniShowcaseEnvNow =
         !studioActiveNow &&
         !nagpurActiveNow &&
@@ -4718,6 +5091,8 @@ export default function SodaSceneCanvas({
         !dumActiveNow &&
         !bambooActiveNow &&
         !dynastyActiveNow &&
+        !glacialActiveNow &&
+        !emeraldActiveNow &&
         (st.flavor === 'biriyani' || st.flavor === 'bengali');
       const momosShowcaseEnvNow =
         !studioActiveNow &&
@@ -4728,6 +5103,8 @@ export default function SodaSceneCanvas({
         !dumActiveNow &&
         !bambooActiveNow &&
         !dynastyActiveNow &&
+        !glacialActiveNow &&
+        !emeraldActiveNow &&
         st.flavor === 'momos';
       if (biriyaniShowcaseEnvNow) {
         const dumEnv = getBackdropEnvTex('dum');
@@ -4744,6 +5121,8 @@ export default function SodaSceneCanvas({
         !dumActiveNow &&
         !bambooActiveNow &&
         !dynastyActiveNow &&
+        !glacialActiveNow &&
+        !emeraldActiveNow &&
         scene.environment !== baseEnvMap
       ) {
         scene.environment = baseEnvMap;
@@ -4756,7 +5135,9 @@ export default function SodaSceneCanvas({
         !renderedByCafe &&
         !renderedByDum &&
         !renderedByBamboo &&
-        !renderedByDynasty
+        !renderedByDynasty &&
+        !renderedByGlacial &&
+        !renderedByEmerald
       ) {
         renderer.render(scene, camera);
       }
@@ -4818,6 +5199,12 @@ export default function SodaSceneCanvas({
             (Boolean(bambooCtrl?.isExiting()) || Boolean(bambooCtrl?.isIntroOrTransition()))) ||
           (!dynastyCtrl?.isPaused() &&
             (Boolean(dynastyCtrl?.isExiting()) || Boolean(dynastyCtrl?.isIntroOrTransition()))) ||
+          (glacialSkinEquipped && glacialLoading && !glacialCtrl) ||
+          Boolean(glacialCtrl?.isExiting()) ||
+          Boolean(glacialCtrl?.isIntroOrTransition()) ||
+          (emeraldSkinEquipped && emeraldLoading && !emeraldCtrl) ||
+          Boolean(emeraldCtrl?.isExiting()) ||
+          Boolean(emeraldCtrl?.isIntroOrTransition()) ||
           Math.abs(st.explodedValue - (st.exploded ? 1 : 0)) > 0.005 ||
           performance.now() < softwareActiveUntil;
         if (keepGoing) {
@@ -4887,10 +5274,18 @@ export default function SodaSceneCanvas({
       dynastyCtrl?.dispose();
       dynastyCtrl = null;
       if (dynastyControllerRef) dynastyControllerRef.current = null;
+      glacialCtrl?.dispose();
+      glacialCtrl = null;
+      if (glacialControllerRef) glacialControllerRef.current = null;
+      emeraldCtrl?.dispose();
+      emeraldCtrl = null;
+      if (emeraldControllerRef) emeraldControllerRef.current = null;
       if (import.meta.env.DEV && typeof window !== 'undefined') {
         delete (window as unknown as { __dumSeek?: unknown }).__dumSeek;
         delete (window as unknown as { __bambooSeek?: unknown }).__bambooSeek;
         delete (window as unknown as { __dynastySeek?: unknown }).__dynastySeek;
+        delete (window as unknown as { __glacialSeek?: unknown }).__glacialSeek;
+        delete (window as unknown as { __emeraldSeek?: unknown }).__emeraldSeek;
       }
       for (const h of Object.values(backdropEnvCache)) {
         h?.dispose();
@@ -5025,7 +5420,7 @@ export default function SodaSceneCanvas({
 
   useEffect(() => {
     sceneHooksRef.current?.wakeRender(1600);
-  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode, activeSkins, orchardApplyToken, roastApplyToken, cafeApplyToken, dumApplyToken, bambooApplyToken, dynastyApplyToken]);
+  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode, activeSkins, orchardApplyToken, roastApplyToken, cafeApplyToken, dumApplyToken, bambooApplyToken, dynastyApplyToken, glacialApplyToken, emeraldApplyToken]);
 
   useEffect(() => {
     if (skinCartPulseSignal !== lastSkinCartPulseRef.current) {

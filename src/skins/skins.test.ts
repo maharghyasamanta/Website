@@ -21,6 +21,8 @@ import {
   COFFEE_FLAVOR_ID,
   DUM_REVEAL_SKIN_ID,
   DYNASTY_LANTERN_SKIN_ID,
+  EMERALD_SOVEREIGN_SKIN_ID,
+  GLACIAL_SHATTER_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
   MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,
@@ -621,6 +623,8 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
     'zero-lime-classic-foil',
     'zero-lime-sakura-bonsai',
     CAMPA_VIOLET_BLOOM_SKIN_ID,
+    GLACIAL_SHATTER_SKIN_ID,
+    EMERALD_SOVEREIGN_SKIN_ID,
     NAGPUR_SUNRISE_SKIN_ID,
     ORCHARD_STORM_SKIN_ID,
     ROAST_VORTEX_SKIN_ID,
@@ -634,7 +638,15 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
   assert.ok(violet);
   assert.equal(violet.targetItemId, CAMPA_COLA_CAN_FLAVOR_ID);
   assert.equal(violet.tier, 'HOLO');
-  assert.equal(getCatalogForItem(CAMPA_COLA_CAN_FLAVOR_ID).length, 1);
+  const glacial = getCatalogById(GLACIAL_SHATTER_SKIN_ID);
+  assert.ok(glacial);
+  assert.equal(glacial.targetItemId, CAMPA_COLA_CAN_FLAVOR_ID);
+  assert.equal(glacial.tier, 'HOLO');
+  const emerald = getCatalogById(EMERALD_SOVEREIGN_SKIN_ID);
+  assert.ok(emerald);
+  assert.equal(emerald.targetItemId, CAMPA_COLA_CAN_FLAVOR_ID);
+  assert.equal(emerald.tier, 'HOLO');
+  assert.equal(getCatalogForItem(CAMPA_COLA_CAN_FLAVOR_ID).length, 3);
 
   const nagpur = getCatalogById(NAGPUR_SUNRISE_SKIN_ID);
   assert.ok(nagpur);

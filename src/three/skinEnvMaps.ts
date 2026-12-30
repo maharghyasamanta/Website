@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 
-export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum' | 'bamboo' | 'dynasty';
+export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum' | 'bamboo' | 'dynasty' | 'glacial' | 'emerald';
 
 export interface BackdropEnvHandle {
   texture: THREE.Texture;
@@ -141,6 +141,43 @@ export function createBackdropPMREM(
     addPanel(5.0, 6.4, [6.4, 2.2, 2.6], [0, 0.2, 0], 0x627c9c, 0.96);
     // Deep lacquer-black & dark cedar table bounce beneath
     addPanel(16, 16, [0, -4.2, 0], [0, 0, 0], 0x261410, 0.46);
+  } else if (kind === 'glacial') {
+    // 'glacial' — Cold overcast sky / walk-in freezer:
+    // glacier blue-white overhead key strip matching GLACIAL_LIGHTING.keyDir (-0.58, 0.62, 0.53),
+    // cool steel-blue fill right, crisp backlight rim, single warm amber crack-leak orb accent,
+    // dark frost-dusted basalt slate under-bounce.
+    envScene.background = new THREE.Color('#0b1624');
+    // Broad overcast cold-sky backdrop dome
+    addPanel(22, 10, [0, 3.0, -9.2], [0, 0.2, 0], 0x204569, 1.05);
+    addPanel(20, 6, [0, 8.0, 0], [0, 0, 0], 0xaed4f0, 0.95);
+    // Cold blue-white key softbox upper-left front
+    addPanel(5.2, 8.6, [-5.8, 5.2, 4.6], [0, 0.2, 0], 0xdceeff, 3.15);
+    addOrb(1.6, [-4.8, 5.8, 4.0], 0xf5fafe, 2.5);
+    // Cool right-side fill keeping key-to-fill ~3:1
+    addPanel(5.5, 7.2, [6.4, 2.0, 2.8], [0, 0.2, 0], 0x3b678f, 1.05);
+    // Crisp glacier rim backlight strip behind
+    addPanel(6.0, 2.2, [2.2, 3.4, -7.2], [0, 0.2, 0], 0xa6d6fa, 1.95);
+    // Single warm amber practical light orb peeking as accent (cola/crack warmth)
+    addOrb(0.82, [-3.2, 0.4, 3.0], 0xf5a65b, 1.65);
+    // Dark cold slate tabletop bounce beneath
+    addPanel(16, 16, [0, -4.2, 0], [0, 0, 0], 0x162230, 0.45);
+  } else if (kind === 'emerald') {
+    // 'emerald' — Cold dim throne room: dark gunmetal obsidian cavern, muted steel skylight slit,
+    // dominant emerald arcane crack-light panels wrapping rear flanks, dark basalt floor bounce.
+    envScene.background = new THREE.Color('#070b0e');
+    // Moody obsidian rear wall & low vaulted ceiling
+    addPanel(22, 10, [0, 3.0, -9.2], [0, 0.2, 0], 0x10181f, 0.65);
+    addPanel(18, 5, [0, 8.2, 0], [0, 0, 0], 0x263544, 0.52);
+    // Muted cool steel skylight key slit upper-right
+    addPanel(3.4, 7.6, [5.6, 5.2, 3.8], [0, 0.2, 0], 0x7a96b3, 1.35);
+    // Dominant emerald arcane practical lobes echoing the glowing cracked iron plating
+    addOrb(1.15, [-3.4, 0.4, -2.6], 0x10b981, 3.1);
+    addOrb(1.05, [3.2, 0.2, -3.0], 0x10b981, 2.75);
+    addPanel(6.2, 3.4, [0, -0.8, -5.8], [0, 0.2, 0], 0x34d399, 1.85);
+    // Subtle dark emerald-tinted front bounce so brushed gunmetal edges stay legible
+    addPanel(7.5, 4.0, [-3.6, 0.6, 5.6], [0, 0.2, 0], 0x1d4d3e, 0.72);
+    // Cracked dark basalt/obsidian slab bounce beneath
+    addPanel(16, 16, [0, -4.2, 0], [0, 0, 0], 0x0d1418, 0.42);
   } else {
     // 'cafe' — Starry sea-facing night window: deep indigo sky, silver moon upper-right, warm lamp left, cool teal & rose neon accents
     envScene.background = new THREE.Color('#040814');

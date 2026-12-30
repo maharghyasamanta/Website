@@ -31,6 +31,8 @@ import {
   COFFEE_FLAVOR_ID,
   DUM_REVEAL_SKIN_ID,
   DYNASTY_LANTERN_SKIN_ID,
+  EMERALD_SOVEREIGN_SKIN_ID,
+  GLACIAL_SHATTER_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
   MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,
@@ -49,6 +51,8 @@ import type { OrchardStormController } from './orchardStorm/OrchardStormControll
 import type { DumRevealController } from './dumReveal/DumRevealController';
 import type { BambooUnveilController } from './bambooUnveil/BambooUnveilController';
 import type { DynastyLanternController } from './dynastyLantern/DynastyLanternController';
+import type { GlacialShatterController } from './glacialShatter/GlacialShatterController';
+import type { EmeraldSovereignController } from './emeraldSovereign/EmeraldSovereignController';
 import type { HomeThemeMode } from './components/themeDotMath';
 import { createDefaultCanAnchor, type RoastCanAnchor } from './roast/simulation';
 import { createCardCanThumbnailDataUrl } from './three/proceduralTextures';
@@ -258,6 +262,10 @@ export default function App() {
   const [dynastyUiAlpha, setDynastyUiAlpha] = useState(1);
   const [dynastyOutroTextAlpha, setDynastyOutroTextAlpha] = useState(0);
   const [dynastyMuted, setDynastyMuted] = useState(true);
+  const [glacialUiAlpha, setGlacialUiAlpha] = useState(1);
+  const [glacialMuted, setGlacialMuted] = useState(true);
+  const [emeraldUiAlpha, setEmeraldUiAlpha] = useState(1);
+  const [emeraldMuted, setEmeraldMuted] = useState(true);
   const [homeTheme, setHomeTheme] = useState<HomeThemeMode>(() => {
     try {
       return typeof window !== 'undefined' &&
@@ -284,6 +292,8 @@ export default function App() {
   const dumControllerRef = useRef<DumRevealController | null>(null);
   const bambooControllerRef = useRef<BambooUnveilController | null>(null);
   const dynastyControllerRef = useRef<DynastyLanternController | null>(null);
+  const glacialControllerRef = useRef<GlacialShatterController | null>(null);
+  const emeraldControllerRef = useRef<EmeraldSovereignController | null>(null);
   const [equippedSkins, setEquippedSkins] = useState<Partial<Record<FlavorId, string | null>>>(() => {
     const validIds = getCatalogIds();
     const urlSkin =
@@ -329,6 +339,12 @@ export default function App() {
   );
   const [dynastyApplyToken, setDynastyApplyToken] = useState<number>(() =>
     equippedSkins[MOMOS_FLAVOR_ID] === DYNASTY_LANTERN_SKIN_ID ? 1 : 0
+  );
+  const [glacialApplyToken, setGlacialApplyToken] = useState<number>(() =>
+    equippedSkins[CAMPA_COLA_CAN_FLAVOR_ID] === GLACIAL_SHATTER_SKIN_ID ? 1 : 0
+  );
+  const [emeraldApplyToken, setEmeraldApplyToken] = useState<number>(() =>
+    equippedSkins[CAMPA_COLA_CAN_FLAVOR_ID] === EMERALD_SOVEREIGN_SKIN_ID ? 1 : 0
   );
   const [cart, setCart] = useState<Partial<Record<FlavorId, number>>>({});
   const [sceneMounted, setSceneMounted] = useState(false);
@@ -623,6 +639,12 @@ export default function App() {
     } else if (itemId === MOMOS_FLAVOR_ID && skinId === DYNASTY_LANTERN_SKIN_ID) {
       setDynastyApplyToken((n) => n + 1);
       setSkinsOpen(false);
+    } else if (itemId === CAMPA_COLA_CAN_FLAVOR_ID && skinId === GLACIAL_SHATTER_SKIN_ID) {
+      setGlacialApplyToken((n) => n + 1);
+      setSkinsOpen(false);
+    } else if (itemId === CAMPA_COLA_CAN_FLAVOR_ID && skinId === EMERALD_SOVEREIGN_SKIN_ID) {
+      setEmeraldApplyToken((n) => n + 1);
+      setSkinsOpen(false);
     }
   }, []);
 
@@ -780,6 +802,18 @@ export default function App() {
             onDynastyStatus={(st) => {
               if (st) setDynastyMuted(st.muted);
             }}
+            glacialApplyToken={glacialApplyToken}
+            glacialControllerRef={glacialControllerRef}
+            onGlacialUiAlpha={setGlacialUiAlpha}
+            onGlacialStatus={(st) => {
+              if (st) setGlacialMuted(st.muted);
+            }}
+            emeraldApplyToken={emeraldApplyToken}
+            emeraldControllerRef={emeraldControllerRef}
+            onEmeraldUiAlpha={setEmeraldUiAlpha}
+            onEmeraldStatus={(st) => {
+              if (st) setEmeraldMuted(st.muted);
+            }}
             onCanvasReady={(c) => {
               webglCanvasRef.current = c;
             }}
@@ -801,7 +835,13 @@ export default function App() {
               bambooUiAlpha < 0.08) ||
             (flavor === MOMOS_FLAVOR_ID &&
               activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID &&
-              dynastyUiAlpha < 0.08))
+              dynastyUiAlpha < 0.08) ||
+            (flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+              activeFlavorSkinId === GLACIAL_SHATTER_SKIN_ID &&
+              glacialUiAlpha < 0.08) ||
+            (flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+              activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID &&
+              emeraldUiAlpha < 0.08))
             ? 'pointer-events-none select-none'
             : undefined
         }
@@ -822,7 +862,15 @@ export default function App() {
                     flavor === MOMOS_FLAVOR_ID &&
                     activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID
                   ? { opacity: dynastyUiAlpha, transition: 'opacity 120ms linear' }
-                  : undefined
+                  : viewMode === 'showcase' &&
+                      flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+                      activeFlavorSkinId === GLACIAL_SHATTER_SKIN_ID
+                    ? { opacity: glacialUiAlpha, transition: 'opacity 120ms linear' }
+                    : viewMode === 'showcase' &&
+                        flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+                        activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID
+                      ? { opacity: emeraldUiAlpha, transition: 'opacity 120ms linear' }
+                      : undefined
         }
       >
         <Header
@@ -900,7 +948,13 @@ export default function App() {
               bambooUiAlpha < 0.08) ||
             (flavor === MOMOS_FLAVOR_ID &&
               activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID &&
-              dynastyUiAlpha < 0.08)
+              dynastyUiAlpha < 0.08) ||
+            (flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+              activeFlavorSkinId === GLACIAL_SHATTER_SKIN_ID &&
+              glacialUiAlpha < 0.08) ||
+            (flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+              activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID &&
+              emeraldUiAlpha < 0.08)
               ? 'pointer-events-none select-none'
               : undefined
           }
@@ -914,7 +968,11 @@ export default function App() {
                   ? { opacity: bambooUiAlpha, transition: 'opacity 120ms linear' }
                   : flavor === MOMOS_FLAVOR_ID && activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID
                     ? { opacity: dynastyUiAlpha, transition: 'opacity 120ms linear' }
-                    : undefined
+                    : flavor === CAMPA_COLA_CAN_FLAVOR_ID && activeFlavorSkinId === GLACIAL_SHATTER_SKIN_ID
+                      ? { opacity: glacialUiAlpha, transition: 'opacity 120ms linear' }
+                      : flavor === CAMPA_COLA_CAN_FLAVOR_ID && activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID
+                        ? { opacity: emeraldUiAlpha, transition: 'opacity 120ms linear' }
+                        : undefined
           }
         >
           <IngredientCalloutOverlay
@@ -939,7 +997,10 @@ export default function App() {
               (flavor === BIRIYANI_FLAVOR_ID && activeFlavorSkinId === DUM_REVEAL_SKIN_ID) ||
               (flavor === MOMOS_FLAVOR_ID &&
                 (activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID ||
-                  activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID))
+                  activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID)) ||
+              (flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+                (activeFlavorSkinId === GLACIAL_SHATTER_SKIN_ID ||
+                  activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID))
             }
             exploded={exploded}
             hasSkins={activeFlavorSkins.length > 0}
@@ -1191,6 +1252,62 @@ export default function App() {
           </div>
         )}
 
+      {viewMode === 'showcase' &&
+        flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+        activeFlavorSkinId === GLACIAL_SHATTER_SKIN_ID &&
+        !overlayPaused && (
+          <div className="fixed top-[106px] right-3 z-[70] flex items-center gap-2 sm:top-[78px] sm:right-6">
+            <button
+              type="button"
+              data-testid="glacial-replay-btn"
+              onClick={() => setGlacialApplyToken((n) => n + 1)}
+              className="rounded-sm border border-sky-300/40 bg-[#0b1624]/85 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-sky-100 uppercase transition-colors hover:border-sky-200 hover:bg-[#0b1624]/95"
+            >
+              Replay
+            </button>
+            <button
+              type="button"
+              data-testid="glacial-mute-btn"
+              aria-pressed={!glacialMuted}
+              onClick={() => {
+                const nextMuted = glacialControllerRef.current?.toggleMute() ?? true;
+                setGlacialMuted(nextMuted);
+              }}
+              className="rounded-sm border border-sky-300/40 bg-[#0b1624]/85 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-sky-100 uppercase transition-colors hover:border-sky-200 hover:bg-[#0b1624]/95"
+            >
+              {glacialMuted ? 'Sound: Off' : 'Sound: On'}
+            </button>
+          </div>
+        )}
+
+      {viewMode === 'showcase' &&
+        flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+        activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID &&
+        !overlayPaused && (
+          <div className="fixed top-[106px] right-3 z-[70] flex items-center gap-2 sm:top-[78px] sm:right-6">
+            <button
+              type="button"
+              data-testid="emerald-replay-btn"
+              onClick={() => setEmeraldApplyToken((n) => n + 1)}
+              className="rounded-sm border border-emerald-400/45 bg-[#0b1413]/88 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-emerald-100 uppercase transition-colors hover:border-emerald-300 hover:bg-[#0b1413]/96"
+            >
+              Replay
+            </button>
+            <button
+              type="button"
+              data-testid="emerald-mute-btn"
+              aria-pressed={!emeraldMuted}
+              onClick={() => {
+                const nextMuted = emeraldControllerRef.current?.toggleMute() ?? true;
+                setEmeraldMuted(nextMuted);
+              }}
+              className="rounded-sm border border-emerald-400/45 bg-[#0b1413]/88 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-emerald-100 uppercase transition-colors hover:border-emerald-300 hover:bg-[#0b1413]/96"
+            >
+              {emeraldMuted ? 'Sound: Off' : 'Sound: On'}
+            </button>
+          </div>
+        )}
+
       {!overlayPaused && (
         <div
           className={
@@ -1206,7 +1323,13 @@ export default function App() {
                 bambooUiAlpha < 0.08) ||
               (flavor === MOMOS_FLAVOR_ID &&
                 activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID &&
-                dynastyUiAlpha < 0.08))
+                dynastyUiAlpha < 0.08) ||
+              (flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+                activeFlavorSkinId === GLACIAL_SHATTER_SKIN_ID &&
+                glacialUiAlpha < 0.08) ||
+              (flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+                activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID &&
+                emeraldUiAlpha < 0.08))
               ? 'pointer-events-none select-none'
               : undefined
           }
@@ -1227,7 +1350,15 @@ export default function App() {
                       flavor === MOMOS_FLAVOR_ID &&
                       activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID
                     ? { opacity: dynastyUiAlpha, transition: 'opacity 120ms linear' }
-                    : undefined
+                    : viewMode === 'showcase' &&
+                        flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+                        activeFlavorSkinId === GLACIAL_SHATTER_SKIN_ID
+                      ? { opacity: glacialUiAlpha, transition: 'opacity 120ms linear' }
+                      : viewMode === 'showcase' &&
+                          flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
+                          activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID
+                        ? { opacity: emeraldUiAlpha, transition: 'opacity 120ms linear' }
+                        : undefined
           }
         >
           <ControlsDock
