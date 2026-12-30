@@ -113,6 +113,7 @@ export default function ScrollStoryView({
       biriyani: chickenBiriyaniPhoto,
       bengali: bengaliBiryaniPhoto,
       momos: '/assets/aistudio/image_2f586e9b.png',
+      momo: createCardCanThumbnailDataUrl('momo'),
     }),
     []
   );
@@ -661,8 +662,12 @@ export default function ScrollStoryView({
                 >
                   <p className="font-mono text-[10.5px] sm:text-[11.5px] font-medium uppercase tracking-[0.16em] text-[#e5b378] tabular-nums">
                     {activeChapterNum} / {totalNum} ·{' '}
-                    {activeItem.category === 'biryani' ? 'FOOD' : 'BEVERAGE'} ·{' '}
-                    {activeItem.shortNote}
+                    {activeItem.category === 'biryani'
+                      ? 'FOOD'
+                      : activeItem.category === 'momos'
+                      ? 'MOMOS'
+                      : 'BEVERAGE'}{' '}
+                    · {activeItem.shortNote}
                   </p>
                   <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                     <h2 className="font-editorial text-[clamp(2rem,8.5vw,2.85rem)] font-bold tracking-[-0.025em] leading-[0.98] text-[#f5f4ef] [text-wrap:balance]">
@@ -823,7 +828,7 @@ export default function ScrollStoryView({
               const item = FLAVORS[id];
               const qty = cart[id] ?? 0;
               const added = Boolean(justAdded[id]);
-              const isFood = item.category === 'biryani';
+              const isFood = item.category === 'biryani' || item.category === 'momos';
 
               return (
                 <article

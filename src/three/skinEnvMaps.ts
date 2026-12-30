@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 
-export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum' | 'bamboo' | 'dynasty' | 'glacial' | 'emerald';
+export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum' | 'bamboo' | 'dynasty' | 'glacial' | 'emerald' | 'momoPlate';
 
 export interface BackdropEnvHandle {
   texture: THREE.Texture;
@@ -178,6 +178,21 @@ export function createBackdropPMREM(
     addPanel(7.5, 4.0, [-3.6, 0.6, 5.6], [0, 0.2, 0], 0x1d4d3e, 0.72);
     // Cracked dark basalt/obsidian slab bounce beneath
     addPanel(16, 16, [0, -4.2, 0], [0, 0, 0], 0x0d1418, 0.42);
+  } else if (kind === 'momoPlate') {
+    // 'momoPlate' — Warm street-food commercial softbox for seared momos, glossy chilli oil & dark slate
+    envScene.background = new THREE.Color('#140b09');
+    // Moody charcoal-crimson back wall
+    addPanel(20, 10, [0, 2.6, -9.2], [0, 0, 0], 0x2a1410, 0.55);
+    // Warm overhead-left rectangular softbox key catching chilli glaze clearcoat & pleat edges
+    addPanel(5.6, 7.6, [-5.2, 5.6, 3.6], [0, 0.1, 0], 0xffe6c4, 3.2);
+    // Secondary crisp white specular kicker for glossy pooled oil droplets
+    addPanel(2.4, 3.6, [1.8, 7.2, 2.8], [0, 0, 0], 0xfff5e8, 2.25);
+    // Muted amber-teal fill on shadow side so slate roughness & terracotta bowl rim read cleanly
+    addPanel(5.2, 6.2, [6.2, 2.2, 2.4], [0, 0.1, 0], 0x8d7262, 0.95);
+    // Subtle crimson-amber backlight rim strip echoing chilli-oil glow
+    addPanel(5.6, 2.0, [0.4, 2.8, -7.2], [0, 0.1, 0], 0xd94826, 1.35);
+    // Matte dark slate & jute table bounce beneath
+    addPanel(16, 16, [0, -4.2, 0], [0, 0, 0], 0x241d19, 0.44);
   } else {
     // 'cafe' — Starry sea-facing night window: deep indigo sky, silver moon upper-right, warm lamp left, cool teal & rose neon accents
     envScene.background = new THREE.Color('#040814');

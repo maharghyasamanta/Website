@@ -243,6 +243,7 @@ export default function HeroOverlay({
       biriyani: chickenBiriyaniPhoto,
       bengali: bengaliBiryaniPhoto,
       momos: '/assets/aistudio/image_2f586e9b.png',
+      momo: createCardCanThumbnailDataUrl('momo'),
     }),
     []
   );
@@ -525,7 +526,11 @@ export default function HeroOverlay({
           (ds.roastActive === 'true' &&
             ds.roastPhase !== 'hero' &&
             ds.roastPhase !== 'outro' &&
-            ds.roastPhase !== 'idle');
+            ds.roastPhase !== 'idle') ||
+          (ds.momoActive === 'true' &&
+            ds.momoPhase !== 'settle' &&
+            ds.momoPhase !== 'idle' &&
+            ds.momoPhase !== 'disposed');
         if (inSkinIntro) return;
         e.preventDefault();
         stepNonWrapping(1);
@@ -611,7 +616,8 @@ export default function HeroOverlay({
     }
 
     const cartRect = cartButtonRef.current.getBoundingClientRect();
-    const isFood = FLAVORS[targetFlavor].category === 'biryani';
+    const isFood =
+      FLAVORS[targetFlavor].category === 'biryani' || FLAVORS[targetFlavor].category === 'momos';
     const itemWidth = isFood ? 132 : 96;
     const itemHeight = isFood ? 96 : 114;
 
@@ -710,7 +716,11 @@ export default function HeroOverlay({
         <span className="w-px h-8 bg-white/25" />
         <span className="[writing-mode:vertical-rl] rotate-180 font-archivo text-[9.5px] font-semibold tracking-[0.26em] uppercase text-white/55 whitespace-nowrap">
           SECTION {String(currentIndex + 1).padStart(2, '0')} ·{' '}
-          {FLAVORS[flavor].category === 'drinks' ? 'CRAFT BEVERAGE' : 'SIGNATURE DUM'}
+          {FLAVORS[flavor].category === 'drinks'
+            ? 'CRAFT BEVERAGE'
+            : FLAVORS[flavor].category === 'momos'
+            ? 'PAN FRIED MOMO'
+            : 'SIGNATURE DUM'}
         </span>
       </aside>
 
@@ -864,7 +874,7 @@ export default function HeroOverlay({
           aria-hidden="true"
           referrerPolicy="no-referrer"
           className={`fixed top-0 left-0 z-[60] pointer-events-none select-none drop-shadow-[0_14px_24px_rgba(0,0,0,0.55)] ${
-            f.flavor === 'biriyani' || f.flavor === 'bengali' || f.flavor === 'momos'
+            f.flavor === 'biriyani' || f.flavor === 'bengali' || f.flavor === 'momos' || f.flavor === 'momo'
               ? 'rounded-2xl object-cover ring-1 ring-[#cf9e61]/35'
               : 'object-contain'
           }`}

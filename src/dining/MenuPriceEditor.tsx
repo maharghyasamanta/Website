@@ -36,6 +36,7 @@ export default function MenuPriceEditor({
       biriyani: chickenBiriyaniPhoto,
       bengali: bengaliBiryaniPhoto,
       momos: '/assets/aistudio/image_2f586e9b.png',
+      momo: createCardCanThumbnailDataUrl('momo'),
     }),
     []
   );
@@ -44,6 +45,10 @@ export default function MenuPriceEditor({
 
   const foodIds = useMemo(
     () => FLAVOR_ORDER.filter((id) => FLAVORS[id].category === 'biryani'),
+    []
+  );
+  const momoIds = useMemo(
+    () => FLAVOR_ORDER.filter((id) => FLAVORS[id].category === 'momos'),
     []
   );
   const drinkIds = useMemo(
@@ -124,7 +129,7 @@ export default function MenuPriceEditor({
               <div className="flex items-center gap-3.5">
                 <div
                   className={
-                    item.category === 'biryani'
+                    item.category === 'biryani' || item.category === 'momos'
                       ? 'h-14 w-16 shrink-0 rounded-xl bg-[#0e1118] border border-white/[0.08] overflow-hidden'
                       : 'h-14 w-14 shrink-0 rounded-xl bg-[#0c0f16] border border-white/[0.06] flex items-center justify-center p-1 overflow-hidden'
                   }
@@ -134,7 +139,7 @@ export default function MenuPriceEditor({
                     alt={item.name}
                     referrerPolicy="no-referrer"
                     className={
-                      item.category === 'biryani'
+                      item.category === 'biryani' || item.category === 'momos'
                         ? 'h-full w-full object-cover object-center'
                         : 'h-full w-full object-contain'
                     }
@@ -279,6 +284,7 @@ export default function MenuPriceEditor({
         </div>
       </div>
 
+      {renderGroup('Momos · Pan Fried', momoIds)}
       {renderGroup('Food · Dum Biryani', foodIds)}
       {renderGroup('Beverages · Chilled Craft & Campa', drinkIds)}
     </section>

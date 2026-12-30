@@ -3106,7 +3106,8 @@ export function createColaFoamBandTexture(): THREE.CanvasTexture {
  * so cards have zero external URL dependencies.
  */
 export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
-  const isBiryani = flavor === 'biriyani' || flavor === 'bengali' || flavor === 'momos';
+  const isBiryani =
+    flavor === 'biriyani' || flavor === 'bengali' || flavor === 'momos' || flavor === 'momo';
   const canvas = document.createElement('canvas');
   canvas.width = isBiryani ? 280 : 220;
   canvas.height = isBiryani ? 200 : 260;
@@ -3668,6 +3669,88 @@ export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
       ctx.beginPath();
       ctx.ellipse(cx + Math.cos(a) * 28, 92 + Math.sin(a) * 10, 18, 10, a, 0, Math.PI * 2);
       ctx.fill();
+    }
+    ctx.restore();
+    return canvas.toDataURL('image/png');
+  }
+
+  if (flavor === 'momo') {
+    const cy = 102;
+    ctx.save();
+    // Soft plate drop shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 3, cy + 54, 96, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rough-edged dark slate plate
+    ctx.fillStyle = '#23262b';
+    ctx.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      const chip = 1 + Math.sin(a * 7 + 0.4) * 0.024 + Math.cos(a * 13) * 0.015;
+      const px = cx + Math.cos(a) * 86 * chip;
+      const py = cy + Math.sin(a) * 58 * chip;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(200,206,214,0.16)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Terracotta bowl with teal interior & chilli crisp
+    ctx.fillStyle = '#a46f56';
+    ctx.beginPath();
+    ctx.ellipse(cx - 46, cy + 8, 22, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2b6f78';
+    ctx.beginPath();
+    ctx.ellipse(cx - 46, cy + 7, 18, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#8c1c0e';
+    ctx.beginPath();
+    ctx.ellipse(cx - 46, cy + 8, 14, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 6 golden-brown glazed crescent momos
+    const spots = [
+      [8, -28, 0.25],
+      [42, -12, -0.7],
+      [4, -2, 1.0],
+      [46, 16, 1.9],
+      [12, 28, -1.2],
+      [-16, -22, 2.2],
+    ];
+    for (const [dx, dy, rot] of spots) {
+      ctx.save();
+      ctx.translate(cx + dx, cy + dy);
+      ctx.rotate(rot);
+      const mg = ctx.createRadialGradient(-3, -4, 2, 0, 0, 22);
+      mg.addColorStop(0, '#e3ae62');
+      mg.addColorStop(0.55, '#c2381a');
+      mg.addColorStop(1, '#58150a');
+      ctx.fillStyle = mg;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 20, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,214,158,0.42)';
+      ctx.lineWidth = 1;
+      for (let p = -10; p <= 10; p += 5) {
+        ctx.beginPath();
+        ctx.moveTo(p, -9);
+        ctx.lineTo(p * 0.85, -1);
+        ctx.stroke();
+      }
+      // Spring onion & coriander garnish
+      ctx.fillStyle = '#86b83c';
+      ctx.fillRect(-6, -3, 4, 4);
+      ctx.fillStyle = '#3f8a35';
+      ctx.beginPath();
+      ctx.arc(5, 2, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
     ctx.restore();
     return canvas.toDataURL('image/png');

@@ -115,6 +115,12 @@ body.momos-theme {
   --bg-outer: #120d0b;
 }
 
+body.momo-theme {
+  --bg-inner: #7a1a10;
+  --bg-mid: #2e0a06;
+  --bg-outer: #080303;
+}
+
 .font-editorial {
   font-family: var(--font-editorial);
 }

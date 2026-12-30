@@ -56,6 +56,67 @@ export const BAMBOO_UNVEIL_SKIN_ID = 'momos-bamboo-unveil';
 /** Second equippable HOLO (Legendary) skin id for Veg Steamed Momos */
 export const DYNASTY_LANTERN_SKIN_ID = 'momos-dynasty-lantern';
 
+/** Target flavor id for Chicken Pan Fried Momo read verbatim from src/data/flavors.ts */
+export const MOMO_FLAVOR_ID = 'momo';
+
+/** COMMON skin id for Chicken Pan Fried Momo */
+export const MOMO_SLATE_CLASSIC_SKIN_ID = 'momo-slate-classic';
+
+/** RARE skin id for Chicken Pan Fried Momo */
+export const MOMO_TAWA_SIZZLE_SKIN_ID = 'momo-tawa-sizzle';
+
+/** HOLO skin id for Chicken Pan Fried Momo */
+export const MOMO_CHILLI_OIL_CASCADE_SKIN_ID = 'momo-chilli-oil-cascade';
+
+/**
+ * Shared pure-data plate, momo, and dipping bowl geometry constants
+ * mirrored verbatim by `createMomoPlateRig` and all 3 skins for `momo`.
+ * Zero Three.js imports.
+ */
+export interface MomoPlacementSpec {
+  readonly x: number;
+  readonly z: number;
+  readonly rotY: number;
+  readonly scale: number;
+  readonly pleatCount: number;
+  readonly charSeed: number;
+}
+
+export const MOMO_PLATE = {
+  radius: 1.56,
+  thickness: 0.11,
+  topY: 0.095,
+  rimOuterRadius: 1.58,
+  rimInnerRadius: 1.38,
+  rimPoints: [
+    { r: 0.0, y: 0.0 },
+    { r: 1.30, y: 0.0 },
+    { r: 1.48, y: 0.032 },
+    { r: 1.57, y: 0.088 },
+    { r: 1.56, y: 0.115 },
+    { r: 1.45, y: 0.105 },
+    { r: 1.32, y: 0.082 },
+    { r: 0.0, y: 0.078 },
+  ] as readonly LathePoint[],
+  bowlPos: { x: -0.78, y: 0.086, z: 0.18 },
+  bowlOuterRadius: 0.42,
+  bowlInnerRadius: 0.365,
+  bowlHeight: 0.30,
+  bowlLipPoints: [
+    { r: 0.362, y: 0.285 },
+    { r: 0.392, y: 0.304 },
+    { r: 0.422, y: 0.292 },
+  ] as readonly LathePoint[],
+  momoPositions: [
+    { x: 0.08, z: -0.72, rotY: 0.32, scale: 1.03, pleatCount: 11, charSeed: 101 },
+    { x: 0.64, z: -0.34, rotY: -0.82, scale: 0.98, pleatCount: 10, charSeed: 202 },
+    { x: -0.04, z: -0.04, rotY: 1.24, scale: 1.06, pleatCount: 12, charSeed: 303 },
+    { x: 0.72, z: 0.32, rotY: 2.18, scale: 0.96, pleatCount: 9, charSeed: 404 },
+    { x: 0.16, z: 0.64, rotY: -1.48, scale: 1.02, pleatCount: 11, charSeed: 505 },
+    { x: -0.38, z: -0.44, rotY: 2.66, scale: 0.94, pleatCount: 10, charSeed: 606 },
+  ] as readonly MomoPlacementSpec[],
+} as const;
+
 /** Physical height of the 350 ml aluminum beverage can in meters. */
 export const CAN_PHYSICAL_HEIGHT_M = 0.122;
 

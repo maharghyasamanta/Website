@@ -9,14 +9,14 @@ import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_179822383
 import VegMark from './VegMark';
 import type { HomeThemeMode } from './themeDotMath';
 
-type MenuCategory = 'all' | 'drinks' | 'biryani';
+type MenuCategory = 'all' | 'drinks' | 'biryani' | 'momos';
 
 export interface AvailableMenuSectionProps {
   cart: Partial<Record<FlavorId, number>>;
   priceOverrides?: Partial<Record<FlavorId, number>>;
   theme?: HomeThemeMode;
   onSelectItem: (id: FlavorId) => void;
-  onOpenCategory?: (category: 'drinks' | 'biryani') => void;
+  onOpenCategory?: (category: 'drinks' | 'biryani' | 'momos') => void;
   onOpenStory?: () => void;
   onAddToCart: (id: FlavorId) => void;
   onChooseTable?: () => void;
@@ -52,6 +52,7 @@ export default function AvailableMenuSection({
       biriyani: chickenBiriyaniPhoto,
       bengali: bengaliBiryaniPhoto,
       momos: '/assets/aistudio/image_2f586e9b.png',
+      momo: createCardCanThumbnailDataUrl('momo'),
     }),
     []
   );
@@ -63,6 +64,11 @@ export default function AvailableMenuSection({
 
   const foodIds = useMemo(
     () => filterFlavorIdsByCategory(FLAVOR_ORDER, FLAVORS, 'biryani'),
+    []
+  );
+
+  const momoIds = useMemo(
+    () => filterFlavorIdsByCategory(FLAVOR_ORDER, FLAVORS, 'momos'),
     []
   );
 
@@ -101,9 +107,11 @@ export default function AvailableMenuSection({
 
   const showBeverages = activeCategory === 'all' || activeCategory === 'drinks';
   const showFood = activeCategory === 'all' || activeCategory === 'biryani';
-  const totalCount = beverageIds.length + foodIds.length;
+  const showMomos = activeCategory === 'all' || activeCategory === 'momos';
+  const totalCount = beverageIds.length + foodIds.length + momoIds.length;
   const headingId = `${idPrefix}-available-menu-heading`;
   const foodHeadingId = `${idPrefix}-food-heading`;
+  const momosHeadingId = `${idPrefix}-momos-heading`;
   const beveragesHeadingId = `${idPrefix}-beverages-heading`;
   const isLight = theme === 'light';
 
@@ -134,6 +142,7 @@ export default function AvailableMenuSection({
                 { id: 'all', label: `All (${totalCount})` },
                 { id: 'drinks', label: `Beverages (${beverageIds.length})` },
                 { id: 'biryani', label: `Food (${foodIds.length})` },
+                { id: 'momos', label: `Momos (${momoIds.length})` },
               ] as const
             ).map((tab) => {
               const selected = activeCategory === tab.id;
@@ -244,6 +253,138 @@ export default function AvailableMenuSection({
       </div>
 
       <div className="space-y-10">
+        {/* MOMOS Showcase */}
+        {showMomos && momoIds.length > 0 && (
+          <div data-testid={`${idPrefix}-momos`} aria-labelledby={momosHeadingId}>
+            <div className="flex items-baseline justify-between gap-4 mb-4">
+              <button
+                type="button"
+                data-testid={`${idPrefix}-filter-momos`}
+                aria-pressed={activeCategory === 'momos'}
+                onClick={() =>
+                  onOpenCategory ? onOpenCategory('momos') : handleSelectCategory('momos')
+                }
+                className="group inline-flex items-center gap-1.5 text-left cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d0a473]"
+              >
+                <h3
+                  id={momosHeadingId}
+                  className={`font-manrope text-[15px] font-bold uppercase tracking-[0.06em] transition-colors ${
+                    isLight ? 'text-[#2b2620] group-hover:text-[#9e6728]' : 'text-white/90 group-hover:text-[#e8be84]'
+                  }`}
+                >
+                  Momos · Pan Fried
+                </h3>
+                <ArrowUpRight
+                  className={`w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform ${
+                    isLight ? 'text-[#9e6728]/80' : 'text-[#e8be84]/80'
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+              <span className={`text-[12.5px] tabular-nums ${isLight ? 'text-[#6e675d]' : 'text-white/50'}`}>
+                {momoIds.length} {momoIds.length === 1 ? 'dish' : 'dishes'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {momoIds.map((id) => {
+                const item = FLAVORS[id];
+                const qty = cart[id] ?? 0;
+                const added = Boolean(justAdded[id]);
+
+                return (
+                  <article
+                    key={id}
+                    className={`flex flex-col justify-between rounded-2xl border p-5 transition-colors duration-300 motion-reduce:transition-none ${
+                      isLight
+                        ? 'bg-white border-[#181614]/[0.09] hover:border-[#b98240]/45 shadow-[0_12px_30px_rgba(24,18,12,0.06)]'
+                        : 'bg-[#121620] border-white/[0.08] hover:border-[#d0a473]/35'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      data-testid={`${idPrefix}-item-${id}`}
+                      onClick={() => onSelectItem(id)}
+                      aria-label={`Open ${item.name} in 3D scroll story`}
+                      className="group flex flex-col sm:flex-row sm:items-center gap-4 text-left w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d0a473]"
+                    >
+                      <div
+                        className={`relative w-full sm:w-44 h-40 sm:h-32 rounded-xl border overflow-hidden shrink-0 flex items-center justify-center p-2 ${
+                          isLight ? 'bg-[#f4f1ec] border-[#181614]/[0.08]' : 'bg-[#0e1118] border-white/[0.08]'
+                        }`}
+                      >
+                        <img
+                          src={thumbnails[id]}
+                          alt={item.name}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <h4
+                            className={`font-manrope text-[19px] font-bold leading-tight ${
+                              isLight ? 'text-[#181614]' : 'text-white'
+                            }`}
+                          >
+                            {item.name}
+                          </h4>
+                          <ArrowUpRight
+                            className={`w-4 h-4 shrink-0 mt-0.5 opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform ${
+                              isLight ? 'text-[#9e6728]' : 'text-[#e8be84]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </div>
+                        <p className={`mt-1.5 text-[13.5px] leading-[1.5] ${isLight ? 'text-[#4e4840]' : 'text-white/68'}`}>
+                          {item.tagline}
+                        </p>
+                        <div className={`mt-2.5 text-[12px] ${isLight ? 'text-[#6e675d]' : 'text-white/48'}`}>
+                          {item.volumeLabel} · 3 Skins
+                          {qty > 0 && (
+                            <span className={`ml-2 font-semibold tabular-nums ${isLight ? 'text-[#9e6728]' : 'text-[#e8be84]'}`}>
+                              {qty} in bag
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+
+                    <div
+                      className={`mt-4 pt-3.5 border-t flex items-center justify-between gap-3 ${
+                        isLight ? 'border-[#181614]/[0.08]' : 'border-white/[0.07]'
+                      }`}
+                    >
+                      <span className={`text-[19px] font-bold tabular-nums ${isLight ? 'text-[#181614]' : 'text-white'}`}>
+                        {formatInr(getEffectivePrice(id, priceOverrides))}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid={`${idPrefix}-add-${id}`}
+                        onClick={() => handleAdd(id)}
+                        aria-label={`Add ${item.name} to cart`}
+                        className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 rounded-lg bg-[#d0a473] hover:bg-[#dbb283] text-[#14100a] text-[12.5px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#181614] motion-reduce:transition-none"
+                      >
+                        {added ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+                            <span>Added</span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+                            <span>Add to cart</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* FOOD Showcase */}
         {showFood && (
           <div data-testid={`${idPrefix}-food`} aria-labelledby={foodHeadingId}>

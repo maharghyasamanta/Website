@@ -29,6 +29,7 @@ function getRailBadgeLabel(id: FlavorId): string {
   if (id.startsWith('campa')) return '50 YRS';
   if (id === 'biriyani' || id === 'bengali') return 'DUM';
   if (id === 'momos') return 'VEG';
+  if (id === 'momo') return 'PAN FRIED';
   if (id === 'coffee') return '75 MG';
   return 'ZERO';
 }
@@ -148,8 +149,13 @@ export default function DesktopStoryWorkspace({
         >
           <div data-testid={`story-heading-${activeFlavor}`}>
             <p className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-[#e5b378] mb-2 tabular-nums">
-              {chapterNum} / {totalNum} · {item.category === 'biryani' ? 'FOOD' : 'BEVERAGE'} ·{' '}
-              {item.shortNote}
+              {chapterNum} / {totalNum} ·{' '}
+              {item.category === 'biryani'
+                ? 'FOOD'
+                : item.category === 'momos'
+                ? 'MOMOS'
+                : 'BEVERAGE'}{' '}
+              · {item.shortNote}
             </p>
 
             <div className="flex items-baseline justify-between gap-4 mb-2">
@@ -277,7 +283,7 @@ export default function DesktopStoryWorkspace({
                       </div>
                     </div>
                     <span className="font-mono text-[12px] font-semibold text-[#e5b378] whitespace-nowrap">
-                      {item.category === 'biryani' ? 'Kitchen' : 'Chilled'}
+                      {item.category === 'biryani' || item.category === 'momos' ? 'Kitchen' : 'Chilled'}
                     </span>
                   </div>
                 </div>
@@ -327,7 +333,7 @@ export default function DesktopStoryWorkspace({
           aria-label={`Interactive 3D view of ${item.name}`}
           className="relative flex-1 min-w-0 flex items-center justify-center pointer-events-none"
         >
-          {activeFlavor !== 'biriyani' && (
+          {activeFlavor !== 'biriyani' && activeFlavor !== 'momo' && (
             <div
               aria-hidden="true"
               className="w-[82%] max-w-[430px] h-[82%] max-h-[580px] rounded-[24px] border border-dashed border-[#e5b378]/28 pointer-events-none"

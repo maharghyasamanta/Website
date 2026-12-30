@@ -9,7 +9,7 @@ import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223
 import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
 import VegMark from '../components/VegMark';
 
-type MenuCategoryFilter = 'all' | 'drinks' | 'biryani';
+type MenuCategoryFilter = 'all' | 'drinks' | 'biryani' | 'momos';
 
 interface MenuBrowserProps {
   draft: DraftLine[];
@@ -23,6 +23,7 @@ const FILTER_CHIPS: Array<{ id: MenuCategoryFilter; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'drinks', label: 'Drinks' },
   { id: 'biryani', label: 'Food' },
+  { id: 'momos', label: 'Momos' },
 ];
 
 export default function MenuBrowser({
@@ -46,6 +47,7 @@ export default function MenuBrowser({
       biriyani: chickenBiriyaniPhoto,
       bengali: bengaliBiryaniPhoto,
       momos: '/assets/aistudio/image_2f586e9b.png',
+      momo: createCardCanThumbnailDataUrl('momo'),
     }),
     []
   );
@@ -122,7 +124,7 @@ export default function MenuBrowser({
               <div className="flex items-start gap-3.5">
                 <div
                   className={
-                    item.category === 'biryani'
+                    item.category === 'biryani' || item.category === 'momos'
                       ? 'h-20 w-24 shrink-0 rounded-xl bg-[#120e0b] border border-[#cf9e61]/22 flex items-center justify-center overflow-hidden'
                       : 'h-20 w-20 shrink-0 rounded-xl bg-black/35 flex items-center justify-center overflow-hidden p-1'
                   }
@@ -132,7 +134,7 @@ export default function MenuBrowser({
                     alt={item.name}
                     referrerPolicy="no-referrer"
                     className={
-                      item.category === 'biryani'
+                      item.category === 'biryani' || item.category === 'momos'
                         ? 'h-full w-full object-cover object-center'
                         : 'h-full w-full object-contain'
                     }

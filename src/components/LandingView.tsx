@@ -4,7 +4,7 @@ import type { FlavorId } from '../data/flavors';
 import AvailableMenuSection from './AvailableMenuSection';
 import type { HomeThemeMode } from './themeDotMath';
 
-type LandingCategory = 'all' | 'drinks' | 'biryani';
+type LandingCategory = 'all' | 'drinks' | 'biryani' | 'momos';
 
 interface LandingViewProps {
   cart: Partial<Record<FlavorId, number>>;
@@ -13,7 +13,7 @@ interface LandingViewProps {
   diningActiveOrders?: number;
   theme?: HomeThemeMode;
   onSelectItem: (id: FlavorId) => void;
-  onOpenCategory?: (category: 'drinks' | 'biryani') => void;
+  onOpenCategory?: (category: 'drinks' | 'biryani' | 'momos') => void;
   onOpenStory?: () => void;
   onOpenDining?: (role?: 'customer' | 'restaurant') => void;
   onAddToCart: (id: FlavorId) => void;

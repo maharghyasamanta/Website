@@ -44,7 +44,7 @@ interface CustomerViewProps {
     actor: 'customer'
   ) => { ok: true } | { ok: false; error: string };
   onSelectItem?: (id: FlavorId) => void;
-  onOpenCategory?: (category: 'drinks' | 'biryani') => void;
+  onOpenCategory?: (category: 'drinks' | 'biryani' | 'momos') => void;
   onOpenStory?: () => void;
   onAddToCart?: (id: FlavorId) => void;
 }

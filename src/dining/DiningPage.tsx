@@ -17,7 +17,7 @@ interface DiningPageProps {
   onNavigateDining: (next: DiningSubRoute) => void;
   onExitDining: () => void;
   onSelectItem: (id: FlavorId) => void;
-  onOpenCategory: (category: 'drinks' | 'biryani') => void;
+  onOpenCategory: (category: 'drinks' | 'biryani' | 'momos') => void;
   onOpenStory: () => void;
   onAddToCart: (id: FlavorId) => void;
 }

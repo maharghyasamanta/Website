@@ -34,6 +34,8 @@ import {
   EMERALD_SOVEREIGN_SKIN_ID,
   GLACIAL_SHATTER_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
+  MOMO_CHILLI_OIL_CASCADE_SKIN_ID,
+  MOMO_FLAVOR_ID,
   MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,
   ORCHARD_STORM_SKIN_ID,
@@ -53,6 +55,7 @@ import type { BambooUnveilController } from './bambooUnveil/BambooUnveilControll
 import type { DynastyLanternController } from './dynastyLantern/DynastyLanternController';
 import type { GlacialShatterController } from './glacialShatter/GlacialShatterController';
 import type { EmeraldSovereignController } from './emeraldSovereign/EmeraldSovereignController';
+import type { MomoCascadeController } from './momoCascade/MomoCascadeController';
 import type { HomeThemeMode } from './components/themeDotMath';
 import { createDefaultCanAnchor, type RoastCanAnchor } from './roast/simulation';
 import { createCardCanThumbnailDataUrl } from './three/proceduralTextures';
@@ -125,6 +128,14 @@ function readInitialRoute(): ParsedRoute {
     return {
       viewMode: 'showcase',
       category: 'biryani',
+      storyFlavor: null,
+      dining: { role: 'customer', tableId: null },
+    };
+  }
+  if (lower === '#momos' || lower === '#momo') {
+    return {
+      viewMode: 'showcase',
+      category: 'momos',
       storyFlavor: null,
       dining: { role: 'customer', tableId: null },
     };
@@ -214,6 +225,9 @@ export default function App() {
     if (initialRoute.viewMode === 'story' && initialRoute.storyFlavor) {
       return initialRoute.storyFlavor;
     }
+    if (initialRoute.category === 'momos') {
+      return 'momo';
+    }
     if (initialRoute.category === 'biryani' || initialRoute.viewMode === 'dining') {
       return 'biriyani';
     }
@@ -266,6 +280,8 @@ export default function App() {
   const [glacialMuted, setGlacialMuted] = useState(true);
   const [emeraldUiAlpha, setEmeraldUiAlpha] = useState(1);
   const [emeraldMuted, setEmeraldMuted] = useState(true);
+  const [momoUiAlpha, setMomoUiAlpha] = useState(1);
+  const [momoMuted, setMomoMuted] = useState(true);
   const [homeTheme, setHomeTheme] = useState<HomeThemeMode>(() => {
     try {
       return typeof window !== 'undefined' &&
@@ -294,6 +310,7 @@ export default function App() {
   const dynastyControllerRef = useRef<DynastyLanternController | null>(null);
   const glacialControllerRef = useRef<GlacialShatterController | null>(null);
   const emeraldControllerRef = useRef<EmeraldSovereignController | null>(null);
+  const momoControllerRef = useRef<MomoCascadeController | null>(null);
   const [equippedSkins, setEquippedSkins] = useState<Partial<Record<FlavorId, string | null>>>(() => {
     const validIds = getCatalogIds();
     const urlSkin =
@@ -307,12 +324,14 @@ export default function App() {
     const savedCoffee = readEquippedSkinId(COFFEE_FLAVOR_ID, validIds);
     const savedBiriyani = readEquippedSkinId(BIRIYANI_FLAVOR_ID, validIds);
     const savedMomos = readEquippedSkinId(MOMOS_FLAVOR_ID, validIds);
+    const savedMomo = readEquippedSkinId(MOMO_FLAVOR_ID, validIds);
     const chosenBlue = urlSkinItem === ZERO_LIME_FLAVOR_ID ? urlSkin : savedBlue;
     const chosenCampa = urlSkinItem === CAMPA_COLA_CAN_FLAVOR_ID ? urlSkin : savedCampa;
     const chosenOrange = urlSkinItem === CAMPA_ORANGE_FLAVOR_ID ? urlSkin : savedOrange;
     const chosenCoffee = urlSkinItem === COFFEE_FLAVOR_ID ? urlSkin : savedCoffee;
     const chosenBiriyani = urlSkinItem === BIRIYANI_FLAVOR_ID ? urlSkin : savedBiriyani;
     const chosenMomos = urlSkinItem === MOMOS_FLAVOR_ID ? urlSkin : savedMomos;
+    const chosenMomo = urlSkinItem === MOMO_FLAVOR_ID ? urlSkin : savedMomo;
     const initial: Partial<Record<FlavorId, string | null>> = {};
     if (chosenBlue) initial[ZERO_LIME_FLAVOR_ID] = chosenBlue;
     if (chosenCampa) initial[CAMPA_COLA_CAN_FLAVOR_ID] = chosenCampa;
@@ -320,6 +339,7 @@ export default function App() {
     if (chosenCoffee) initial[COFFEE_FLAVOR_ID] = chosenCoffee;
     if (chosenBiriyani) initial[BIRIYANI_FLAVOR_ID] = chosenBiriyani;
     if (chosenMomos) initial[MOMOS_FLAVOR_ID] = chosenMomos;
+    if (chosenMomo) initial[MOMO_FLAVOR_ID] = chosenMomo;
     return initial;
   });
   const [orchardApplyToken, setOrchardApplyToken] = useState<number>(() =>
@@ -345,6 +365,9 @@ export default function App() {
   );
   const [emeraldApplyToken, setEmeraldApplyToken] = useState<number>(() =>
     equippedSkins[CAMPA_COLA_CAN_FLAVOR_ID] === EMERALD_SOVEREIGN_SKIN_ID ? 1 : 0
+  );
+  const [momoApplyToken, setMomoApplyToken] = useState<number>(() =>
+    equippedSkins[MOMO_FLAVOR_ID] === MOMO_CHILLI_OIL_CASCADE_SKIN_ID ? 1 : 0
   );
   const [cart, setCart] = useState<Partial<Record<FlavorId, number>>>({});
   const [sceneMounted, setSceneMounted] = useState(false);
@@ -522,9 +545,10 @@ export default function App() {
     [flavor]
   );
 
-  const handleOpenCategoryShowcase = useCallback((category: 'drinks' | 'biryani') => {
+  const handleOpenCategoryShowcase = useCallback((category: 'drinks' | 'biryani' | 'momos') => {
     const order = filterFlavorIdsByCategory(FLAVOR_ORDER, FLAVORS, category);
-    const firstItem = order[0] ?? (category === 'biryani' ? 'biriyani' : 'classic');
+    const firstItem =
+      order[0] ?? (category === 'momos' ? 'momo' : category === 'biryani' ? 'biriyani' : 'classic');
     setShowcaseCategory(category);
     setFlavor(firstItem);
     setSlideDirection(1);
@@ -534,7 +558,7 @@ export default function App() {
     setContactOpen(false);
     setEntranceSignal((n) => n + 1);
     setViewMode('showcase');
-    updateUrlHash(category === 'drinks' ? '#beverages' : '#food');
+    updateUrlHash(category === 'drinks' ? '#beverages' : category === 'momos' ? '#momos' : '#food');
   }, []);
 
   const handleOpenDining = useCallback(
@@ -644,6 +668,9 @@ export default function App() {
       setSkinsOpen(false);
     } else if (itemId === CAMPA_COLA_CAN_FLAVOR_ID && skinId === EMERALD_SOVEREIGN_SKIN_ID) {
       setEmeraldApplyToken((n) => n + 1);
+      setSkinsOpen(false);
+    } else if (itemId === MOMO_FLAVOR_ID && skinId === MOMO_CHILLI_OIL_CASCADE_SKIN_ID) {
+      setMomoApplyToken((n) => n + 1);
       setSkinsOpen(false);
     }
   }, []);
@@ -814,6 +841,12 @@ export default function App() {
             onEmeraldStatus={(st) => {
               if (st) setEmeraldMuted(st.muted);
             }}
+            momoApplyToken={momoApplyToken}
+            momoControllerRef={momoControllerRef}
+            onMomoUiAlpha={setMomoUiAlpha}
+            onMomoStatus={(st) => {
+              if (st) setMomoMuted(st.muted);
+            }}
             onCanvasReady={(c) => {
               webglCanvasRef.current = c;
             }}
@@ -841,7 +874,10 @@ export default function App() {
               glacialUiAlpha < 0.08) ||
             (flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
               activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID &&
-              emeraldUiAlpha < 0.08))
+              emeraldUiAlpha < 0.08) ||
+            (flavor === MOMO_FLAVOR_ID &&
+              activeFlavorSkinId === MOMO_CHILLI_OIL_CASCADE_SKIN_ID &&
+              momoUiAlpha < 0.08))
             ? 'pointer-events-none select-none'
             : undefined
         }
@@ -870,7 +906,11 @@ export default function App() {
                         flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
                         activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID
                       ? { opacity: emeraldUiAlpha, transition: 'opacity 120ms linear' }
-                      : undefined
+                      : viewMode === 'showcase' &&
+                          flavor === MOMO_FLAVOR_ID &&
+                          activeFlavorSkinId === MOMO_CHILLI_OIL_CASCADE_SKIN_ID
+                        ? { opacity: momoUiAlpha, transition: 'opacity 120ms linear' }
+                        : undefined
         }
       >
         <Header
@@ -954,7 +994,10 @@ export default function App() {
               glacialUiAlpha < 0.08) ||
             (flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
               activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID &&
-              emeraldUiAlpha < 0.08)
+              emeraldUiAlpha < 0.08) ||
+            (flavor === MOMO_FLAVOR_ID &&
+              activeFlavorSkinId === MOMO_CHILLI_OIL_CASCADE_SKIN_ID &&
+              momoUiAlpha < 0.08)
               ? 'pointer-events-none select-none'
               : undefined
           }
@@ -972,7 +1015,9 @@ export default function App() {
                       ? { opacity: glacialUiAlpha, transition: 'opacity 120ms linear' }
                       : flavor === CAMPA_COLA_CAN_FLAVOR_ID && activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID
                         ? { opacity: emeraldUiAlpha, transition: 'opacity 120ms linear' }
-                        : undefined
+                        : flavor === MOMO_FLAVOR_ID && activeFlavorSkinId === MOMO_CHILLI_OIL_CASCADE_SKIN_ID
+                          ? { opacity: momoUiAlpha, transition: 'opacity 120ms linear' }
+                          : undefined
           }
         >
           <IngredientCalloutOverlay
@@ -1000,7 +1045,9 @@ export default function App() {
                   activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID)) ||
               (flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
                 (activeFlavorSkinId === GLACIAL_SHATTER_SKIN_ID ||
-                  activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID))
+                  activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID)) ||
+              (flavor === MOMO_FLAVOR_ID &&
+                activeFlavorSkinId === MOMO_CHILLI_OIL_CASCADE_SKIN_ID)
             }
             exploded={exploded}
             hasSkins={activeFlavorSkins.length > 0}
@@ -1308,6 +1355,34 @@ export default function App() {
           </div>
         )}
 
+      {viewMode === 'showcase' &&
+        flavor === MOMO_FLAVOR_ID &&
+        activeFlavorSkinId === MOMO_CHILLI_OIL_CASCADE_SKIN_ID &&
+        !overlayPaused && (
+          <div className="fixed top-[106px] right-3 z-[70] flex items-center gap-2 sm:top-[78px] sm:right-6">
+            <button
+              type="button"
+              data-testid="momo-replay-btn"
+              onClick={() => setMomoApplyToken((n) => n + 1)}
+              className="rounded-sm border border-amber-400/45 bg-[#1b0806]/88 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-amber-200 uppercase transition-colors hover:border-amber-300 hover:bg-[#1b0806]/96"
+            >
+              Replay
+            </button>
+            <button
+              type="button"
+              data-testid="momo-mute-btn"
+              aria-pressed={!momoMuted}
+              onClick={() => {
+                const nextMuted = momoControllerRef.current?.toggleMute() ?? true;
+                setMomoMuted(nextMuted);
+              }}
+              className="rounded-sm border border-amber-400/45 bg-[#1b0806]/88 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-amber-200 uppercase transition-colors hover:border-amber-300 hover:bg-[#1b0806]/96"
+            >
+              {momoMuted ? 'Sound: Off' : 'Sound: On'}
+            </button>
+          </div>
+        )}
+
       {!overlayPaused && (
         <div
           className={
@@ -1329,7 +1404,10 @@ export default function App() {
                 glacialUiAlpha < 0.08) ||
               (flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
                 activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID &&
-                emeraldUiAlpha < 0.08))
+                emeraldUiAlpha < 0.08) ||
+              (flavor === MOMO_FLAVOR_ID &&
+                activeFlavorSkinId === MOMO_CHILLI_OIL_CASCADE_SKIN_ID &&
+                momoUiAlpha < 0.08))
               ? 'pointer-events-none select-none'
               : undefined
           }
@@ -1358,7 +1436,11 @@ export default function App() {
                           flavor === CAMPA_COLA_CAN_FLAVOR_ID &&
                           activeFlavorSkinId === EMERALD_SOVEREIGN_SKIN_ID
                         ? { opacity: emeraldUiAlpha, transition: 'opacity 120ms linear' }
-                        : undefined
+                        : viewMode === 'showcase' &&
+                            flavor === MOMO_FLAVOR_ID &&
+                            activeFlavorSkinId === MOMO_CHILLI_OIL_CASCADE_SKIN_ID
+                          ? { opacity: momoUiAlpha, transition: 'opacity 120ms linear' }
+                          : undefined
           }
         >
           <ControlsDock

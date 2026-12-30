@@ -10,15 +10,16 @@ export type FlavorId =
   | 'coffee'
   | 'biriyani'
   | 'bengali'
-  | 'momos';
+  | 'momos'
+  | 'momo';
 
-export type FlavorCategory = 'all' | 'drinks' | 'biryani';
+export type FlavorCategory = 'all' | 'drinks' | 'biryani' | 'momos';
 
 export type NavSectionId = 'home' | 'ingredients' | 'taste' | 'eco' | 'reviews';
 
 export interface FlavorConfig {
   id: FlavorId;
-  category: 'drinks' | 'biryani';
+  category: 'drinks' | 'biryani' | 'momos';
   name: string;
   shortNote: string;
   tagline: string;
@@ -54,6 +55,7 @@ export const FLAVOR_ORDER: readonly FlavorId[] = [
   'biriyani',
   'bengali',
   'momos',
+  'momo',
 ] as const;
 
 export const FLAVORS: Record<FlavorId, FlavorConfig> = {
@@ -856,6 +858,96 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
         side: 'left',
         localAnchor: [-0.72, -0.22, 0.26],
         explodeLiftY: -0.20,
+      },
+    ],
+  },
+  momo: {
+    id: 'momo',
+    category: 'momos',
+    name: 'Chicken Pan Fried Momo',
+    shortNote: 'Pan-Seared · Chilli Glaze',
+    tagline: 'Six Crispy-Seared Chicken Dumplings & Chilli-Garlic Glaze',
+    price: 130,
+    volumeLabel: '6 pcs',
+    berryLabel: 'Chilli Glaze, Spring Onion & Chilli Crisp',
+    heroLines: ['Pan Fried', 'Momo'],
+    heroDescription:
+      'Six hand-pleated chicken dumplings seared golden on heavy cast iron, glossed in fiery dark-red chilli-garlic oil, finished with spring onion, coriander, and chunky chilli crisp.',
+    sideLines: ['Seared &', 'Glazed'],
+    packSizes: [1, 2, 4, 6],
+    bgInner: '#7a1a10',
+    bgMid: '#2e0a06',
+    bgOuter: '#080303',
+    fogHex: 0x1a0806,
+    canPrimaryHex: '#8c1c0e',
+    canSecondaryHex: '#23262b',
+    canAccentHex: '#fbbf24',
+    isVeg: false,
+    notes: [
+      '6 pcs · Served on rough-edged matte dark slate',
+      'Golden pan-seared underside with charred blister spots',
+      'Glossy chilli-garlic glaze pooled deep in every pleat ridge',
+    ],
+    ingredients: [
+      {
+        name: 'Seared Chicken Dumplings',
+        detail: 'Hand-pleated half-moon wrappers filled with juicy minced chicken, ginger & garlic',
+        amount: '6 pcs',
+      },
+      {
+        name: 'Dark Red Chilli-Garlic Glaze',
+        detail: 'Glossy oil-emulsified reduction of toasted red chilli, garlic & soy pooled in pleats',
+        amount: '38g',
+      },
+      {
+        name: 'Spring Onion & Torn Coriander',
+        detail: 'Crisp hollow scallion rings and bright serrated coriander leaves scattered fresh',
+        amount: '18g',
+      },
+      {
+        name: 'Chunky Chilli-Crisp Dip',
+        detail: 'Small teal-glazed terracotta bowl mounded with crushed fried chilli & aromatic oil',
+        amount: '45g',
+      },
+    ],
+    tasteProfile: [
+      { label: 'Chilli Fire', score: 94 },
+      { label: 'Pan Char', score: 91 },
+      { label: 'Garlic Umami', score: 96 },
+      { label: 'Crisp Contrast', score: 92 },
+    ],
+    anatomyCallouts: [
+      {
+        id: 'pleated-wrapper',
+        label: 'Pleated Wrapper',
+        detail: 'Golden seared · 9–12 ridges',
+        side: 'right',
+        localAnchor: [0.36, 0.24, 0.14],
+        explodeLiftY: 0.56,
+      },
+      {
+        id: 'chilli-glaze',
+        label: 'Chilli Glaze',
+        detail: 'Glossy garlic-chilli oil pool',
+        side: 'left',
+        localAnchor: [-0.14, 0.18, 0.34],
+        explodeLiftY: 0.48,
+      },
+      {
+        id: 'spring-onion',
+        label: 'Spring Onion',
+        detail: 'Hollow rings & torn coriander',
+        side: 'right',
+        localAnchor: [0.18, 0.32, -0.18],
+        explodeLiftY: 0.84,
+      },
+      {
+        id: 'dipping-sauce',
+        label: 'Dipping Sauce',
+        detail: 'Chunky chilli-crisp bowl',
+        side: 'left',
+        localAnchor: [-0.72, 0.12, 0.24],
+        explodeLiftY: 0.12,
       },
     ],
   },

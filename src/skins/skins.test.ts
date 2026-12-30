@@ -24,6 +24,10 @@ import {
   EMERALD_SOVEREIGN_SKIN_ID,
   GLACIAL_SHATTER_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
+  MOMO_CHILLI_OIL_CASCADE_SKIN_ID,
+  MOMO_FLAVOR_ID,
+  MOMO_SLATE_CLASSIC_SKIN_ID,
+  MOMO_TAWA_SIZZLE_SKIN_ID,
   MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,
   ORCHARD_STORM_SKIN_ID,
@@ -32,6 +36,7 @@ import {
   getCatalogForItem,
   getCatalogIds,
 } from './catalog';
+import { FLAVOR_ORDER } from '../data/flavors';
 import {
   buildSakuraBonsaiSkeleton,
   evaluateCatmullRom,
@@ -632,6 +637,9 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
     DUM_REVEAL_SKIN_ID,
     BAMBOO_UNVEIL_SKIN_ID,
     DYNASTY_LANTERN_SKIN_ID,
+    MOMO_SLATE_CLASSIC_SKIN_ID,
+    MOMO_TAWA_SIZZLE_SKIN_ID,
+    MOMO_CHILLI_OIL_CASCADE_SKIN_ID,
   ]);
 
   const violet = getCatalogById(CAMPA_VIOLET_BLOOM_SKIN_ID);
@@ -687,8 +695,27 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
   assert.ok(dynasty.subtitle.startsWith('Legendary'));
   assert.equal(getCatalogForItem(MOMOS_FLAVOR_ID).length, 2);
 
+  // Chicken Pan Fried Momo ('momo') 3-tier skin ladder
+  assert.ok(FLAVOR_ORDER.includes(MOMO_FLAVOR_ID));
+  const momoSkins = getCatalogForItem(MOMO_FLAVOR_ID);
+  assert.equal(momoSkins.length, 3);
+  assert.deepEqual(
+    momoSkins.map((s) => s.tier),
+    ['COMMON', 'RARE', 'HOLO']
+  );
+  const momoIds = new Set(momoSkins.map((s) => s.id));
+  assert.equal(momoIds.size, 3);
+  for (const s of momoSkins) {
+    assert.equal(s.targetItemId, MOMO_FLAVOR_ID);
+    assert.ok(s.version >= 1);
+  }
+  assert.equal(getCatalogById(MOMO_SLATE_CLASSIC_SKIN_ID)?.tier, 'COMMON');
+  assert.equal(getCatalogById(MOMO_TAWA_SIZZLE_SKIN_ID)?.tier, 'RARE');
+  assert.equal(getCatalogById(MOMO_CHILLI_OIL_CASCADE_SKIN_ID)?.tier, 'HOLO');
+
   const mem = createMemoryStorage();
   assert.equal(readEquippedSkinId(CAMPA_COLA_CAN_FLAVOR_ID, getCatalogIds(), mem), null);
+  assert.equal(readEquippedSkinId(MOMO_FLAVOR_ID, getCatalogIds(), mem), null);
 });
 
 // ---------------------------------------------------------------------------

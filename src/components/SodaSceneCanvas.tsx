@@ -17,6 +17,10 @@ import {
   EMERALD_SOVEREIGN_SKIN_ID,
   GLACIAL_SHATTER_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
+  MOMO_CHILLI_OIL_CASCADE_SKIN_ID,
+  MOMO_FLAVOR_ID,
+  MOMO_SLATE_CLASSIC_SKIN_ID,
+  MOMO_TAWA_SIZZLE_SKIN_ID,
   MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,
   ORCHARD_STORM_SKIN_ID,
@@ -24,6 +28,7 @@ import {
   ZERO_LIME_FLAVOR_ID,
   type SkinPerfSnapshot,
 } from '../skins/catalog';
+import type { BuiltSkinHandle, SkinAnimationName } from '../skins/types';
 import type { ItemSkinManager } from '../skins/skinManager';
 import { STAR_SKY_TIMING, evaluateStarSkyAlpha } from '../skins/screenOverlayMath';
 import type { CampaStudioController, StudioStatusSnapshot } from '../studio/StudioController';
@@ -52,6 +57,10 @@ import type {
   EmeraldSovereignController,
   EmeraldStatusSnapshot,
 } from '../emeraldSovereign/EmeraldSovereignController';
+import type {
+  MomoCascadeController,
+  MomoCascadeStatusSnapshot,
+} from '../momoCascade/MomoCascadeController';
 import type { RoastController } from '../roast/RoastController';
 import type { CafeController } from '../cafe/CafeController';
 import type { RoastCanAnchor } from '../roast/simulation';
@@ -95,6 +104,7 @@ import {
   createBiriyaniHandiRig,
   createBengaliBiryaniRig,
   createMomosSteamerRig,
+  createMomoPlateRig,
   createSharedBerryResources,
   createCompositeBerryGroup,
   createWhiteHibiscusGroup,
@@ -104,6 +114,7 @@ import {
   createCompositeLeafGroup,
   createTableEnvironmentRig,
 } from '../three/proceduralModels';
+import { createMomoPlateTexturePack } from '../three/momoPlateTextures';
 import {
   expDamp,
   computeCursorTilt,
@@ -218,6 +229,10 @@ export interface SodaSceneProps {
   emeraldControllerRef?: MutableRefObject<EmeraldSovereignController | null>;
   onEmeraldUiAlpha?: (alpha: number) => void;
   onEmeraldStatus?: (status: EmeraldStatusSnapshot | null) => void;
+  momoApplyToken?: number;
+  momoControllerRef?: MutableRefObject<MomoCascadeController | null>;
+  onMomoUiAlpha?: (alpha: number) => void;
+  onMomoStatus?: (status: MomoCascadeStatusSnapshot | null) => void;
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
 }
 
@@ -387,6 +402,10 @@ export default function SodaSceneCanvas({
   emeraldControllerRef,
   onEmeraldUiAlpha,
   onEmeraldStatus,
+  momoApplyToken = 0,
+  momoControllerRef,
+  onMomoUiAlpha,
+  onMomoStatus,
   onCanvasReady,
 }: SodaSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -439,6 +458,10 @@ export default function SodaSceneCanvas({
   onEmeraldUiAlphaRef.current = onEmeraldUiAlpha;
   const onEmeraldStatusRef = useRef(onEmeraldStatus);
   onEmeraldStatusRef.current = onEmeraldStatus;
+  const onMomoUiAlphaRef = useRef(onMomoUiAlpha);
+  onMomoUiAlphaRef.current = onMomoUiAlpha;
+  const onMomoStatusRef = useRef(onMomoStatus);
+  onMomoStatusRef.current = onMomoStatus;
   const onCanvasReadyRef = useRef(onCanvasReady);
   onCanvasReadyRef.current = onCanvasReady;
 
@@ -464,6 +487,7 @@ export default function SodaSceneCanvas({
     dynastyApplyToken,
     glacialApplyToken,
     emeraldApplyToken,
+    momoApplyToken,
     overlayOpen,
     isSwitching: false,
     switchSpinDeg: 0,
@@ -485,6 +509,7 @@ export default function SodaSceneCanvas({
   stateRef.current.dynastyApplyToken = dynastyApplyToken;
   stateRef.current.glacialApplyToken = glacialApplyToken;
   stateRef.current.emeraldApplyToken = emeraldApplyToken;
+  stateRef.current.momoApplyToken = momoApplyToken;
   stateRef.current.overlayOpen = overlayOpen;
   stateRef.current.slideDirection = slideDirection;
 
@@ -1605,14 +1630,147 @@ export default function SodaSceneCanvas({
     );
     const momosTexPack = createMomosTexturePack(maxAniso);
     const momosRig = createMomosSteamerRig(momosTexPack, steamPuffTex, isSoftwareGl);
+    const momoPlateTexPack = createMomoPlateTexturePack(maxAniso);
+    const momoRig = createMomoPlateRig(momoPlateTexPack, steamPuffTex, isSoftwareGl);
 
     biriyaniRig.setTableModeAmount(initialIsTable ? 1 : 0);
     bengaliRig.setTableModeAmount(initialIsTable ? 1 : 0);
     momosRig.setTableModeAmount(initialIsTable ? 1 : 0);
+    momoRig.setTableModeAmount(initialIsTable ? 1 : 0);
+
+    // Skin 1 (COMMON: Slate Classic) & Skin 2 (RARE: Tawa Sizzle) lazy handle for Chicken Pan Fried Momo
+    let momoTierSkinHandle: BuiltSkinHandle<THREE.Group, THREE.PerspectiveCamera> | null = null;
+    let momoTierSkinId: string | null = null;
+    let momoTierSkinLoadingId: string | null = null;
+    let momoTierAnimName: SkinAnimationName = 'idle';
+    let momoTierAnimTime = 0;
+    let momoTierAnimDuration = 0;
+    const disposeMomoTierSkin = () => {
+      if (momoTierSkinHandle) {
+        momoRig.root.remove(momoTierSkinHandle.root);
+        momoTierSkinHandle.dispose();
+        momoTierSkinHandle = null;
+      }
+      momoTierSkinId = null;
+      momoTierAnimName = 'idle';
+      momoTierAnimTime = 0;
+      momoTierAnimDuration = 0;
+    };
+    const triggerMomoTierAnim = (anim: Exclude<SkinAnimationName, 'idle'>, dur: number) => {
+      momoTierAnimName = anim;
+      momoTierAnimTime = 0;
+      momoTierAnimDuration = dur;
+      momoTierSkinHandle?.triggerPulse(anim);
+    };
+    const syncMomoTierSkin = (desiredSkinId: string | null) => {
+      if (desiredSkinId !== MOMO_SLATE_CLASSIC_SKIN_ID && desiredSkinId !== MOMO_TAWA_SIZZLE_SKIN_ID) {
+        if (momoTierSkinHandle) disposeMomoTierSkin();
+        return;
+      }
+      if (momoTierSkinId === desiredSkinId || momoTierSkinLoadingId === desiredSkinId || disposed) {
+        return;
+      }
+      disposeMomoTierSkin();
+      momoTierSkinLoadingId = desiredSkinId;
+      void importWithRetry(() => import('../momoSkins'), 2, 250)
+        .then((mod) => {
+          if (disposed || momoTierSkinLoadingId !== desiredSkinId) return;
+          momoTierSkinLoadingId = null;
+          const curSkin = stateRef.current.activeSkins[MOMO_FLAVOR_ID] ?? null;
+          if (curSkin !== desiredSkinId) return;
+          const opts = {
+            rig: momoRig,
+            quality: isSoftwareGl ? ('low' as const) : ('high' as const),
+            reduceEffects: stateRef.current.reduceEffects,
+          };
+          const handle =
+            desiredSkinId === MOMO_TAWA_SIZZLE_SKIN_ID
+              ? mod.buildTawaSizzleSkin(opts)
+              : mod.buildSlateClassicSkin(opts);
+          momoTierSkinHandle = handle;
+          momoTierSkinId = desiredSkinId;
+          momoRig.root.add(handle.root);
+          if (desiredSkinId === MOMO_TAWA_SIZZLE_SKIN_ID && !stateRef.current.reduceEffects) {
+            triggerMomoTierAnim('lobbyIntro', 0.8);
+          } else {
+            triggerMomoTierAnim('selectPulse', 0.45);
+          }
+          wakeRender(1600);
+        })
+        .catch((err) => {
+          console.warn('[MomoSkins] unavailable after retry:', err);
+          if (momoTierSkinLoadingId === desiredSkinId) momoTierSkinLoadingId = null;
+        });
+    };
+
+    // Skin 3 HOLO (Chilli Oil Cascade) lazy-loaded controller for Chicken Pan Fried Momo
+    let momoCascadeCtrl: MomoCascadeController | null = null;
+    let momoCascadeLoading = false;
+    let prevMomoCascadeActiveNow = false;
+    const isMomoCascadeEquipped = () =>
+      stateRef.current.flavor === MOMO_FLAVOR_ID &&
+      stateRef.current.activeSkins[MOMO_FLAVOR_ID] === MOMO_CHILLI_OIL_CASCADE_SKIN_ID;
+    const ensureMomoCascade = () => {
+      if (momoCascadeCtrl || momoCascadeLoading || disposed) return;
+      momoCascadeLoading = true;
+      void importWithRetry(() => import('../momoCascade/MomoCascadeController'), 2, 250)
+        .then((mod) => {
+          if (disposed) return;
+          const dprNow = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+          const initRect = container.getBoundingClientRect();
+          momoCascadeCtrl = new mod.MomoCascadeController({
+            renderer,
+            scene,
+            camera,
+            momoRoot: momoRig.root,
+            momoMaterials: momoRig.momoMaterials,
+            isSoftwareGl,
+            width: Math.max(1, Math.round(initRect.width) || width),
+            height: Math.max(1, Math.round(initRect.height) || height),
+            dpr: dprNow,
+            reducedMotion: stateRef.current.reduceEffects,
+            onUiAlpha: (alpha) => {
+              onMomoUiAlphaRef.current?.(alpha);
+            },
+            onStatus: (st) => {
+              onMomoStatusRef.current?.(st);
+            },
+          });
+          if (momoControllerRef) momoControllerRef.current = momoCascadeCtrl;
+          momoCascadeCtrl.setState(
+            isMomoCascadeEquipped() ? MOMO_FLAVOR_ID : '__off__',
+            stateRef.current.momoApplyToken
+          );
+          if (import.meta.env.DEV && typeof window !== 'undefined') {
+            (
+              window as unknown as {
+                __momoSeek?: (t: number | null) => void;
+              }
+            ).__momoSeek = (tSec: number | null) => {
+              if (!momoCascadeCtrl) return;
+              if (tSec === null) {
+                momoCascadeCtrl.setPaused(false);
+                wakeRender(3600);
+                return;
+              }
+              momoCascadeCtrl.setPaused(true);
+              momoCascadeCtrl.seekForTest(tSec);
+              softwareActiveUntil = 0;
+              softwareRunning = false;
+              tick();
+            };
+          }
+          wakeRender(3800);
+        })
+        .catch((err) => {
+          console.warn('[MomoCascade] unavailable after retry:', err);
+          momoCascadeLoading = false;
+        });
+    };
 
     const getStudioSpecs = (id: FlavorId) => ({
       rotZ:
-        id === 'momos'
+        id === 'momos' || id === 'momo'
           ? 0
           : id === 'bengali'
           ? -0.06
@@ -1627,7 +1785,9 @@ export default function SodaSceneCanvas({
           ? -0.28
           : -0.32,
       scale:
-        id === 'momos'
+        id === 'momo'
+          ? 1.08
+          : id === 'momos'
           ? 1.05
           : id === 'bengali'
           ? 1.26
@@ -1654,6 +1814,7 @@ export default function SodaSceneCanvas({
       biriyani: biriyaniRig.root,
       bengali: bengaliRig.root,
       momos: momosRig.root,
+      momo: momoRig.root,
     };
 
     const itemPivots: Record<FlavorId, THREE.Group> = {
@@ -1667,6 +1828,7 @@ export default function SodaSceneCanvas({
       biriyani: new THREE.Group(),
       bengali: new THREE.Group(),
       momos: new THREE.Group(),
+      momo: new THREE.Group(),
     };
 
     (Object.keys(itemPivots) as FlavorId[]).forEach((id) => {
@@ -2324,6 +2486,9 @@ export default function SodaSceneCanvas({
       if (emeraldCtrl?.skipIntro()) {
         wakeRender(2000);
       }
+      if (momoCascadeCtrl?.skipIntro()) {
+        wakeRender(2000);
+      }
     };
     const handleIntroSkipKey = () => {
       if (blueSkinManager?.skipIntro()) {
@@ -2355,6 +2520,9 @@ export default function SodaSceneCanvas({
         wakeRender(2000);
       }
       if (emeraldCtrl?.skipIntro()) {
+        wakeRender(2000);
+      }
+      if (momoCascadeCtrl?.skipIntro()) {
         wakeRender(2000);
       }
     };
@@ -2591,7 +2759,8 @@ export default function SodaSceneCanvas({
         !dynastyCtrl?.isIntroActive() &&
         !orchardCtrl?.isIntroActive() &&
         !glacialCtrl?.isIntroActive() &&
-        !emeraldCtrl?.isIntroActive()
+        !emeraldCtrl?.isIntroActive() &&
+        !momoCascadeCtrl?.isIntroActive()
       ) {
         camera.position.z = getCamZ(asp, stateRef.current.tableView);
       }
@@ -2608,13 +2777,15 @@ export default function SodaSceneCanvas({
       dynastyCtrl?.resize(viewW, viewH, safeDpr);
       glacialCtrl?.resize(viewW, viewH, safeDpr);
       emeraldCtrl?.resize(viewW, viewH, safeDpr);
+      momoCascadeCtrl?.resize(viewW, viewH, safeDpr);
       if (
         !dumCtrl?.isIntroActive() &&
         !bambooCtrl?.isIntroActive() &&
         !dynastyCtrl?.isIntroActive() &&
         !orchardCtrl?.isIntroActive() &&
         !glacialCtrl?.isIntroActive() &&
-        !emeraldCtrl?.isIntroActive()
+        !emeraldCtrl?.isIntroActive() &&
+        !momoCascadeCtrl?.isIntroActive()
       ) {
         controls.update();
       }
@@ -2650,6 +2821,7 @@ export default function SodaSceneCanvas({
               dynastyCtrl?.setPaused(document.hidden || !isStageVisible);
               glacialCtrl?.setPaused(document.hidden || !isStageVisible);
               emeraldCtrl?.setPaused(document.hidden || !isStageVisible);
+              momoCascadeCtrl?.setPaused(document.hidden || !isStageVisible);
             },
             { threshold: 0.01 }
           )
@@ -2666,6 +2838,7 @@ export default function SodaSceneCanvas({
       dynastyCtrl?.setPaused(document.hidden || !isStageVisible);
       glacialCtrl?.setPaused(document.hidden || !isStageVisible);
       emeraldCtrl?.setPaused(document.hidden || !isStageVisible);
+      momoCascadeCtrl?.setPaused(document.hidden || !isStageVisible);
       if (!document.hidden) {
         lastTime = performance.now();
         wakeRender(500);
@@ -2692,6 +2865,7 @@ export default function SodaSceneCanvas({
       dynastyCtrl?.handleContextRestored();
       glacialCtrl?.handleContextRestored();
       emeraldCtrl?.handleContextRestored();
+      momoCascadeCtrl?.handleContextRestored();
       portraitsGenerated = false;
       ensurePortraits();
       lastTime = performance.now();
@@ -2891,7 +3065,8 @@ export default function SodaSceneCanvas({
         'campaOrange-theme',
         'coffee-theme',
         'bengali-theme',
-        'momos-theme'
+        'momos-theme',
+        'momo-theme'
       );
       if (nextFlavor === 'blue') body.classList.add('blue-theme');
       else if (nextFlavor === 'biriyani') body.classList.add('biriyani-theme');
@@ -2902,6 +3077,7 @@ export default function SodaSceneCanvas({
       else if (nextFlavor === 'coffee') body.classList.add('coffee-theme');
       else if (nextFlavor === 'bengali') body.classList.add('bengali-theme');
       else if (nextFlavor === 'momos') body.classList.add('momos-theme');
+      else if (nextFlavor === 'momo') body.classList.add('momo-theme');
     };
 
     const setShowcaseOrder = (
@@ -3441,6 +3617,9 @@ export default function SodaSceneCanvas({
       wakeRender,
       pulseActiveSkin: (anim: 'cartPulse' | 'selectPulse') => {
         blueSkinManager?.triggerPulse(anim);
+        if (stateRef.current.flavor === MOMO_FLAVOR_ID && momoTierSkinHandle) {
+          triggerMomoTierAnim(anim, anim === 'cartPulse' ? 0.4 : 0.45);
+        }
         wakeRender(1100);
       },
     };
@@ -3558,6 +3737,10 @@ export default function SodaSceneCanvas({
       momosRig.root.rotation.x =
         (activeHero === 'momos' ? tilt.pitchRad : 0) + THREE.MathUtils.lerp(0.66, 0.0, st.tableBlend);
       momosRig.setTableModeAmount(st.tableBlend);
+      momoRig.root.rotation.y = activeHero === 'momo' ? tilt.yawRad : 0;
+      momoRig.root.rotation.x =
+        (activeHero === 'momo' ? tilt.pitchRad : 0) + THREE.MathUtils.lerp(0.62, 0.0, st.tableBlend);
+      momoRig.setTableModeAmount(st.tableBlend);
 
       // Smooth exploded-view separation + rising dum steam + inertial cola slosh from table rotation
       const winW = typeof window !== 'undefined' ? window.innerWidth : viewW;
@@ -3581,6 +3764,7 @@ export default function SodaSceneCanvas({
       biriyaniRig.setExplodedAmount(activeHero === 'biriyani' ? st.explodedValue : 0);
       bengaliRig.setExplodedAmount(activeHero === 'bengali' ? st.explodedValue : 0);
       momosRig.setExplodedAmount(activeHero === 'momos' ? st.explodedValue : 0);
+      momoRig.setExplodedAmount(activeHero === 'momo' ? st.explodedValue : 0);
 
       const studioPosY = -0.08 + Math.sin(elapsed * 1.05) * 0.05;
 
@@ -3817,6 +4001,9 @@ export default function SodaSceneCanvas({
       }
       if (itemPivots.momos.visible) {
         momosRig.updateSteam(elapsed);
+      }
+      if (itemPivots.momo.visible && !isMomoCascadeEquipped()) {
+        momoRig.updateSteam(elapsed, camera.quaternion);
       }
 
       // Update volumetric poster god-rays & giant background wordmark cross-fade / parallax
@@ -4275,7 +4462,8 @@ export default function SodaSceneCanvas({
         !dynastyCtrl?.isIntroActive() &&
         !orchardCtrl?.isIntroActive() &&
         !glacialCtrl?.isIntroActive() &&
-        !emeraldCtrl?.isIntroActive()
+        !emeraldCtrl?.isIntroActive() &&
+        !momoCascadeCtrl?.isIntroActive()
       ) {
         controls.update();
       }
@@ -5082,6 +5270,122 @@ export default function SodaSceneCanvas({
       }
       prevEmeraldActiveNow = emeraldActiveNow;
 
+      // Sync Chicken Pan Fried Momo Skin 1 (Slate Classic) / Skin 2 (Tawa Sizzle)
+      const activeMomoSkinId =
+        st.flavor === MOMO_FLAVOR_ID ? (st.activeSkins[MOMO_FLAVOR_ID] ?? null) : null;
+      syncMomoTierSkin(activeMomoSkinId);
+      if (momoTierSkinHandle && activeMomoSkinId && st.flavor === MOMO_FLAVOR_ID) {
+        if (momoTierAnimName !== 'idle') {
+          momoTierAnimTime += dt;
+          if (momoTierAnimDuration > 0 && momoTierAnimTime >= momoTierAnimDuration) {
+            momoTierAnimName = 'idle';
+            momoTierAnimTime = 0;
+            momoTierAnimDuration = 0;
+          }
+        }
+        const animProgress =
+          momoTierAnimDuration > 0 ? Math.min(1, momoTierAnimTime / momoTierAnimDuration) : 0;
+        momoTierSkinHandle.update({
+          dt,
+          elapsedSec: elapsed,
+          explodedAmount: activeHero === MOMO_FLAVOR_ID ? st.explodedValue : 0,
+          reduceEffects: st.reduceEffects,
+          quality: isSoftwareGl ? 'low' : 'high',
+          canYawRad: momoRig.root.rotation.y,
+          canYawAccelRadPerSec2: 0,
+          dissolve: 0,
+          animName: momoTierAnimName,
+          animProgress,
+          animTimeSec: momoTierAnimTime,
+        });
+      }
+
+      // Sync Chicken Pan Fried Momo Skin 3 HOLO (Chilli Oil Cascade)
+      const momoCascadeSkinEquipped =
+        st.flavor === MOMO_FLAVOR_ID &&
+        st.activeSkins[MOMO_FLAVOR_ID] === MOMO_CHILLI_OIL_CASCADE_SKIN_ID;
+      if (momoCascadeSkinEquipped) {
+        ensureMomoCascade();
+      }
+      momoCascadeCtrl?.setState(
+        momoCascadeSkinEquipped ? MOMO_FLAVOR_ID : '__off__',
+        st.momoApplyToken
+      );
+      const momoCascadeActiveNow = momoCascadeSkinEquipped && Boolean(momoCascadeCtrl);
+      let renderedByMomoCascade = false;
+      if (momoCascadeActiveNow) {
+        const momoEnv = getBackdropEnvTex('momoPlate');
+        if (scene.environment !== momoEnv) scene.environment = momoEnv;
+        for (let i = 0; i < baseLights.length; i++) {
+          baseLights[i].visible = false;
+        }
+        tableRig.setVisible(false);
+        leavesBGGroup.visible = false;
+        berriesFGGroup.visible = false;
+        berriesBGGroup.visible = false;
+        bubblesInstanced.visible = false;
+        bgUniforms.uRayIntensity.value = 0;
+        bgUniforms.uMistStrength.value = 0;
+        bgUniforms.uPosterOpacity.value = 0;
+        for (const k of Object.keys(itemPivots) as FlavorId[]) {
+          itemPivots[k].visible = k === MOMO_FLAVOR_ID;
+        }
+        for (let i = 0; i < campaCanHibiscusStates.length; i++) {
+          campaCanHibiscusStates[i].group.visible = false;
+        }
+        for (let i = 0; i < coffeeFlowerStates.length; i++) {
+          coffeeFlowerStates[i].group.visible = false;
+        }
+        // Align momo plate rig with the cascade stage basePlateY (-0.18) so oil pool decal lands flush
+        itemPivots.momo.position.set(0, -0.18, 0);
+        itemPivots.momo.rotation.set(0, 0, 0);
+        itemPivots.momo.scale.setScalar(1);
+        momoRig.root.rotation.set(0, 0, 0);
+        momoRig.setTableModeAmount(1);
+        momoRig.setExplodedAmount(0);
+        momoCascadeCtrl!.update(isSoftwareGl ? rawDtSec : dt);
+        renderedByMomoCascade = momoCascadeCtrl!.render();
+      } else if (prevMomoCascadeActiveNow) {
+        for (let i = 0; i < baseLights.length; i++) {
+          baseLights[i].visible =
+            !studioActiveNow &&
+            !nagpurActiveNow &&
+            !orchardActiveNow &&
+            !dumActiveNow &&
+            !bambooActiveNow &&
+            !dynastyActiveNow;
+          baseLights[i].intensity = baseLightIntensities[i];
+        }
+        if (
+          !nagpurActiveNow &&
+          !studioActiveNow &&
+          !orchardActiveNow &&
+          !cafeActiveNow &&
+          !dumActiveNow &&
+          !bambooActiveNow &&
+          !dynastyActiveNow
+        ) {
+          tableRig.setVisible(st.tableBlend > 0.02);
+        }
+        controls.target.copy(getCamTarget(st.tableView));
+        camera.fov = st.tableView ? 36 : 32;
+        camera.updateProjectionMatrix();
+        controls.update();
+        syncCarouselScene(
+          turnState.currentAngle,
+          st.flavor,
+          st.tableBlend,
+          st.explodedValue,
+          0,
+          turnState.progress,
+          turnState.active,
+          1
+        );
+        onMomoUiAlphaRef.current?.(1);
+        onMomoStatusRef.current?.(null);
+      }
+      prevMomoCascadeActiveNow = momoCascadeActiveNow;
+
       const biriyaniShowcaseEnvNow =
         !studioActiveNow &&
         !nagpurActiveNow &&
@@ -5093,6 +5397,7 @@ export default function SodaSceneCanvas({
         !dynastyActiveNow &&
         !glacialActiveNow &&
         !emeraldActiveNow &&
+        !momoCascadeActiveNow &&
         (st.flavor === 'biriyani' || st.flavor === 'bengali');
       const momosShowcaseEnvNow =
         !studioActiveNow &&
@@ -5105,13 +5410,30 @@ export default function SodaSceneCanvas({
         !dynastyActiveNow &&
         !glacialActiveNow &&
         !emeraldActiveNow &&
+        !momoCascadeActiveNow &&
         st.flavor === 'momos';
+      const momoShowcaseEnvNow =
+        !studioActiveNow &&
+        !nagpurActiveNow &&
+        !orchardActiveNow &&
+        !roastActiveNow &&
+        !cafeActiveNow &&
+        !dumActiveNow &&
+        !bambooActiveNow &&
+        !dynastyActiveNow &&
+        !glacialActiveNow &&
+        !emeraldActiveNow &&
+        !momoCascadeActiveNow &&
+        st.flavor === 'momo';
       if (biriyaniShowcaseEnvNow) {
         const dumEnv = getBackdropEnvTex('dum');
         if (scene.environment !== dumEnv) scene.environment = dumEnv;
       } else if (momosShowcaseEnvNow) {
         const bambooEnv = getBackdropEnvTex('bamboo');
         if (scene.environment !== bambooEnv) scene.environment = bambooEnv;
+      } else if (momoShowcaseEnvNow) {
+        const momoEnv = getBackdropEnvTex('momoPlate');
+        if (scene.environment !== momoEnv) scene.environment = momoEnv;
       } else if (
         !studioActiveNow &&
         !nagpurActiveNow &&
@@ -5123,6 +5445,7 @@ export default function SodaSceneCanvas({
         !dynastyActiveNow &&
         !glacialActiveNow &&
         !emeraldActiveNow &&
+        !momoCascadeActiveNow &&
         scene.environment !== baseEnvMap
       ) {
         scene.environment = baseEnvMap;
@@ -5137,7 +5460,8 @@ export default function SodaSceneCanvas({
         !renderedByBamboo &&
         !renderedByDynasty &&
         !renderedByGlacial &&
-        !renderedByEmerald
+        !renderedByEmerald &&
+        !renderedByMomoCascade
       ) {
         renderer.render(scene, camera);
       }
@@ -5280,12 +5604,17 @@ export default function SodaSceneCanvas({
       emeraldCtrl?.dispose();
       emeraldCtrl = null;
       if (emeraldControllerRef) emeraldControllerRef.current = null;
+      disposeMomoTierSkin();
+      momoCascadeCtrl?.dispose();
+      momoCascadeCtrl = null;
+      if (momoControllerRef) momoControllerRef.current = null;
       if (import.meta.env.DEV && typeof window !== 'undefined') {
         delete (window as unknown as { __dumSeek?: unknown }).__dumSeek;
         delete (window as unknown as { __bambooSeek?: unknown }).__bambooSeek;
         delete (window as unknown as { __dynastySeek?: unknown }).__dynastySeek;
         delete (window as unknown as { __glacialSeek?: unknown }).__glacialSeek;
         delete (window as unknown as { __emeraldSeek?: unknown }).__emeraldSeek;
+        delete (window as unknown as { __momoSeek?: unknown }).__momoSeek;
       }
       for (const h of Object.values(backdropEnvCache)) {
         h?.dispose();
@@ -5304,6 +5633,8 @@ export default function SodaSceneCanvas({
       bengaliRig.dispose();
       momosRig.dispose();
       momosTexPack.dispose();
+      momoRig.dispose();
+      momoPlateTexPack.dispose();
       tableRig.dispose();
       sharedBerryRes.dispose();
       classicTex.dispose();
