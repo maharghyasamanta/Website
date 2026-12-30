@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 
-export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum' | 'bamboo' | 'dynasty' | 'glacial' | 'emerald' | 'momoPlate';
+export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum' | 'bamboo' | 'dynasty' | 'glacial' | 'emerald' | 'momoPlate' | 'darjeelingStudio';
 
 export interface BackdropEnvHandle {
   texture: THREE.Texture;
@@ -179,20 +179,30 @@ export function createBackdropPMREM(
     // Cracked dark basalt/obsidian slab bounce beneath
     addPanel(16, 16, [0, -4.2, 0], [0, 0, 0], 0x0d1418, 0.42);
   } else if (kind === 'momoPlate') {
-    // 'momoPlate' — Warm street-food commercial softbox for seared momos, glossy chilli oil & dark slate
-    envScene.background = new THREE.Color('#140b09');
-    // Moody charcoal-crimson back wall
-    addPanel(20, 10, [0, 2.6, -9.2], [0, 0, 0], 0x2a1410, 0.55);
-    // Warm overhead-left rectangular softbox key catching chilli glaze clearcoat & pleat edges
-    addPanel(5.6, 7.6, [-5.2, 5.6, 3.6], [0, 0.1, 0], 0xffe6c4, 3.2);
-    // Secondary crisp white specular kicker for glossy pooled oil droplets
-    addPanel(2.4, 3.6, [1.8, 7.2, 2.8], [0, 0, 0], 0xfff5e8, 2.25);
-    // Muted amber-teal fill on shadow side so slate roughness & terracotta bowl rim read cleanly
-    addPanel(5.2, 6.2, [6.2, 2.2, 2.4], [0, 0.1, 0], 0x8d7262, 0.95);
-    // Subtle crimson-amber backlight rim strip echoing chilli-oil glow
-    addPanel(5.6, 2.0, [0.4, 2.8, -7.2], [0, 0.1, 0], 0xd94826, 1.35);
-    // Matte dark slate & jute table bounce beneath
-    addPanel(16, 16, [0, -4.2, 0], [0, 0, 0], 0x241d19, 0.44);
+    // 'momoPlate' — Soft diffused editorial food-photography box (no harsh white streak highlights)
+    envScene.background = new THREE.Color('#131110');
+    // Matte charcoal backdrop wall
+    addPanel(22, 12, [0, 3.0, -9.5], [0, 0, 0], 0x201d1c, 0.42);
+    // One large soft warm overhead-left key softbox
+    addPanel(7.6, 8.8, [-5.4, 6.2, 3.8], [0, 0.15, 0], 0xffe8cc, 2.15);
+    // Dim neutral side fill so shadow side slate & terracotta preserve texture
+    addPanel(6.5, 6.5, [6.6, 2.8, 2.2], [0, -0.1, 0], 0x9b9fa6, 0.62);
+    // Soft warm amber rim behind-right catching dough sheen & chopped herbs
+    addPanel(6.2, 2.6, [3.2, 3.2, -6.8], [0, -0.25, 0], 0xe89b5e, 1.02);
+    // Dark weathered stone tabletop bounce below
+    addPanel(18, 18, [0, -4.4, 0], [0, 0, 0], 0x1a1c20, 0.36);
+  } else if (kind === 'darjeelingStudio') {
+    // 'darjeelingStudio' — Soft moody editorial studio matching walnut board + dark painted plank tabletop
+    envScene.background = new THREE.Color('#0e0d0c');
+    addPanel(22, 12, [0, 3.2, -9.5], [0, 0, 0], 0x191614, 0.36);
+    // Upper-left warm softbox key (wraps gently across seared/steamed momo pleats & lettuce)
+    addPanel(8.2, 8.8, [-5.6, 6.4, 3.8], [0, 0.1, 0], 0xffe9cf, 2.05);
+    // Dim cool-neutral right fill so dark walnut grain & wrapper shadows keep depth
+    addPanel(6.4, 6.4, [6.4, 2.8, 2.2], [0, -0.1, 0], 0x929aa4, 0.56);
+    // Subtle warm rim behind-right highlighting steamed condensation beads & chilli dip gloss
+    addPanel(6.4, 2.8, [2.8, 3.6, -6.8], [0, -0.2, 0], 0xf0aa72, 0.94);
+    // Dark painted plank tabletop bounce below
+    addPanel(18, 18, [0, -4.4, 0], [0, 0, 0], 0x181412, 0.34);
   } else {
     // 'cafe' — Starry sea-facing night window: deep indigo sky, silver moon upper-right, warm lamp left, cool teal & rose neon accents
     envScene.background = new THREE.Color('#040814');

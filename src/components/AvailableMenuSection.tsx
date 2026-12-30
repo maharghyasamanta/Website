@@ -4,6 +4,7 @@ import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
 import { filterFlavorIdsByCategory, formatInr } from '../three/sodaPhysics';
 import { getEffectivePrice } from '../dining/orders';
+import { getCatalogForItem } from '../skins/catalog';
 import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
 import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
 import VegMark from './VegMark';
@@ -53,6 +54,8 @@ export default function AvailableMenuSection({
       bengali: bengaliBiryaniPhoto,
       momos: '/assets/aistudio/image_2f586e9b.png',
       momo: createCardCanThumbnailDataUrl('momo'),
+      darjeelingFried: createCardCanThumbnailDataUrl('darjeelingFried'),
+      darjeelingSteamed: createCardCanThumbnailDataUrl('darjeelingSteamed'),
     }),
     []
   );
@@ -340,7 +343,10 @@ export default function AvailableMenuSection({
                           {item.tagline}
                         </p>
                         <div className={`mt-2.5 text-[12px] ${isLight ? 'text-[#6e675d]' : 'text-white/48'}`}>
-                          {item.volumeLabel} · 3 Skins
+                          {item.volumeLabel} ·{' '}
+                          {getCatalogForItem(id).length > 0
+                            ? `${getCatalogForItem(id).length} Skins`
+                            : item.shortNote}
                           {qty > 0 && (
                             <span className={`ml-2 font-semibold tabular-nums ${isLight ? 'text-[#9e6728]' : 'text-[#e8be84]'}`}>
                               {qty} in bag

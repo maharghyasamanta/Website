@@ -30,6 +30,8 @@ function getRailBadgeLabel(id: FlavorId): string {
   if (id === 'biriyani' || id === 'bengali') return 'DUM';
   if (id === 'momos') return 'VEG';
   if (id === 'momo') return 'PAN FRIED';
+  if (id === 'darjeelingFried') return 'PANFRIED';
+  if (id === 'darjeelingSteamed') return 'STEAMED';
   if (id === 'coffee') return '75 MG';
   return 'ZERO';
 }
@@ -333,7 +335,10 @@ export default function DesktopStoryWorkspace({
           aria-label={`Interactive 3D view of ${item.name}`}
           className="relative flex-1 min-w-0 flex items-center justify-center pointer-events-none"
         >
-          {activeFlavor !== 'biriyani' && activeFlavor !== 'momo' && (
+          {activeFlavor !== 'biriyani' &&
+            activeFlavor !== 'momo' &&
+            activeFlavor !== 'darjeelingFried' &&
+            activeFlavor !== 'darjeelingSteamed' && (
             <div
               aria-hidden="true"
               className="w-[82%] max-w-[430px] h-[82%] max-h-[580px] rounded-[24px] border border-dashed border-[#e5b378]/28 pointer-events-none"

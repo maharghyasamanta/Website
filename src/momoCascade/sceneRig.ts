@@ -360,13 +360,13 @@ export class MomoCascadeSceneRig {
       this.oilPoolMesh.visible = false;
     }
 
-    // Glaze wetness ramp 0 -> 1 (golden -> deep red glossy oil coat)
+    // Glaze wetness ramp 0 -> 1 (satin -> fresh glossy chilli oil coat)
     for (let i = 0; i < this.momoWetTargets.length; i++) {
       const t = this.momoWetTargets[i];
       t.mat.color.copy(t.origColor).lerp(_cWetTarget, snap.wetness * 0.36);
-      t.mat.roughness = THREE.MathUtils.lerp(t.origRough, 0.14, snap.wetness);
-      t.mat.clearcoat = enableOilGlint ? THREE.MathUtils.lerp(t.origCoat, 0.96, snap.wetness) : 0.45;
-      t.mat.clearcoatRoughness = THREE.MathUtils.lerp(0.24, 0.07, snap.wetness);
+      t.mat.roughness = THREE.MathUtils.lerp(t.origRough, 0.24, snap.wetness);
+      t.mat.clearcoat = enableOilGlint ? THREE.MathUtils.lerp(t.origCoat, 0.72, snap.wetness) : 0.35;
+      t.mat.clearcoatRoughness = THREE.MathUtils.lerp(0.35, 0.16, snap.wetness);
     }
 
     // Match cut steam burst

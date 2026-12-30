@@ -187,7 +187,7 @@ export function buildTawaSizzleSkin(
   rig.plateMesh.visible = false;
 
   const tawaRadius = MOMO_PLATE.radius * 1.12;
-  const lipHeight = 0.07;
+  const lipHeight = 0.09;
   const castMaps = createCastIronMaps(seed);
   const woodTex = createWalnutWoodTexture(seed + 77);
 
@@ -283,14 +283,14 @@ export function buildTawaSizzleSkin(
   oilGeo.rotateX(-Math.PI / 2);
   const oilMat = new THREE.MeshPhysicalMaterial({
     color: 0x1e0f07,
-    roughness: 0.08,
-    metalness: 0.05,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
+    roughness: 0.14,
+    metalness: 0.04,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.12,
     ior: 1.47,
     transparent: true,
-    opacity: 0.72,
-    envMapIntensity: 1.25,
+    opacity: 0.68,
+    envMapIntensity: 0.85,
   });
   const oilMesh = new THREE.Mesh(oilGeo, oilMat);
   oilMesh.position.y = MOMO_PLATE.topY - 0.005;
@@ -480,10 +480,15 @@ export function buildTawaSizzleSkin(
     }
 
     const eff = frame.dissolve * dissolve;
+    const solidDepth = eff > 0.5;
     ironMat.opacity = eff;
+    ironMat.depthWrite = solidDepth;
     woodMat.opacity = eff;
+    woodMat.depthWrite = solidDepth;
     tangMat.opacity = eff;
+    tangMat.depthWrite = solidDepth;
     rivetMat.opacity = eff;
+    rivetMat.depthWrite = solidDepth;
     oilMat.opacity = 0.72 * eff;
     sheenUniforms.uOpacity.value = eff;
 

@@ -273,6 +273,8 @@ export function ShopModal({
       bengali: bengaliBiryaniPhoto,
       momos: '/assets/aistudio/image_2f586e9b.png',
       momo: createCardCanThumbnailDataUrl('momo'),
+      darjeelingFried: createCardCanThumbnailDataUrl('darjeelingFried'),
+      darjeelingSteamed: createCardCanThumbnailDataUrl('darjeelingSteamed'),
     }),
     []
   );
@@ -373,7 +375,7 @@ export function ShopModal({
                               alt={cfg.name}
                               referrerPolicy="no-referrer"
                               className={
-                                cfg.category === 'biryani'
+                                cfg.category === 'biryani' || cfg.category === 'momos'
                                   ? 'h-11 w-12 sm:h-12 sm:w-14 rounded-lg object-cover object-center shrink-0 ring-1 ring-[#cf9e61]/25'
                                   : 'h-11 w-9 sm:h-12 sm:w-12 object-contain shrink-0'
                               }
@@ -462,7 +464,10 @@ export function ShopModal({
                   ))}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  {FLAVOR_ORDER.filter((id) => FLAVORS[id].category === 'biryani').map((id) => (
+                  {FLAVOR_ORDER.filter(
+                    (id) =>
+                      FLAVORS[id].category === 'biryani' || FLAVORS[id].category === 'momos'
+                  ).map((id) => (
                     <button
                       key={id}
                       type="button"

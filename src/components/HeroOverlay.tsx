@@ -244,6 +244,8 @@ export default function HeroOverlay({
       bengali: bengaliBiryaniPhoto,
       momos: '/assets/aistudio/image_2f586e9b.png',
       momo: createCardCanThumbnailDataUrl('momo'),
+      darjeelingFried: createCardCanThumbnailDataUrl('darjeelingFried'),
+      darjeelingSteamed: createCardCanThumbnailDataUrl('darjeelingSteamed'),
     }),
     []
   );
@@ -874,7 +876,12 @@ export default function HeroOverlay({
           aria-hidden="true"
           referrerPolicy="no-referrer"
           className={`fixed top-0 left-0 z-[60] pointer-events-none select-none drop-shadow-[0_14px_24px_rgba(0,0,0,0.55)] ${
-            f.flavor === 'biriyani' || f.flavor === 'bengali' || f.flavor === 'momos' || f.flavor === 'momo'
+            f.flavor === 'biriyani' ||
+            f.flavor === 'bengali' ||
+            f.flavor === 'momos' ||
+            f.flavor === 'momo' ||
+            f.flavor === 'darjeelingFried' ||
+            f.flavor === 'darjeelingSteamed'
               ? 'rounded-2xl object-cover ring-1 ring-[#cf9e61]/35'
               : 'object-contain'
           }`}

@@ -114,6 +114,8 @@ export default function ScrollStoryView({
       bengali: bengaliBiryaniPhoto,
       momos: '/assets/aistudio/image_2f586e9b.png',
       momo: createCardCanThumbnailDataUrl('momo'),
+      darjeelingFried: createCardCanThumbnailDataUrl('darjeelingFried'),
+      darjeelingSteamed: createCardCanThumbnailDataUrl('darjeelingSteamed'),
     }),
     []
   );

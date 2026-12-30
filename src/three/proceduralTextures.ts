@@ -3107,7 +3107,12 @@ export function createColaFoamBandTexture(): THREE.CanvasTexture {
  */
 export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
   const isBiryani =
-    flavor === 'biriyani' || flavor === 'bengali' || flavor === 'momos' || flavor === 'momo';
+    flavor === 'biriyani' ||
+    flavor === 'bengali' ||
+    flavor === 'momos' ||
+    flavor === 'momo' ||
+    flavor === 'darjeelingFried' ||
+    flavor === 'darjeelingSteamed';
   const canvas = document.createElement('canvas');
   canvas.width = isBiryani ? 280 : 220;
   canvas.height = isBiryani ? 200 : 260;
@@ -3752,6 +3757,118 @@ export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
       ctx.fill();
       ctx.restore();
     }
+    ctx.restore();
+    return canvas.toDataURL('image/png');
+  }
+
+  if (flavor === 'darjeelingFried' || flavor === 'darjeelingSteamed') {
+    const cy = 104;
+    const isFried = flavor === 'darjeelingFried';
+    ctx.save();
+    ctx.translate(cx + 8, cy);
+    ctx.rotate(-0.18);
+
+    // Soft walnut board drop shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    ctx.beginPath();
+    ctx.roundRect(-92, -38, 174, 88, 14);
+    ctx.fill();
+
+    // Paddle handle (left) + hang hole
+    const wg = ctx.createLinearGradient(-136, -42, 86, 46);
+    wg.addColorStop(0, '#72462d');
+    wg.addColorStop(0.5, '#996542');
+    wg.addColorStop(1, '#7a4d32');
+    ctx.fillStyle = wg;
+    ctx.beginPath();
+    ctx.roundRect(-130, -10, 56, 20, 9);
+    ctx.roundRect(-84, -40, 168, 80, 12);
+    ctx.fill();
+    ctx.fillStyle = '#141110';
+    ctx.beginPath();
+    ctx.arc(-118, 0, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle routed rim
+    ctx.strokeStyle = 'rgba(235,190,145,0.22)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-78, -34, 156, 68, 9);
+    ctx.stroke();
+
+    // Ruffled green lettuce tucked behind left shoulder
+    ctx.fillStyle = '#7eb842';
+    ctx.beginPath();
+    ctx.ellipse(-44, -14, 24, 15, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#a8d46e';
+    ctx.beginPath();
+    ctx.ellipse(-36, -18, 16, 9, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Turned dark hardwood sauce bowl + chunky tomato-chilli dip
+    ctx.fillStyle = '#472a18';
+    ctx.beginPath();
+    ctx.arc(-52, 8, 19, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#cf3518';
+    ctx.beginPath();
+    ctx.arc(-52, 8, 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Spring onion stalks along top edge
+    ctx.strokeStyle = '#6db53c';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-42, -26);
+    ctx.quadraticCurveTo(10, -33, 64, -23);
+    ctx.stroke();
+
+    // Five slim Darjeeling crescent momos
+    const spots = isFried
+      ? [
+          [-16, 12, 0.32],
+          [8, -6, -0.22],
+          [24, 18, 0.55],
+          [44, -2, -0.38],
+          [60, 16, 0.18],
+        ]
+      : [
+          [-12, 16, 0.28],
+          [22, 20, 0.04],
+          [56, 15, -0.28],
+          [6, -6, 0.18],
+          [42, -5, -0.18],
+        ];
+    for (const [dx, dy, rot] of spots) {
+      ctx.save();
+      ctx.translate(dx, dy);
+      ctx.rotate(rot);
+      const mg = ctx.createRadialGradient(-2, -3, 1.5, 0, 0, 18);
+      if (isFried) {
+        mg.addColorStop(0, '#eeb974');
+        mg.addColorStop(0.6, '#d24014');
+        mg.addColorStop(1, '#7a250a');
+      } else {
+        mg.addColorStop(0, '#faf3e4');
+        mg.addColorStop(0.65, '#e8dcc3');
+        mg.addColorStop(1, '#cbb99a');
+      }
+      ctx.fillStyle = mg;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 18, 8.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = isFried ? 'rgba(255,214,158,0.45)' : 'rgba(130,112,86,0.34)';
+      ctx.lineWidth = 0.9;
+      for (let p = -10; p <= 10; p += 4) {
+        ctx.beginPath();
+        ctx.moveTo(p, -6);
+        ctx.lineTo(p * 0.85, 0);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     ctx.restore();
     return canvas.toDataURL('image/png');
   }

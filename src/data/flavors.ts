@@ -11,7 +11,9 @@ export type FlavorId =
   | 'biriyani'
   | 'bengali'
   | 'momos'
-  | 'momo';
+  | 'momo'
+  | 'darjeelingFried'
+  | 'darjeelingSteamed';
 
 export type FlavorCategory = 'all' | 'drinks' | 'biryani' | 'momos';
 
@@ -56,6 +58,8 @@ export const FLAVOR_ORDER: readonly FlavorId[] = [
   'bengali',
   'momos',
   'momo',
+  'darjeelingFried',
+  'darjeelingSteamed',
 ] as const;
 
 export const FLAVORS: Record<FlavorId, FlavorConfig> = {
@@ -948,6 +952,186 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
         side: 'left',
         localAnchor: [-0.72, 0.12, 0.24],
         explodeLiftY: 0.12,
+      },
+    ],
+  },
+  darjeelingFried: {
+    id: 'darjeelingFried',
+    category: 'momos',
+    name: 'Panfried Darjeeling Momo',
+    shortNote: 'Panfried',
+    tagline: 'Slim Seared Darjeeling Chicken Crescents & Red Chilli Glaze',
+    price: 120,
+    volumeLabel: '5 pcs',
+    berryLabel: 'Seared Dough, Red Chilli Glaze & Walnut Board',
+    heroLines: ['Panfried', 'Darjeeling Momo'],
+    heroDescription:
+      'Five slim hand-pleated Darjeeling chicken momos pan-seared crisp underneath and tossed in vibrant red chilli-garlic glaze on oiled walnut.',
+    sideLines: ['Crisp &', 'Glazed'],
+    packSizes: [1, 2, 4, 6],
+    bgInner: '#5a1c0c',
+    bgMid: '#240a05',
+    bgOuter: '#070302',
+    fogHex: 0x180a05,
+    canPrimaryHex: '#8b5a3c',
+    canSecondaryHex: '#181412',
+    canAccentHex: '#f97316',
+    isVeg: false,
+    notes: [
+      '5 pcs · Served on oiled walnut paddle board over crisp lettuce',
+      'Slim elongated crescents with flat golden pan-seared base',
+      'Glossy tomato-chilli glaze with chunky Darjeeling dipping sauce',
+    ],
+    ingredients: [
+      {
+        name: 'Seared Darjeeling Chicken Filling',
+        detail: 'Juicy minced mountain-spiced chicken with onion, ginger, and white pepper',
+        amount: '5 pcs',
+      },
+      {
+        name: 'Vibrant Red Chilli Glaze',
+        detail: 'Glossy oil-kissed tomato-chilli emulsion pooled beneath seared crescents',
+        amount: '34g',
+      },
+      {
+        name: 'Spring Onion & Chopped Herbs',
+        detail: 'Whole tender scallion stalks and finely chopped coriander scattered fresh',
+        amount: '22g',
+      },
+      {
+        name: 'Chunky Tomato-Chilli Dip',
+        detail: 'Turned dark hardwood bowl mounded with crushed fiery mountain chutney',
+        amount: '42g',
+      },
+    ],
+    tasteProfile: [
+      { label: 'Sear Crunch', score: 94 },
+      { label: 'Chilli Glaze', score: 93 },
+      { label: 'Chicken Juiciness', score: 95 },
+      { label: 'Herb Freshness', score: 91 },
+    ],
+    anatomyCallouts: [
+      {
+        id: 'crisp-seared-base',
+        label: 'Crisp Seared Base',
+        detail: 'Golden blistered underside',
+        side: 'right',
+        localAnchor: [0.58, 0.08, 0.16],
+        explodeLiftY: 0.36,
+      },
+      {
+        id: 'red-chilli-glaze',
+        label: 'Red Chilli Glaze',
+        detail: 'Glossy garlic-chilli emulsion',
+        side: 'left',
+        localAnchor: [0.02, 0.16, 0.22],
+        explodeLiftY: 0.44,
+      },
+      {
+        id: 'chopped-herbs',
+        label: 'Chopped Herbs',
+        detail: 'Coriander & fresh scallions',
+        side: 'right',
+        localAnchor: [0.24, 0.28, -0.32],
+        explodeLiftY: 0.72,
+      },
+      {
+        id: 'dipping-sauce',
+        label: 'Dipping Sauce',
+        detail: 'Chunky tomato-chilli wood bowl',
+        side: 'left',
+        localAnchor: [-0.88, 0.16, 0.28],
+        explodeLiftY: 0.18,
+      },
+    ],
+  },
+  darjeelingSteamed: {
+    id: 'darjeelingSteamed',
+    category: 'momos',
+    name: 'Steamed Darjeeling Momo',
+    shortNote: 'Steamed',
+    tagline: 'Delicate Translucent Darjeeling Crescents & Mountain Chilli Dip',
+    price: 100,
+    volumeLabel: '5 pcs',
+    berryLabel: 'Silky Translucent Wrapper, Spring Onion & Dip',
+    heroLines: ['Steamed', 'Darjeeling Momo'],
+    heroDescription:
+      'Five delicate pale-ivory Darjeeling chicken momos folded with 12–16 fine pleats, steamed tender with light moisture pearls and fiery tomato-chilli dip.',
+    sideLines: ['Delicate &', 'Steamed'],
+    packSizes: [1, 2, 4, 6],
+    bgInner: '#3a3226',
+    bgMid: '#17130e',
+    bgOuter: '#060504',
+    fogHex: 0x120f0a,
+    canPrimaryHex: '#e9dec6',
+    canSecondaryHex: '#181412',
+    canAccentHex: '#f5e6c8',
+    isVeg: false,
+    notes: [
+      '5 pcs · Tidily fanned on oiled walnut paddle over ruffled lettuce',
+      '12–16 fine converging pleats with subtle translucent chicken belly',
+      'Micro-beaded steam dew paired with chunky tomato-chilli dip',
+    ],
+    ingredients: [
+      {
+        name: 'Thin Translucent Wheat Wrapper',
+        detail: 'Paper-thin hand-rolled Darjeeling dough pinched into 12–16 fine ridges',
+        amount: '5 pcs',
+      },
+      {
+        name: 'Juicy Spiced Chicken Filling',
+        detail: 'Steamed minced chicken perfumed with ginger, garlic, and coriander stem',
+        amount: '125g',
+      },
+      {
+        name: 'Fresh Spring Onion & Lettuce',
+        detail: 'Crisp hollow scallions and ruffled green lettuce leaves on walnut',
+        amount: '26g',
+      },
+      {
+        name: 'Tomato-Chilli Mountain Dip',
+        detail: 'Roasted tomato and red chilli chutney served in turned hardwood bowl',
+        amount: '42g',
+      },
+    ],
+    tasteProfile: [
+      { label: 'Wrapper Silk', score: 97 },
+      { label: 'Broth Juiciness', score: 96 },
+      { label: 'Chilli Dip', score: 90 },
+      { label: 'Clean Finish', score: 94 },
+    ],
+    anatomyCallouts: [
+      {
+        id: 'thin-translucent-wrapper',
+        label: 'Thin Translucent Wrapper',
+        detail: '12–16 fine hand-pinched pleats',
+        side: 'right',
+        localAnchor: [0.56, 0.22, 0.14],
+        explodeLiftY: 0.42,
+      },
+      {
+        id: 'juicy-chicken-filling',
+        label: 'Juicy Chicken Filling',
+        detail: 'Subsurface broth-rich core',
+        side: 'left',
+        localAnchor: [0.06, 0.16, 0.18],
+        explodeLiftY: 0.36,
+      },
+      {
+        id: 'spring-onion',
+        label: 'Spring Onion',
+        detail: 'Crisp stalks & ruffled lettuce',
+        side: 'right',
+        localAnchor: [0.24, 0.26, -0.34],
+        explodeLiftY: 0.72,
+      },
+      {
+        id: 'tomato-chilli-dip',
+        label: 'Tomato-Chilli Dip',
+        detail: 'Crushed roasted chilli & seeds',
+        side: 'left',
+        localAnchor: [-0.88, 0.16, 0.28],
+        explodeLiftY: 0.18,
       },
     ],
   },

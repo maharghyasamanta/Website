@@ -19,6 +19,13 @@ import {
   type HibiscusSpringState,
   type LiquidSloshState,
 } from './sodaPhysics';
+import {
+  buildPlateMomoPair,
+  momoFbm2,
+  momoHash2,
+  momoMulberry32,
+  sampleLogNormal,
+} from './momo';
 
 /**
  * Averages vertex normals along the 0 <-> 2*PI wrap seam of a LatheGeometry
@@ -4116,156 +4123,120 @@ export interface MomoPlateRig {
   dispose: () => void;
 }
 
-function momoMulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Sample a Box-Muller log-normal scale multiplier clamped for believable food sizing. */
-function sampleLogNormal(rng: () => number, sigma: number, minVal: number, maxVal: number): number {
-  const u1 = Math.max(1e-6, rng());
-  const u2 = rng();
-  const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-  return Math.max(minVal, Math.min(maxVal, Math.exp(z * sigma)));
-}
-
 /**
- * Builds one crescent half-moon pleated momo with 9–12 pinched ridge pleats,
- * flat pan-seared golden-brown underside, vertex-color glaze pooling in pleat valleys,
- * and per-piece char spots.
+ * Builds a hollow curved diagonal-cut spring-onion tube segment with two-tone vertex colors
+ * (outer dark green wall, pale green-yellow inner lumen #cfe39b and cut bevels).
  */
-function createCrescentMomoGeometry(pleatCount: number, charSeed: number): THREE.BufferGeometry {
-  const rng = momoMulberry32(charSeed);
-  const segU = 38;
-  const segV = 22;
+function createDiagonalSpringOnionGeometry(): THREE.BufferGeometry {
+  const segR = 14;
+  const outerR = 0.052;
+  const innerR = 0.036;
+  const halfLen = 0.042;
+  const slope = 0.022; // ~30 deg diagonal knife cut
+
   const positions: number[] = [];
-  const uvs: number[] = [];
   const colors: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
 
-  const cDough = new THREE.Color('#dfaa60');
-  const cSeared = new THREE.Color('#8e4818');
-  const cChar = new THREE.Color('#281209');
-  const cGlazeDeep = new THREE.Color('#8c1c0e');
-  const cGlazeBright = new THREE.Color('#c2381a');
-  const tmp = new THREE.Color();
+  const cOuter = new THREE.Color('#5a8f28');
+  const cMid = new THREE.Color('#86b83c');
+  const cInner = new THREE.Color('#cfe39b');
 
-  const charSpots = Array.from({ length: 4 + Math.floor(rng() * 3) }, () => ({
-    u: 0.14 + rng() * 0.72,
-    v: 0.10 + rng() * 0.72,
-    r: 0.08 + rng() * 0.10,
-  }));
-  const bend = 0.20 + (rng() - 0.5) * 0.05;
-  const puff = 1.0 + (rng() - 0.5) * 0.10;
-
-  for (let iu = 0; iu <= segU; iu++) {
-    const u = iu / segU; // 0..1 along crescent arc
-    const angle = (u - 0.5) * 1.48;
-    const endTaper = Math.pow(Math.sin(Math.max(0.015, u * Math.PI)), 0.72);
-    const arcX = Math.sin(angle) * 0.34;
-    const arcZ = (1 - Math.cos(angle)) * -bend * 1.45;
-    const widthZ = 0.195 * endTaper * puff;
-    const heightY = 0.215 * endTaper * puff;
-
-    for (let iv = 0; iv <= segV; iv++) {
-      const v = iv / segV; // 0=inner rim base, 0.5=crest, 1=outer rim base
-      const phi = v * Math.PI;
-      const sinP = Math.sin(phi);
-      const cosP = Math.cos(phi);
-
-      const pleatWave = Math.sin(u * pleatCount * Math.PI * 2);
-      const pleatEnv = Math.sin(Math.pow(sinP, 1.35) * Math.PI * 0.5) * endTaper;
-      const ridgeCrest = Math.pow(Math.max(0, 1 - Math.abs(v - 0.5) * 3.1), 1.4);
-
-      const lx = arcX + Math.sin(angle) * cosP * 0.02;
-      const lz =
-        arcZ +
-        cosP * widthZ +
-        Math.cos(angle) * (pleatWave * 0.018 * ridgeCrest * endTaper + Math.abs(pleatWave) * 0.010 * pleatEnv);
-      let ly =
-        sinP * heightY +
-        pleatWave * 0.014 * ridgeCrest * endTaper +
-        (ridgeCrest * 0.036 * endTaper);
-
-      // Subtle belly flatness so the dumpling rests naturally seared on slate
-      if (v < 0.08 || v > 0.92) {
-        ly *= 0.28;
-      }
-      if (ly < 0.0) ly = 0.0;
-
-      positions.push(lx, ly, lz);
-      uvs.push(u, v);
-
-      // Base golden dough transitioning to seared brown near base
-      const baseSeared = Math.max(0, 1 - ly / 0.075);
-      tmp.copy(cDough).lerp(cSeared, baseSeared * 0.72);
-
-      // Chilli-garlic glaze pooling heavily inside pleat valleys and along crest seam
-      const inValley = Math.max(0, -pleatWave) * pleatEnv;
-      const glazePool = Math.min(1, inValley * 0.88 + ridgeCrest * 0.42 + (rng() * 0.04));
-      tmp.lerp(glazePool > 0.52 ? cGlazeDeep : cGlazeBright, glazePool * 0.86);
-
-      // Charred pan-fry blisters on flanks & underside
-      for (let c = 0; c < charSpots.length; c++) {
-        const sp = charSpots[c];
-        const d = Math.hypot(u - sp.u, v - sp.v);
-        if (d < sp.r) {
-          const w = (1 - d / sp.r);
-          tmp.lerp(cChar, w * w * 0.78);
-        }
-      }
-      // Subtle ambient occlusion near the bottom contact edge
-      const ao = 0.78 + 0.22 * Math.min(1, ly / 0.09);
-      tmp.multiplyScalar(ao);
-      colors.push(tmp.r, tmp.g, tmp.b);
+  // Rings: 0=outer-bottom, 1=outer-top, 2=inner-top, 3=inner-bottom
+  const pushRing = (rad: number, signY: number, col: THREE.Color, vCoord: number, bend: number) => {
+    for (let i = 0; i <= segR; i++) {
+      const a = (i / segR) * Math.PI * 2;
+      const oval = 1.0 + Math.sin(a * 2) * 0.08;
+      const x = Math.cos(a) * rad * oval;
+      const z = Math.sin(a) * rad * 0.88 + bend;
+      const y = signY * halfLen + Math.cos(a) * slope;
+      positions.push(x, y, z);
+      colors.push(col.r, col.g, col.b);
+      uvs.push(i / segR, vCoord);
     }
-  }
+  };
 
-  // Flat seared bottom cap so momo is a closed manifold
-  const row = segV + 1;
-  for (let iu = 0; iu < segU; iu++) {
-    for (let iv = 0; iv < segV; iv++) {
-      const a = iu * row + iv;
+  pushRing(outerR, -1, cOuter, 0.0, 0.0);
+  pushRing(outerR * 0.96, 1, cMid, 1.0, 0.008);
+  pushRing(innerR * 0.96, 1, cInner, 1.0, 0.008);
+  pushRing(innerR, -1, cInner, 0.0, 0.0);
+
+  const row = segR + 1;
+  const stitch = (r0: number, r1: number) => {
+    for (let i = 0; i < segR; i++) {
+      const a = r0 * row + i;
       const b = a + 1;
-      const c = a + row;
+      const c = r1 * row + i;
       const d = c + 1;
       indices.push(a, c, b, b, c, d);
     }
-  }
-  const bottomCenterIdx = positions.length / 3;
-  positions.push(0, 0.002, -0.02);
-  uvs.push(0.5, 0.5);
-  colors.push(cSeared.r * 0.82, cSeared.g * 0.82, cSeared.b * 0.82);
-  for (let iu = 0; iu < segU; iu++) {
-    const p0 = iu * row;
-    const p1 = (iu + 1) * row;
-    const q0 = iu * row + segV;
-    const q1 = (iu + 1) * row + segV;
-    indices.push(bottomCenterIdx, p1, p0);
-    indices.push(bottomCenterIdx, q0, q1);
-  }
+  };
+  stitch(0, 1); // outer wall
+  stitch(1, 2); // top diagonal cut rim
+  stitch(2, 3); // inner hollow wall
+  stitch(3, 0); // bottom diagonal cut rim
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
+  geo.rotateZ(Math.PI * 0.42); // lie naturally on side/angled rather than standing straight up
   geo.computeVertexNormals();
   return geo;
 }
 
 /**
+ * Builds a flat slightly-curled 3-lobed serrated coriander leaf cluster with petiole stem.
+ * Textured via corianderMap + corianderNormalMap (alphaTest serrated cutout).
+ */
+function createCorianderClusterGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(0.18, 0.18, 4, 4);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    // Gentle natural wilted curl so leaves lie flat hugging momo curves
+    const y = Math.pow(r / 0.11, 2) * 0.016 + Math.sin(x * 32) * 0.005 - z * 0.03;
+    pos.setY(i, y);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Evaluates irregular hand-cleaved slate rim radius & notched chips.
+ * Shared so slate plate & Skin 1 (Slate Classic) foil ring match identically.
+ */
+export function getSlatePlateEdgeFactor(angle: number): { deltaR: number; deltaY: number } {
+  const natural =
+    Math.sin(angle * 5 + 0.35) * 0.032 +
+    Math.sin(angle * 11 + 1.85) * 0.022 +
+    Math.cos(angle * 19 - 0.72) * 0.014 +
+    Math.sin(angle * 29 + 0.90) * 0.007;
+  // 4 distinct hand-cleaved chipped notches around perimeter
+  const notches = [0.42, 1.85, 3.45, 5.02];
+  let chip = 0;
+  for (let i = 0; i < notches.length; i++) {
+    const d = Math.atan2(Math.sin(angle - notches[i]), Math.cos(angle - notches[i]));
+    chip -= Math.exp(-Math.pow(d / 0.16, 2)) * (0.045 + (i % 2) * 0.022);
+  }
+  const deltaR = natural + chip;
+  const deltaY = Math.sin(angle * 9 + 1.7) * 0.007 + chip * 0.14;
+  return { deltaR, deltaY };
+}
+
+/**
  * Creates the procedural "Chicken Pan Fried Momo" (`momo`) plate rig.
- * Visual cues: rough-edged matte dark slate plate, 6 golden-brown pleated crescent momos
- * with glossy pooled chilli-garlic glaze, hollow spring-onion rings, torn coriander leaves,
- * terracotta bowl with teal glazed interior & instanced chilli-crisp flakes, dark wooden
- * chopsticks, frayed jute burlap corner, and warm camera-facing steam wisps.
+ * Photoreal rebuild: thick irregular notched cleaved slate plate, 6 plump pleated
+ * dumplings (4 crescents + 2 purses) with dual dough + patchy satin chilli-garlic glaze
+ * shells, raycasted diagonal hollow spring-onion segments, flat serrated coriander clusters,
+ * instanced dark-red chilli flecks, terracotta+teal bowl with chunky mounded chilli-crisp
+ * paste & irregular minced chunks, weathered knotted chopsticks, frayed crumpled burlap,
+ * and subtle warm steam wisps.
  */
 export function createMomoPlateRig(
   texPack: MomoPlateTexturePack,
@@ -4276,21 +4247,23 @@ export function createMomoPlateRig(
   const stageGroup = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
   const rng = momoMulberry32(7717);
+  const dummy = new THREE.Object3D();
+  const tmpColor = new THREE.Color();
 
-  // Soft + tight contact shadow helper (two-layer realism rule)
-  const tightShadowTex = createSoftDiscTexture('rgba(8,6,5,0.88)', 'rgba(8,6,5,0.34)');
-  const wideShadowTex = createSoftDiscTexture('rgba(8,6,5,0.52)', 'rgba(8,6,5,0.0)');
+  // Soft + tight contact shadow helper (two-layer grounding rule)
+  const tightShadowTex = createSoftDiscTexture('rgba(6,5,5,0.92)', 'rgba(6,5,5,0.36)');
+  const wideShadowTex = createSoftDiscTexture('rgba(6,5,5,0.58)', 'rgba(6,5,5,0.0)');
   const tightShadowMat = new THREE.MeshBasicMaterial({
     map: tightShadowTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.9,
+    opacity: 0.92,
   });
   const wideShadowMat = new THREE.MeshBasicMaterial({
     map: wideShadowTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.65,
+    opacity: 0.68,
   });
   const unitShadowGeo = new THREE.PlaneGeometry(1, 1);
   unitShadowGeo.rotateX(-Math.PI / 2);
@@ -4301,43 +4274,54 @@ export function createMomoPlateRig(
     tight.position.set(x, y + 0.001, z);
     tight.scale.set(sx, 1, sz);
     const wide = new THREE.Mesh(unitShadowGeo, wideShadowMat);
-    wide.position.set(x + 0.025, y, z + 0.02);
+    wide.position.set(x + 0.03, y, z + 0.025);
     wide.scale.set(sx * 1.38, 1, sz * 1.38);
     parent.add(wide, tight);
   };
 
-  // 1. Rough-edged matte dark slate plate (beveled rim from MOMO_PLATE.rimPoints + chipped rim noise)
+  // 1. Thick hand-cleaved dark slate plate with lighter dusty chipped bevel
   const plateGroup = new THREE.Group();
+  const plateSegs = isSoftwareGl ? 64 : 96;
   const platePts = MOMO_PLATE.rimPoints.map((p) => new THREE.Vector2(p.r, p.y));
-  const plateGeo = new THREE.LatheGeometry(platePts, 64);
-  const pPos = plateGeo.attributes.position;
+  const plateGeo = new THREE.LatheGeometry(platePts, plateSegs);
+  const pPos = plateGeo.attributes.position as THREE.BufferAttribute;
+  const pColors = new Float32Array(pPos.count * 3);
+  const cSlateTop = new THREE.Color('#8e929b');
+  const cSlateChip = new THREE.Color('#c8ccd4'); // lighter rougher cleaved bevel
   for (let i = 0; i < pPos.count; i++) {
     const x = pPos.getX(i);
     const y = pPos.getY(i);
     const z = pPos.getZ(i);
     const r = Math.hypot(x, z);
-    if (r > 1.15) {
+    let edgeBlend = 0;
+    if (r > 1.28) {
       const a = Math.atan2(z, x);
-      // Chipped natural slate cleavage around perimeter (non-uniform)
-      const edgeNoise =
-        Math.sin(a * 7 + 0.4) * 0.028 +
-        Math.sin(a * 13 + 1.9) * 0.017 +
-        Math.cos(a * 23 - 0.7) * 0.011;
-      const factor = (r + edgeNoise * ((r - 1.15) / 0.43)) / r;
-      const yChip = y > 0.04 ? Math.sin(a * 11 + 2.1) * 0.006 : 0;
-      pPos.setXYZ(i, x * factor, y + yChip, z * factor);
+      const { deltaR, deltaY } = getSlatePlateEdgeFactor(a);
+      edgeBlend = Math.min(1, (r - 1.28) / 0.30);
+      const nr = r + deltaR * edgeBlend;
+      const factor = nr / Math.max(1e-5, r);
+      const ny = y > 0.015 ? y + deltaY * edgeBlend : y;
+      pPos.setXYZ(i, x * factor, ny, z * factor);
     }
+    // Lighter dusty cleavage tone along vertical/chipped bevel
+    const bevelTone = r > 1.44 && y > 0.008 && y < 0.145 ? Math.min(1, edgeBlend * 0.9) : 0;
+    tmpColor.copy(cSlateTop).lerp(cSlateChip, bevelTone * 0.78);
+    pColors[i * 3] = tmpColor.r;
+    pColors[i * 3 + 1] = tmpColor.g;
+    pColors[i * 3 + 2] = tmpColor.b;
   }
-  smoothLatheSeamNormals(plateGeo, 64, platePts.length);
+  plateGeo.setAttribute('color', new THREE.BufferAttribute(pColors, 3));
+  smoothLatheSeamNormals(plateGeo, plateSegs, platePts.length);
   const plateMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff,
+    vertexColors: true,
     map: texPack.slateMap,
     normalMap: texPack.slateNormalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
+    normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap: texPack.slateRoughnessMap,
-    roughness: 1.0, // map carries ~0.78–0.94 spatial variation centered ~0.85
-    metalness: 0.04,
-    envMapIntensity: 0.48,
+    roughness: 1.0, // map spans ~0.75–0.90
+    metalness: 0.05,
+    envMapIntensity: 0.44,
   });
   const plateMesh = new THREE.Mesh(plateGeo, plateMaterial);
   plateMesh.castShadow = !isSoftwareGl;
@@ -4346,169 +4330,325 @@ export function createMomoPlateRig(
   addDualShadow(plateGroup, 0, -0.002, 0, MOMO_PLATE.radius * 2.18, MOMO_PLATE.radius * 2.18);
   disposables.push(plateGeo, plateMaterial);
 
-  // Subtle scattered green flecks & oil drips on plate surface
-  const fleckGeo = new THREE.PlaneGeometry(0.055, 0.036);
-  fleckGeo.rotateX(-Math.PI / 2);
-  const fleckMat = new THREE.MeshStandardMaterial({
-    color: 0x3f8a35,
-    roughness: 0.56,
-    metalness: 0.0,
-    side: THREE.DoubleSide,
+  // Subtle dark oil smudges on slate under/around the momo cluster
+  const smudgeGeo = new THREE.CircleGeometry(0.42, 24);
+  smudgeGeo.rotateX(-Math.PI / 2);
+  const smudgeMat = new THREE.MeshPhysicalMaterial({
+    color: 0x260c07,
+    roughness: 0.36,
+    metalness: 0.02,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.32,
+    transparent: true,
+    opacity: 0.24,
+    depthWrite: false,
   });
-  const fleckInst = new THREE.InstancedMesh(fleckGeo, fleckMat, 26);
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < 26; i++) {
-    const a = rng() * Math.PI * 2;
-    const rad = 0.25 + rng() * 1.12;
-    const sc = sampleLogNormal(rng, 0.35, 0.52, 1.55);
-    dummy.position.set(Math.cos(a) * rad, MOMO_PLATE.topY + 0.004, Math.sin(a) * rad);
-    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-    dummy.scale.set(sc, 1, sc * (0.7 + rng() * 0.5));
-    dummy.updateMatrix();
-    fleckInst.setMatrixAt(i, dummy.matrix);
+  const smudgeCoords: Array<[number, number, number, number]> = [
+    [0.24, -0.18, 1.35, 1.05],
+    [-0.12, 0.28, 0.92, 0.78],
+    [0.62, 0.32, 0.85, 0.72],
+  ];
+  for (const [sx, sz, rx, rz] of smudgeCoords) {
+    const sm = new THREE.Mesh(smudgeGeo, smudgeMat);
+    sm.position.set(sx, MOMO_PLATE.topY + 0.002, sz);
+    sm.scale.set(rx, 1, rz);
+    sm.rotation.y = rng() * Math.PI * 2;
+    plateGroup.add(sm);
   }
-  fleckInst.instanceMatrix.needsUpdate = true;
-  plateGroup.add(fleckInst);
-  disposables.push(fleckGeo, fleckMat);
+  disposables.push(smudgeGeo, smudgeMat);
 
-  // 2. Six crescent pleated pan-fried momos (varied scale, rotation, pleat count, char)
+  // 2. Six large clustered pan-fried momos (4 crescents + 2 purses)
+  // Each momo = dough mesh (golden seared PhysicalMat) + separate glaze shell (~1.012x satin patchy red)
   const momosGroup = new THREE.Group();
-  const momoMeshes: THREE.Mesh[] = [];
-  const momoMaterials: THREE.MeshPhysicalMaterial[] = [];
+  const momoGroups: THREE.Group[] = [];
+  const momoMeshes: THREE.Mesh[] = []; // dough meshes (for raycast & compatibility)
+  const momoMaterials: THREE.MeshPhysicalMaterial[] = []; // glaze shell materials (so skins modulate glaze cleanly)
   const momoBaseTransforms: Array<{ x: number; y: number; z: number; rotY: number }> = [];
 
   for (let i = 0; i < MOMO_PLATE.momoPositions.length; i++) {
     const spec = MOMO_PLATE.momoPositions[i];
-    const mGeo = createCrescentMomoGeometry(spec.pleatCount, spec.charSeed);
-    const tintShift = 0.94 + rng() * 0.12;
-    const mMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(tintShift, tintShift * 0.97, tintShift * 0.94),
+    const style = spec.style ?? 'crescent';
+    const { doughGeo, glazeGeo } = buildPlateMomoPair(style, spec.pleatCount, spec.charSeed, isSoftwareGl);
+
+    const doughTint = 0.93 + rng() * 0.14;
+    const doughMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(doughTint, doughTint * 0.97, doughTint * 0.93),
       vertexColors: true,
       map: texPack.momoDoughMap,
+      normalMap: texPack.momoDoughNormalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
       bumpMap: texPack.momoBumpMap,
-      bumpScale: 0.022,
+      bumpScale: 0.008,
       roughnessMap: texPack.momoRoughnessMap,
-      roughness: 0.36, // spatially modulated around 0.30–0.42
+      roughness: 0.62,
       metalness: 0.0,
-      clearcoat: 0.62,
-      clearcoatRoughness: 0.24,
-      ior: 1.47,
-      sheen: 0.18,
-      sheenRoughness: 0.65,
-      sheenColor: new THREE.Color('#e09e52'), // warm subsurface-like thin dough glow
-      envMapIntensity: 0.85,
+      sheen: 0.40,
+      sheenRoughness: 0.68,
+      sheenColor: new THREE.Color('#f0bc82'),
+      clearcoat: 0.06,
+      clearcoatRoughness: 0.58,
+      envMapIntensity: 0.52,
     });
-    const mMesh = new THREE.Mesh(mGeo, mMat);
-    const yBase = MOMO_PLATE.topY - 0.008;
-    mMesh.position.set(spec.x, yBase, spec.z);
-    mMesh.rotation.set((rng() - 0.5) * 0.05, spec.rotY, (rng() - 0.5) * 0.05);
-    mMesh.scale.setScalar(spec.scale);
-    mMesh.castShadow = !isSoftwareGl;
-    mMesh.receiveShadow = !isSoftwareGl;
-    momosGroup.add(mMesh);
-    addDualShadow(momosGroup, spec.x, MOMO_PLATE.topY - 0.002, spec.z, 0.72 * spec.scale, 0.44 * spec.scale);
-    momoMeshes.push(mMesh);
-    momoMaterials.push(mMat);
+    const doughMesh = new THREE.Mesh(doughGeo, doughMat);
+    doughMesh.castShadow = !isSoftwareGl;
+    doughMesh.receiveShadow = !isSoftwareGl;
+
+    const glazeTint = 0.94 + rng() * 0.12;
+    const glazeMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(glazeTint, glazeTint * 0.96, glazeTint * 0.95),
+      vertexColors: true,
+      map: texPack.glazeMap,
+      normalMap: texPack.glazeNormalMap,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: texPack.glazeRoughnessMap,
+      alphaMap: texPack.glazeAlphaMap,
+      transparent: true,
+      alphaTest: 0.14,
+      depthWrite: false,
+      roughness: 0.52, // satin chilli-garlic paste (0.45–0.60, NO mirror streak!)
+      metalness: 0.0,
+      clearcoat: 0.25,
+      clearcoatRoughness: 0.35,
+      ior: 1.46,
+      envMapIntensity: 0.50,
+    });
+    const glazeMesh = new THREE.Mesh(glazeGeo, glazeMat);
+    glazeMesh.renderOrder = 2;
+
+    const mGroup = new THREE.Group();
+    const yBase = MOMO_PLATE.topY - 0.008 + (spec.yOffset ?? 0);
+    mGroup.position.set(spec.x, yBase, spec.z);
+    mGroup.rotation.set(
+      spec.tiltX ?? (rng() - 0.5) * 0.05,
+      spec.rotY,
+      spec.tiltZ ?? (rng() - 0.5) * 0.05
+    );
+    mGroup.scale.setScalar(spec.scale);
+    mGroup.add(doughMesh, glazeMesh);
+    momosGroup.add(mGroup);
+
+    addDualShadow(
+      momosGroup,
+      spec.x,
+      MOMO_PLATE.topY + 0.001,
+      spec.z,
+      (style === 'purse' ? 0.72 : 0.86) * spec.scale,
+      (style === 'purse' ? 0.68 : 0.58) * spec.scale
+    );
+
+    momoGroups.push(mGroup);
+    momoMeshes.push(doughMesh);
+    momoMaterials.push(glazeMat);
     momoBaseTransforms.push({ x: spec.x, y: yBase, z: spec.z, rotY: spec.rotY });
-    disposables.push(mGeo, mMat);
+    disposables.push(doughGeo, doughMat, glazeGeo, glazeMat);
   }
 
-  // 3. Garnish layer: hollow spring-onion rings + serrated coriander leaves
-  const garnishGroup = new THREE.Group();
-  const onionShape = new THREE.Shape();
-  onionShape.absarc(0, 0, 0.044, 0, Math.PI * 2, false);
-  const onionHole = new THREE.Path();
-  onionHole.absarc(0, 0, 0.025, 0, Math.PI * 2, true);
-  onionShape.holes.push(onionHole);
-  const onionGeo = new THREE.ExtrudeGeometry(onionShape, {
-    depth: 0.026,
-    bevelEnabled: true,
-    bevelSize: 0.003,
-    bevelThickness: 0.003,
-    bevelSegments: 2,
-    curveSegments: 14,
-  });
-  onionGeo.rotateX(Math.PI / 2);
-  const onionOuterMat = new THREE.MeshStandardMaterial({
+  // Update world matrices once so raycasts land accurately on the dough surfaces
+  momosGroup.updateMatrixWorld(true);
+  const raycaster = new THREE.Raycaster();
+  const rayOrigin = new THREE.Vector3();
+  const rayDown = new THREE.Vector3(0, -1, 0);
+  const hitNormal = new THREE.Vector3();
+  const upVec = new THREE.Vector3(0, 1, 0);
+  const hitQuat = new THREE.Quaternion();
+  const yawQuat = new THREE.Quaternion();
+  const momoInverse = new THREE.Matrix4();
+
+  const sampleMomoSurface = (targetIdx: number): { pos: THREE.Vector3; normal: THREE.Vector3 } | null => {
+    const spec = MOMO_PLATE.momoPositions[targetIdx];
+    const targetMesh = momoMeshes[targetIdx];
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const ox = spec.x + (rng() - 0.5) * 0.52;
+      const oz = spec.z + (rng() - 0.5) * 0.44;
+      rayOrigin.set(ox, 1.4, oz);
+      raycaster.set(rayOrigin, rayDown);
+      const hits = raycaster.intersectObject(targetMesh, false);
+      if (hits.length > 0 && hits[0].face) {
+        const hit = hits[0];
+        if (!hit.face) continue;
+        hitNormal.copy(hit.face.normal).transformDirection(targetMesh.matrixWorld).normalize();
+        if (hitNormal.y > 0.25) {
+          momoInverse.copy(momosGroup.matrixWorld).invert();
+          const localPos = hit.point.clone().applyMatrix4(momoInverse);
+          return { pos: localPos, normal: hitNormal.clone() };
+        }
+      }
+    }
+    return null;
+  };
+
+  // 2b. Instanced coarse dark-red chilli flecks raycast onto momo glaze shells
+  const chilliFleckGeo = new THREE.IcosahedronGeometry(0.015, 0);
+  chilliFleckGeo.scale(1.25, 0.42, 0.92);
+  const chilliFleckMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.46,
+    roughness: 0.48,
     metalness: 0.0,
-    envMapIntensity: 0.65,
+    envMapIntensity: 0.45,
   });
-  const onionCount = 42;
-  const onionInst = new THREE.InstancedMesh(onionGeo, onionOuterMat, onionCount);
-  const cOnionOuter = new THREE.Color('#86b83c');
-  const cOnionInner = new THREE.Color('#cfe39b');
-  const oColor = new THREE.Color();
+  const chilliFleckCount = isSoftwareGl ? 90 : 180;
+  const chilliFleckInst = new THREE.InstancedMesh(chilliFleckGeo, chilliFleckMat, chilliFleckCount);
+  const cFleckDark = new THREE.Color('#5a0b06');
+  const cFleckBright = new THREE.Color('#a41e0d');
+  const cGarlicBit = new THREE.Color('#c99452');
+  for (let i = 0; i < chilliFleckCount; i++) {
+    const idx = i % MOMO_PLATE.momoPositions.length;
+    const hit = sampleMomoSurface(idx);
+    if (hit) {
+      dummy.position.copy(hit.pos).addScaledVector(hit.normal, 0.009);
+      hitQuat.setFromUnitVectors(upVec, hit.normal);
+      yawQuat.setFromAxisAngle(upVec, rng() * Math.PI * 2);
+      dummy.quaternion.copy(hitQuat).multiply(yawQuat);
+    } else {
+      const sp = MOMO_PLATE.momoPositions[idx];
+      dummy.position.set(sp.x + (rng() - 0.5) * 0.3, MOMO_PLATE.topY + 0.16, sp.z + (rng() - 0.5) * 0.25);
+      dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+    }
+    const sc = sampleLogNormal(rng, 0.35, 0.52, 1.55);
+    dummy.scale.set(sc, sc * (0.65 + rng() * 0.55), sc * (0.75 + rng() * 0.45));
+    dummy.updateMatrix();
+    chilliFleckInst.setMatrixAt(i, dummy.matrix);
+    const roll = rng();
+    tmpColor.copy(roll > 0.88 ? cGarlicBit : roll > 0.45 ? cFleckBright : cFleckDark);
+    chilliFleckInst.setColorAt(i, tmpColor);
+  }
+  chilliFleckInst.instanceMatrix.needsUpdate = true;
+  if (chilliFleckInst.instanceColor) chilliFleckInst.instanceColor.needsUpdate = true;
+  // Attach chilli flecks directly into garnishGroup so explode lifts cleanly
+  disposables.push(chilliFleckGeo, chilliFleckMat);
+
+  // 3. Garnish layer: diagonal hollow spring-onion segments + flat serrated coriander clusters
+  const garnishGroup = new THREE.Group();
+  garnishGroup.add(chilliFleckInst);
+
+  const onionGeo = createDiagonalSpringOnionGeometry();
+  const onionMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.48,
+    metalness: 0.0,
+    envMapIntensity: 0.52,
+  });
+  const onionCount = 44;
+  const onionInst = new THREE.InstancedMesh(onionGeo, onionMat, onionCount);
+  const cOnionModA = new THREE.Color('#d8e6b4');
+  const cOnionModB = new THREE.Color('#b6d476');
+  const cOnionModC = new THREE.Color('#9ac05c');
 
   for (let i = 0; i < onionCount; i++) {
-    const parentSpec = MOMO_PLATE.momoPositions[i % MOMO_PLATE.momoPositions.length];
-    const onPlate = i >= 30;
-    const sc = sampleLogNormal(rng, 0.30, 0.62, 1.48);
+    const onPlate = i >= 24;
+    const sc = sampleLogNormal(rng, 0.30, 0.68, 1.44);
     if (onPlate) {
-      const a = rng() * Math.PI * 2;
-      const r = 0.55 + rng() * 0.72;
-      dummy.position.set(Math.cos(a) * r, MOMO_PLATE.topY + 0.015, Math.sin(a) * r);
-      dummy.rotation.set(0.08 * (rng() - 0.5), rng() * Math.PI * 2, 0.08 * (rng() - 0.5));
+      // Cluster loosely on slate around momos & near bowl edge
+      const a = -0.85 + rng() * 4.4;
+      const r = 0.68 + rng() * 0.68;
+      const ox = Math.cos(a) * r + 0.12;
+      const oz = Math.sin(a) * r + 0.08;
+      dummy.position.set(ox, MOMO_PLATE.topY + 0.022 * sc, oz);
+      dummy.rotation.set((rng() - 0.5) * 0.22, rng() * Math.PI * 2, (rng() - 0.5) * 0.22);
     } else {
-      dummy.position.set(
-        parentSpec.x + (rng() - 0.5) * 0.32,
-        MOMO_PLATE.topY + 0.165 + rng() * 0.065,
-        parentSpec.z + (rng() - 0.5) * 0.22
-      );
-      dummy.rotation.set((rng() - 0.5) * 0.85, rng() * Math.PI * 2, (rng() - 0.5) * 0.85);
+      const idx = i % MOMO_PLATE.momoPositions.length;
+      const hit = sampleMomoSurface(idx);
+      if (hit) {
+        dummy.position.copy(hit.pos).addScaledVector(hit.normal, 0.022 * sc);
+        hitQuat.setFromUnitVectors(upVec, hit.normal);
+        yawQuat.setFromAxisAngle(upVec, rng() * Math.PI * 2);
+        dummy.quaternion.copy(hitQuat).multiply(yawQuat);
+      } else {
+        const sp = MOMO_PLATE.momoPositions[idx];
+        dummy.position.set(sp.x + (rng() - 0.5) * 0.32, MOMO_PLATE.topY + 0.25, sp.z + (rng() - 0.5) * 0.25);
+        dummy.rotation.set((rng() - 0.5) * 0.3, rng() * Math.PI * 2, (rng() - 0.5) * 0.3);
+      }
     }
-    dummy.scale.setScalar(sc);
+    dummy.scale.set(sc, sc * (0.85 + rng() * 0.32), sc * (0.88 + rng() * 0.28));
     dummy.updateMatrix();
     onionInst.setMatrixAt(i, dummy.matrix);
-    oColor.copy(cOnionOuter).lerp(cOnionInner, rng() * 0.45);
-    onionInst.setColorAt(i, oColor);
+    const roll = rng();
+    onionInst.setColorAt(i, roll > 0.66 ? cOnionModA : roll > 0.32 ? cOnionModB : cOnionModC);
   }
   onionInst.instanceMatrix.needsUpdate = true;
   if (onionInst.instanceColor) onionInst.instanceColor.needsUpdate = true;
   garnishGroup.add(onionInst);
 
-  // Coriander leaves (reusing curved botanical leaf geometry)
-  const corGeo = createCurvedLeafGeometry(0.11, 0.15);
-  const corMat = new THREE.MeshStandardMaterial({
-    color: 0x3f8a35,
+  // Flat 3-lobed serrated coriander leaf clusters raycast onto momo normals & slate
+  const corGeo = createCorianderClusterGeometry();
+  const corMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    map: texPack.corianderMap,
+    normalMap: texPack.corianderNormalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    alphaTest: 0.34,
     roughness: 0.56,
     metalness: 0.0,
+    sheen: 0.22,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color('#80c458'),
     side: THREE.DoubleSide,
-    envMapIntensity: 0.55,
+    envMapIntensity: 0.45,
   });
-  const corCount = 34;
+  const corCount = 32;
   const corInst = new THREE.InstancedMesh(corGeo, corMat, corCount);
-  const cCor = new THREE.Color('#3f8a35');
-  const cCorLight = new THREE.Color('#5ca642');
+  const cCorA = new THREE.Color('#ffffff');
+  const cCorB = new THREE.Color('#d2e4c2');
+  const cCorC = new THREE.Color('#e2f0d4');
   for (let i = 0; i < corCount; i++) {
-    const parentSpec = MOMO_PLATE.momoPositions[i % MOMO_PLATE.momoPositions.length];
     const onPlate = i >= 22;
-    const sc = sampleLogNormal(rng, 0.35, 0.58, 1.52);
+    const sc = sampleLogNormal(rng, 0.32, 0.68, 1.48);
     if (onPlate) {
       const a = rng() * Math.PI * 2;
-      const r = 0.62 + rng() * 0.68;
-      dummy.position.set(Math.cos(a) * r, MOMO_PLATE.topY + 0.012, Math.sin(a) * r);
-      dummy.rotation.set(-Math.PI * 0.48, rng() * Math.PI * 2, (rng() - 0.5) * 0.3);
+      const r = 0.72 + rng() * 0.64;
+      dummy.position.set(Math.cos(a) * r + 0.08, MOMO_PLATE.topY + 0.009, Math.sin(a) * r);
+      dummy.rotation.set((rng() - 0.5) * 0.08, rng() * Math.PI * 2, (rng() - 0.5) * 0.08);
     } else {
-      dummy.position.set(
-        parentSpec.x + (rng() - 0.5) * 0.30,
-        MOMO_PLATE.topY + 0.175 + rng() * 0.06,
-        parentSpec.z + (rng() - 0.5) * 0.22
-      );
-      dummy.rotation.set(-Math.PI * 0.32 + (rng() - 0.5) * 0.6, rng() * Math.PI * 2, (rng() - 0.5) * 0.6);
+      const idx = i % MOMO_PLATE.momoPositions.length;
+      const hit = sampleMomoSurface(idx);
+      if (hit) {
+        dummy.position.copy(hit.pos).addScaledVector(hit.normal, 0.012);
+        hitQuat.setFromUnitVectors(upVec, hit.normal);
+        yawQuat.setFromAxisAngle(upVec, rng() * Math.PI * 2);
+        dummy.quaternion.copy(hitQuat).multiply(yawQuat);
+      } else {
+        const sp = MOMO_PLATE.momoPositions[idx];
+        dummy.position.set(sp.x + (rng() - 0.5) * 0.32, MOMO_PLATE.topY + 0.25, sp.z + (rng() - 0.5) * 0.25);
+        dummy.rotation.set((rng() - 0.5) * 0.25, rng() * Math.PI * 2, (rng() - 0.5) * 0.25);
+      }
     }
-    dummy.scale.setScalar(sc);
+    dummy.scale.set(sc, sc, sc);
     dummy.updateMatrix();
     corInst.setMatrixAt(i, dummy.matrix);
-    corInst.setColorAt(i, oColor.copy(cCor).lerp(cCorLight, rng() * 0.55));
+    const roll = rng();
+    corInst.setColorAt(i, roll > 0.66 ? cCorA : roll > 0.32 ? cCorB : cCorC);
   }
   corInst.instanceMatrix.needsUpdate = true;
   if (corInst.instanceColor) corInst.instanceColor.needsUpdate = true;
   garnishGroup.add(corInst);
-  disposables.push(onionGeo, onionOuterMat, corGeo, corMat);
+  disposables.push(onionGeo, onionMat, corGeo, corMat);
 
-  // 4. Terracotta bowl with teal-blue glazed interior + chunky chilli-crisp sauce
+  // Subtle scattered green flecks on outer slate edge
+  const plateFleckGeo = new THREE.PlaneGeometry(0.044, 0.028);
+  plateFleckGeo.rotateX(-Math.PI / 2);
+  const plateFleckMat = new THREE.MeshStandardMaterial({
+    color: 0x3b7d30,
+    roughness: 0.58,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+  const plateFleckInst = new THREE.InstancedMesh(plateFleckGeo, plateFleckMat, 18);
+  for (let i = 0; i < 18; i++) {
+    const a = rng() * Math.PI * 2;
+    const rad = 0.62 + rng() * 0.78;
+    const sc = sampleLogNormal(rng, 0.34, 0.52, 1.45);
+    dummy.position.set(Math.cos(a) * rad, MOMO_PLATE.topY + 0.004, Math.sin(a) * rad);
+    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+    dummy.scale.set(sc, 1, sc * (0.65 + rng() * 0.55));
+    dummy.updateMatrix();
+    plateFleckInst.setMatrixAt(i, dummy.matrix);
+  }
+  plateFleckInst.instanceMatrix.needsUpdate = true;
+  plateGroup.add(plateFleckInst);
+  disposables.push(plateFleckGeo, plateFleckMat);
+
+  // 4. Terracotta bowl with glossy teal glazed interior + chunky mounded chilli-crisp sauce
   const bowlGroup = new THREE.Group();
   bowlGroup.position.set(MOMO_PLATE.bowlPos.x, MOMO_PLATE.bowlPos.y, MOMO_PLATE.bowlPos.z);
 
@@ -4516,166 +4656,216 @@ export function createMomoPlateRig(
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.24, 0.0),
     new THREE.Vector2(0.32, 0.04),
-    new THREE.Vector2(0.39, 0.14),
+    new THREE.Vector2(0.40, 0.14),
     new THREE.Vector2(MOMO_PLATE.bowlOuterRadius, MOMO_PLATE.bowlHeight - 0.015),
-    new THREE.Vector2(MOMO_PLATE.bowlOuterRadius - 0.018, MOMO_PLATE.bowlHeight),
+    new THREE.Vector2(MOMO_PLATE.bowlOuterRadius - 0.02, MOMO_PLATE.bowlHeight),
   ];
-  const bowlOuterGeo = new THREE.LatheGeometry(outerBowlPts, 40);
-  smoothLatheSeamNormals(bowlOuterGeo, 40, outerBowlPts.length);
+  const bowlOuterGeo = new THREE.LatheGeometry(outerBowlPts, 48);
+  const bOPos = bowlOuterGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < bOPos.count; i++) {
+    const x = bOPos.getX(i);
+    const z = bOPos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r > 0.1) {
+      const a = Math.atan2(z, x);
+      const wob = 1.0 + Math.sin(a * 3 + 0.7) * 0.006 + Math.cos(a * 5) * 0.004;
+      bOPos.setX(i, x * wob);
+      bOPos.setZ(i, z * wob);
+    }
+  }
+  smoothLatheSeamNormals(bowlOuterGeo, 48, outerBowlPts.length);
   const bowlOuterMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: texPack.bowlOuterMap,
-    roughness: 0.84,
+    normalMap: texPack.bowlOuterNormalMap,
+    normalScale: new THREE.Vector2(0.72, 0.72),
+    roughness: 0.80,
     metalness: 0.0,
-    envMapIntensity: 0.48,
+    envMapIntensity: 0.45,
   });
   const bowlOuterMesh = new THREE.Mesh(bowlOuterGeo, bowlOuterMat);
   bowlOuterMesh.castShadow = !isSoftwareGl;
   bowlOuterMesh.receiveShadow = !isSoftwareGl;
 
   const innerBowlPts = [
-    new THREE.Vector2(MOMO_PLATE.bowlOuterRadius - 0.018, MOMO_PLATE.bowlHeight),
+    new THREE.Vector2(MOMO_PLATE.bowlOuterRadius - 0.02, MOMO_PLATE.bowlHeight),
     new THREE.Vector2(MOMO_PLATE.bowlInnerRadius + 0.008, MOMO_PLATE.bowlHeight - 0.006),
-    new THREE.Vector2(MOMO_PLATE.bowlInnerRadius - 0.02, 0.21),
+    new THREE.Vector2(MOMO_PLATE.bowlInnerRadius - 0.018, 0.21),
     new THREE.Vector2(0.28, 0.09),
     new THREE.Vector2(0.0, 0.06),
   ];
-  const bowlInnerGeo = new THREE.LatheGeometry(innerBowlPts, 40);
-  smoothLatheSeamNormals(bowlInnerGeo, 40, innerBowlPts.length);
+  const bowlInnerGeo = new THREE.LatheGeometry(innerBowlPts, 48);
+  smoothLatheSeamNormals(bowlInnerGeo, 48, innerBowlPts.length);
   const bowlInnerMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     map: texPack.bowlInnerMap,
-    roughness: 0.22,
+    roughness: 0.16,
     metalness: 0.02,
-    clearcoat: 0.82,
-    clearcoatRoughness: 0.14,
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.12,
     ior: 1.5,
-    envMapIntensity: 0.95,
+    envMapIntensity: 0.90,
   });
   const bowlInnerMesh = new THREE.Mesh(bowlInnerGeo, bowlInnerMat);
   bowlInnerMesh.receiveShadow = !isSoftwareGl;
 
-  // Thick glossy chilli-crisp sauce pool + instanced chunky flakes
-  const sauceGeo = new THREE.CircleGeometry(MOMO_PLATE.bowlInnerRadius - 0.012, 36);
-  sauceGeo.rotateX(-Math.PI / 2);
-  const sPos = sauceGeo.attributes.position;
+  // Mounded chunky chilli-crisp sauce dome (NOT a flat disc!)
+  const sauceGeo = new THREE.SphereGeometry(MOMO_PLATE.bowlInnerRadius - 0.010, 36, 18, 0, Math.PI * 2, 0, Math.PI * 0.46);
+  sauceGeo.scale(1, 0.24, 1);
+  const sPos = sauceGeo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < sPos.count; i++) {
     const sx = sPos.getX(i);
+    const sy = sPos.getY(i);
     const sz = sPos.getZ(i);
-    const sr = Math.hypot(sx, sz);
-    const mound = Math.cos((sr / MOMO_PLATE.bowlInnerRadius) * Math.PI * 0.5) * 0.024;
-    const ripple = Math.sin(sx * 24) * Math.cos(sz * 22) * 0.006;
-    sPos.setY(i, mound + ripple);
+    const sr = Math.hypot(sx, sz) / Math.max(1e-5, MOMO_PLATE.bowlInnerRadius);
+    const env = Math.max(0, 1 - sr * sr * 0.65);
+    const lump = momoFbm2(sx * 11.5 + 3.2, sz * 11.5 - 1.4, 9123) * 0.036 * env;
+    const fine = momoFbm2(sx * 24.0, sz * 24.0, 9241) * 0.012 * env;
+    sPos.setY(i, Math.max(0, sy + lump + fine));
   }
   sauceGeo.computeVertexNormals();
   const sauceMat = new THREE.MeshPhysicalMaterial({
-    color: 0x7d160b,
-    roughness: 0.16,
-    metalness: 0.02,
-    clearcoat: 0.94,
-    clearcoatRoughness: 0.09,
-    ior: 1.47,
-    envMapIntensity: 1.15,
+    color: 0xffffff,
+    map: texPack.sauceMap,
+    normalMap: texPack.sauceNormalMap,
+    normalScale: new THREE.Vector2(1.35, 1.35),
+    roughnessMap: texPack.sauceRoughnessMap,
+    roughness: 0.90, // multiplied by map (~0.28–0.46 satin-wet paste)
+    metalness: 0.0,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.30,
+    ior: 1.46,
+    envMapIntensity: 0.68,
   });
   const sauceMesh = new THREE.Mesh(sauceGeo, sauceMat);
-  sauceMesh.position.y = 0.228;
+  sauceMesh.position.y = 0.205;
 
-  const flakeGeo = new THREE.BoxGeometry(0.036, 0.011, 0.026);
-  const flakeMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.34,
-    metalness: 0.0,
-    envMapIntensity: 0.72,
-  });
-  const flakeCount = 90;
-  const flakeInst = new THREE.InstancedMesh(flakeGeo, flakeMat, flakeCount);
-  const cChilliDark = new THREE.Color('#641008');
-  const cChilliBright = new THREE.Color('#bf2c14');
-  const cGarlicSeed = new THREE.Color('#d29a4b');
-  for (let i = 0; i < flakeCount; i++) {
-    const a = rng() * Math.PI * 2;
-    const r = Math.sqrt(rng()) * (MOMO_PLATE.bowlInnerRadius - 0.045);
-    const sc = sampleLogNormal(rng, 0.35, 0.52, 1.55);
-    dummy.position.set(
-      Math.cos(a) * r,
-      0.242 + (1 - r / MOMO_PLATE.bowlInnerRadius) * 0.018 + (rng() - 0.5) * 0.008,
-      Math.sin(a) * r
-    );
-    dummy.rotation.set((rng() - 0.5) * 0.65, rng() * Math.PI * 2, (rng() - 0.5) * 0.65);
-    dummy.scale.set(sc, 0.7 + rng() * 0.8, sc);
-    dummy.updateMatrix();
-    flakeInst.setMatrixAt(i, dummy.matrix);
-    const roll = rng();
-    oColor.copy(roll > 0.82 ? cGarlicSeed : roll > 0.38 ? cChilliBright : cChilliDark);
-    flakeInst.setColorAt(i, oColor);
+  // Irregular deformed minced chilli/garlic pebbles nestled across sauce dome (NO square confetti!)
+  const chunkGeo = new THREE.IcosahedronGeometry(0.024, 0);
+  const chPos = chunkGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < chPos.count; i++) {
+    const vx = chPos.getX(i);
+    const vy = chPos.getY(i);
+    const vz = chPos.getZ(i);
+    const n = 0.72 + Math.abs(momoHash2(Math.round(vx * 100), Math.round(vz * 100 + vy * 70), 331)) * 0.56;
+    chPos.setXYZ(i, vx * n * 1.15, vy * n * 0.78, vz * n);
   }
-  flakeInst.instanceMatrix.needsUpdate = true;
-  if (flakeInst.instanceColor) flakeInst.instanceColor.needsUpdate = true;
+  chunkGeo.computeVertexNormals();
+  const chunkMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.38,
+    metalness: 0.0,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.34,
+    envMapIntensity: 0.58,
+  });
+  const chunkCount = isSoftwareGl ? 80 : 160;
+  const chunkInst = new THREE.InstancedMesh(chunkGeo, chunkMat, chunkCount);
+  const cChilliDeep = new THREE.Color('#5a0c06');
+  const cChilliRed = new THREE.Color('#a31b0d');
+  const cGarlicChunk = new THREE.Color('#c9924c');
+  for (let i = 0; i < chunkCount; i++) {
+    const a = rng() * Math.PI * 2;
+    const r = Math.sqrt(rng()) * (MOMO_PLATE.bowlInnerRadius - 0.042);
+    const cx = Math.cos(a) * r;
+    const cz = Math.sin(a) * r;
+    const domeY = Math.sqrt(Math.max(0.01, 1 - (r / MOMO_PLATE.bowlInnerRadius) ** 2)) * 0.088;
+    const env = Math.max(0, 1 - (r / MOMO_PLATE.bowlInnerRadius) ** 2 * 0.65);
+    const lump = momoFbm2(cx * 11.5 + 3.2, cz * 11.5 - 1.4, 9123) * 0.036 * env;
+    const sc = sampleLogNormal(rng, 0.34, 0.58, 1.65);
+    dummy.position.set(cx, 0.205 + domeY + lump + 0.004, cz);
+    dummy.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * Math.PI);
+    dummy.scale.set(sc * (0.8 + rng() * 0.5), sc * (0.6 + rng() * 0.5), sc * (0.8 + rng() * 0.5));
+    dummy.updateMatrix();
+    chunkInst.setMatrixAt(i, dummy.matrix);
+    const roll = rng();
+    tmpColor.copy(roll > 0.87 ? cGarlicChunk : roll > 0.36 ? cChilliRed : cChilliDeep);
+    chunkInst.setColorAt(i, tmpColor);
+  }
+  chunkInst.instanceMatrix.needsUpdate = true;
+  if (chunkInst.instanceColor) chunkInst.instanceColor.needsUpdate = true;
 
-  bowlGroup.add(bowlOuterMesh, bowlInnerMesh, sauceMesh, flakeInst);
-  addDualShadow(bowlGroup, 0, 0.002, 0, MOMO_PLATE.bowlOuterRadius * 2.1, MOMO_PLATE.bowlOuterRadius * 2.1);
-  disposables.push(bowlOuterGeo, bowlOuterMat, bowlInnerGeo, bowlInnerMat, sauceGeo, sauceMat, flakeGeo, flakeMat);
+  bowlGroup.add(bowlOuterMesh, bowlInnerMesh, sauceMesh, chunkInst);
+  addDualShadow(bowlGroup, 0, 0.002, 0, MOMO_PLATE.bowlOuterRadius * 2.15, MOMO_PLATE.bowlOuterRadius * 2.15);
+  disposables.push(bowlOuterGeo, bowlOuterMat, bowlInnerGeo, bowlInnerMat, sauceGeo, sauceMat, chunkGeo, chunkMat);
 
-  // 5. Dark weathered wooden chopsticks resting upper-left
+  // 5. Dark weathered round tapered wooden chopsticks with organic knot bumps (partly off plate)
   const chopstickGroup = new THREE.Group();
   const csMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: texPack.chopstickMap,
-    roughness: 0.58,
+    normalMap: texPack.chopstickNormalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.68,
     metalness: 0.0,
-    envMapIntensity: 0.55,
+    envMapIntensity: 0.42,
   });
-  const csGeo = new THREE.CylinderGeometry(0.022, 0.044, 2.38, 12);
+  const csGeo = new THREE.CylinderGeometry(0.022, 0.044, 2.55, 16, 20);
   csGeo.rotateZ(Math.PI / 2);
+  const csPos = csGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < csPos.count; i++) {
+    const x = csPos.getX(i);
+    const y = csPos.getY(i);
+    const z = csPos.getZ(i);
+    const knot = 1.0 + Math.exp(-Math.pow((x - 0.38) / 0.14, 2)) * 0.06 + Math.sin(x * 7.2) * 0.02;
+    const bow = Math.sin(((x + 1.275) / 2.55) * Math.PI) * 0.012;
+    csPos.setXYZ(i, x, y * knot, z * knot + bow);
+  }
+  csGeo.computeVertexNormals();
   const stickA = new THREE.Mesh(csGeo, csMat);
-  stickA.position.set(0, 0.036, -0.048);
-  stickA.rotation.y = 0.02;
+  stickA.position.set(0, 0.036, -0.052);
+  stickA.rotation.y = 0.026;
   stickA.castShadow = !isSoftwareGl;
   const stickB = new THREE.Mesh(csGeo, csMat);
-  stickB.position.set(0.04, 0.036, 0.072);
-  stickB.rotation.y = -0.032;
+  stickB.position.set(0.05, 0.036, 0.072);
+  stickB.rotation.y = -0.034;
   stickB.castShadow = !isSoftwareGl;
   chopstickGroup.add(stickA, stickB);
-  chopstickGroup.position.set(-1.32, MOMO_PLATE.topY + 0.005, -0.45);
-  chopstickGroup.rotation.set(0.02, 1.34, -0.03);
-  addDualShadow(chopstickGroup, 0, -0.002, 0.01, 2.35, 0.34);
+  chopstickGroup.position.set(-1.26, MOMO_PLATE.topY + 0.012, -0.46);
+  chopstickGroup.rotation.set(0.025, 1.32, -0.035);
+  addDualShadow(chopstickGroup, 0, -0.002, 0.01, 2.48, 0.34);
   disposables.push(csGeo, csMat);
 
-  // 6. Corner of woven jute burlap with frayed alpha edge underneath bottom-right
-  const burlapGeo = new THREE.PlaneGeometry(1.55, 1.25, 12, 10);
+  // 6. Crumpled woven jute burlap corner with frayed alpha edge underneath bottom-right plate edge
+  const burlapGeo = new THREE.PlaneGeometry(1.72, 1.38, 22, 18);
   burlapGeo.rotateX(-Math.PI / 2);
-  const bPos = burlapGeo.attributes.position;
+  const bPos = burlapGeo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < bPos.count; i++) {
     const bx = bPos.getX(i);
     const bz = bPos.getZ(i);
-    bPos.setY(i, Math.sin(bx * 5.2 + bz * 3.1) * 0.008);
+    const fold =
+      Math.sin(bx * 4.4 + bz * 2.8) * 0.018 +
+      momoFbm2(bx * 2.6, bz * 2.6, 5171) * 0.022;
+    bPos.setY(i, fold);
   }
   burlapGeo.computeVertexNormals();
   const burlapMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: texPack.burlapMap,
+    normalMap: texPack.burlapNormalMap,
+    normalScale: new THREE.Vector2(1.05, 1.05),
     alphaMap: texPack.burlapAlphaMap,
     bumpMap: texPack.burlapBumpMap,
-    bumpScale: 0.018,
-    alphaTest: 0.35,
-    roughness: 0.92,
+    bumpScale: 0.022,
+    alphaTest: 0.28,
+    roughness: 0.94,
     metalness: 0.0,
     side: THREE.DoubleSide,
-    envMapIntensity: 0.32,
+    envMapIntensity: 0.28,
   });
   const burlapMesh = new THREE.Mesh(burlapGeo, burlapMat);
-  burlapMesh.position.set(1.18, -0.004, 1.05);
+  burlapMesh.position.set(1.22, -0.003, 1.06);
   burlapMesh.rotation.y = 0.56;
   burlapMesh.receiveShadow = !isSoftwareGl;
   disposables.push(burlapGeo, burlapMat);
 
-  // 7. Subtle warm camera-facing steam wisps (tinted amber by practical light, never plain grey)
+  // 7. Subtle warm camera-facing steam wisps
   const steamGroup = new THREE.Group();
   const steamMat = new THREE.MeshBasicMaterial({
     map: steamPuffTex,
-    color: new THREE.Color('#ffd8b5'),
+    color: new THREE.Color('#ffdcb8'),
     transparent: true,
-    opacity: 0.14,
+    opacity: 0.10,
     depthWrite: false,
     blending: THREE.NormalBlending,
   });
@@ -4684,7 +4874,7 @@ export function createMomoPlateRig(
   const steamCount = isSoftwareGl ? 3 : 6;
   for (let i = 0; i < steamCount; i++) {
     const sp = new THREE.Mesh(steamGeo, steamMat.clone());
-    const px = -0.15 + (rng() - 0.5) * 0.95;
+    const px = 0.08 + (rng() - 0.5) * 0.95;
     const pz = (rng() - 0.5) * 0.78;
     sp.position.set(px, 0.35, pz);
     steamGroup.add(sp);
@@ -4693,7 +4883,7 @@ export function createMomoPlateRig(
       baseX: px,
       baseZ: pz,
       phase: i / steamCount,
-      speed: 0.18 + rng() * 0.08,
+      speed: 0.16 + rng() * 0.08,
     });
     disposables.push(sp.material as THREE.Material);
   }
@@ -4704,9 +4894,9 @@ export function createMomoPlateRig(
       const s = steamPlanes[i];
       const u = (elapsedSec * s.speed + s.phase) % 1;
       s.mesh.position.set(
-        s.baseX + Math.sin(elapsedSec * 0.8 + i * 1.4) * 0.11,
-        0.26 + u * 1.05,
-        s.baseZ + Math.cos(elapsedSec * 0.6 + i * 1.9) * 0.07
+        s.baseX + Math.sin(elapsedSec * 0.75 + i * 1.4) * 0.10,
+        0.28 + u * 1.05,
+        s.baseZ + Math.cos(elapsedSec * 0.55 + i * 1.9) * 0.07
       );
       const sc = 0.62 + u * 0.95;
       s.mesh.scale.set(sc, sc, sc);
@@ -4714,7 +4904,7 @@ export function createMomoPlateRig(
         s.mesh.quaternion.copy(cameraQuat);
       }
       const fade = Math.sin(u * Math.PI);
-      (s.mesh.material as THREE.MeshBasicMaterial).opacity = fade * 0.15;
+      (s.mesh.material as THREE.MeshBasicMaterial).opacity = fade * 0.11;
     }
   };
 
@@ -4728,15 +4918,13 @@ export function createMomoPlateRig(
     const exp = Math.max(0, Math.min(1, currentExploded));
     const tbl = Math.max(0, Math.min(1, currentTableMode));
 
-    // Studio mode centers slightly lower for dramatic 3/4 view; table mode rests flush at y = 0
     stageGroup.position.y = THREE.MathUtils.lerp(-0.18, 0.0, tbl);
 
-    // Explode view: garnish rises, momos lift & spread, bowl slides out, chopsticks shift, plate stays
-    garnishGroup.position.y = exp * 0.78;
-    for (let i = 0; i < momoMeshes.length; i++) {
+    garnishGroup.position.y = exp * 0.80;
+    for (let i = 0; i < momoGroups.length; i++) {
       const bt = momoBaseTransforms[i];
       const spread = 1 + exp * 0.34;
-      momoMeshes[i].position.set(bt.x * spread, bt.y + exp * (0.28 + (i % 3) * 0.07), bt.z * spread);
+      momoGroups[i].position.set(bt.x * spread, bt.y + exp * (0.28 + (i % 3) * 0.07), bt.z * spread);
     }
     bowlGroup.position.set(
       MOMO_PLATE.bowlPos.x - exp * 0.62,
@@ -4744,9 +4932,9 @@ export function createMomoPlateRig(
       MOMO_PLATE.bowlPos.z + exp * 0.24
     );
     chopstickGroup.position.set(
-      -1.32 - exp * 0.44,
-      MOMO_PLATE.topY + 0.005 + exp * 0.24,
-      -0.45 - exp * 0.18
+      -1.26 - exp * 0.44,
+      MOMO_PLATE.topY + 0.012 + exp * 0.24,
+      -0.46 - exp * 0.18
     );
     steamGroup.visible = exp < 0.35;
   };
@@ -6331,7 +6519,11 @@ export function createTableEnvironmentRig(
 
     addContactShadow(coasterGroup, 0.04, 0.0015, 0.05, 2.35, 2.35);
     const innerShadowSize =
-      flavor === 'bengali' ? 1.38 : flavor === 'momos' || flavor === 'momo' ? 1.48 : 1.56;
+      flavor === 'bengali'
+        ? 1.38
+        : flavor === 'momos' || flavor === 'momo' || flavor === 'darjeelingFried' || flavor === 'darjeelingSteamed'
+          ? 1.48
+          : 1.56;
     addContactShadow(
       coasterGroup,
       0.02,
@@ -6360,6 +6552,8 @@ export function createTableEnvironmentRig(
     bengali: buildSeatPlaceSetting('bengali'),
     momos: buildSeatPlaceSetting('momos'),
     momo: buildSeatPlaceSetting('momo'),
+    darjeelingFried: buildSeatPlaceSetting('darjeelingFried'),
+    darjeelingSteamed: buildSeatPlaceSetting('darjeelingSteamed'),
   };
 
   const classicProps = new THREE.Group();
@@ -6373,6 +6567,8 @@ export function createTableEnvironmentRig(
   const bengaliProps = new THREE.Group();
   const momosProps = new THREE.Group();
   const momoProps = new THREE.Group();
+  const darjeelingFriedProps = new THREE.Group();
+  const darjeelingSteamedProps = new THREE.Group();
   seatMounts.classic.add(classicProps);
   seatMounts.blue.add(blueProps);
   seatMounts.campa.add(campaProps);
@@ -6384,6 +6580,8 @@ export function createTableEnvironmentRig(
   seatMounts.bengali.add(bengaliProps);
   seatMounts.momos.add(momosProps);
   seatMounts.momo.add(momoProps);
+  seatMounts.darjeelingFried.add(darjeelingFriedProps);
+  seatMounts.darjeelingSteamed.add(darjeelingSteamedProps);
 
   const spawnCherryOnTable = (x: number, z: number, scale: number, rotY: number) => {
     const g = new THREE.Group();

@@ -18,7 +18,7 @@ import type {
   SkinQualityTier,
   SkinStepDownLevel,
 } from '../skins/types';
-import type { MomoPlateRig } from '../three/proceduralModels';
+import { getSlatePlateEdgeFactor, type MomoPlateRig } from '../three/proceduralModels';
 
 function createBrushedGoldTexture(seed: number): THREE.CanvasTexture {
   const rng = createSeededRng(seed);
@@ -93,7 +93,7 @@ export function buildSlateClassicSkin(
   for (let i = 0; i < rig.momoMaterials.length; i++) {
     const m = rig.momoMaterials[i];
     m.color.copy(origMomoColors[i]).multiply(warmGlazeTint);
-    m.clearcoat = Math.min(0.75, origMomoClearcoat[i] + 0.08);
+    m.clearcoat = Math.min(0.42, origMomoClearcoat[i] + 0.08);
   }
 
   // Single procedural brushed gold texture shared by both foil rings (2 draw calls total)
@@ -110,32 +110,31 @@ export function buildSlateClassicSkin(
     envMapIntensity: 1.15,
   });
 
-  // Ring 1: Brushed gold foil hugging MOMO_PLATE.rimPoints (offset ~0.006)
+  // Ring 1: Brushed gold foil hugging thick hand-cleaved MOMO_PLATE.rimPoints + 4 chipped notches
   const rimPts = [
-    new THREE.Vector2(MOMO_PLATE.rimPoints[3].r - 0.025, MOMO_PLATE.rimPoints[3].y + 0.006),
-    new THREE.Vector2(MOMO_PLATE.rimPoints[4].r + 0.006, MOMO_PLATE.rimPoints[4].y + 0.006),
-    new THREE.Vector2(MOMO_PLATE.rimPoints[4].r + 0.006, MOMO_PLATE.rimPoints[4].y - 0.012),
-    new THREE.Vector2(MOMO_PLATE.rimPoints[5].r + 0.006, MOMO_PLATE.rimPoints[5].y + 0.006),
+    new THREE.Vector2(MOMO_PLATE.rimPoints[6].r - 0.01, MOMO_PLATE.rimPoints[6].y + 0.004),
+    new THREE.Vector2(MOMO_PLATE.rimPoints[5].r + 0.005, MOMO_PLATE.rimPoints[5].y + 0.005),
+    new THREE.Vector2(MOMO_PLATE.rimPoints[4].r + 0.007, MOMO_PLATE.rimPoints[4].y + 0.003),
+    new THREE.Vector2(MOMO_PLATE.rimPoints[3].r + 0.007, MOMO_PLATE.rimPoints[3].y),
   ];
-  const rimFoilGeo = new THREE.LatheGeometry(rimPts, 64);
+  const rimFoilGeo = new THREE.LatheGeometry(rimPts, 96);
   const rimFoilMesh = new THREE.Mesh(rimFoilGeo, foilMat);
   rimFoilMesh.name = 'slate-classic-plate-foil';
-  // Mirror subtle rim cleavage from base slate plate so foil sits flush without z-fighting
-  const rPos = rimFoilGeo.attributes.position;
+  // Mirror exact chipped cleavage & notches from base slate plate so foil sits flush without z-fighting
+  const rPos = rimFoilGeo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < rPos.count; i++) {
     const x = rPos.getX(i);
     const y = rPos.getY(i);
     const z = rPos.getZ(i);
     const r = Math.hypot(x, z);
-    if (r > 1.15) {
+    if (r > 1.28) {
       const a = Math.atan2(z, x);
-      const edgeNoise =
-        Math.sin(a * 7 + 0.4) * 0.028 +
-        Math.sin(a * 13 + 1.9) * 0.017 +
-        Math.cos(a * 23 - 0.7) * 0.011;
-      const factor = (r + edgeNoise * ((r - 1.15) / 0.43)) / r;
-      const yChip = y > 0.04 ? Math.sin(a * 11 + 2.1) * 0.006 : 0;
-      rPos.setXYZ(i, x * factor, y + yChip, z * factor);
+      const { deltaR, deltaY } = getSlatePlateEdgeFactor(a);
+      const edgeBlend = Math.min(1, (r - 1.28) / 0.30);
+      const nr = r + deltaR * edgeBlend;
+      const factor = nr / Math.max(1e-5, r);
+      const ny = y > 0.015 ? y + deltaY * edgeBlend : y;
+      rPos.setXYZ(i, x * factor, ny, z * factor);
     }
   }
   rimFoilGeo.computeVertexNormals();
@@ -182,8 +181,13 @@ export function buildSlateClassicSkin(
       const dur = 0.45;
       if (pulseT >= dur) {
         pulseKind = null;
+        goldTex.offset.x = 0;
       } else {
-        boost = Math.sin((pulseT / dur) * Math.PI) * 0.42;
+        const p = pulseT / dur;
+        boost = Math.sin(p * Math.PI) * 0.42;
+        if (!frame.reduceEffects) {
+          goldTex.offset.x = p;
+        }
       }
     } else if (pulseKind === 'cartPulse') {
       pulseT += Math.min(frame.dt, 0.05);
@@ -193,6 +197,9 @@ export function buildSlateClassicSkin(
       } else {
         boost = Math.sin((pulseT / dur) * Math.PI) * 0.58; // ~1.4x brighter sweep
       }
+      goldTex.offset.x = 0;
+    } else {
+      goldTex.offset.x = 0;
     }
 
     const effectiveOpacity = frame.dissolve * dissolve;

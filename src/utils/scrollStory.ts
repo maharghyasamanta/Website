@@ -153,7 +153,12 @@ export function computeStoryViewportFraming(
   }
 
   const isWideDish =
-    flavorId === 'biriyani' || flavorId === 'bengali' || flavorId === 'momos' || flavorId === 'momo';
+    flavorId === 'biriyani' ||
+    flavorId === 'bengali' ||
+    flavorId === 'momos' ||
+    flavorId === 'momo' ||
+    flavorId === 'darjeelingFried' ||
+    flavorId === 'darjeelingSteamed';
 
   if (viewportWidth < 640) {
     return {
