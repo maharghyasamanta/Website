@@ -30,6 +30,7 @@ import {
   CAMPA_VIOLET_BLOOM_SKIN_ID,
   COFFEE_FLAVOR_ID,
   DUM_REVEAL_SKIN_ID,
+  DYNASTY_LANTERN_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
   MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,
@@ -47,6 +48,7 @@ import {
 import type { OrchardStormController } from './orchardStorm/OrchardStormController';
 import type { DumRevealController } from './dumReveal/DumRevealController';
 import type { BambooUnveilController } from './bambooUnveil/BambooUnveilController';
+import type { DynastyLanternController } from './dynastyLantern/DynastyLanternController';
 import type { HomeThemeMode } from './components/themeDotMath';
 import { createDefaultCanAnchor, type RoastCanAnchor } from './roast/simulation';
 import { createCardCanThumbnailDataUrl } from './three/proceduralTextures';
@@ -253,6 +255,9 @@ export default function App() {
   const [bambooUiAlpha, setBambooUiAlpha] = useState(1);
   const [bambooOutroTextAlpha, setBambooOutroTextAlpha] = useState(0);
   const [bambooMuted, setBambooMuted] = useState(true);
+  const [dynastyUiAlpha, setDynastyUiAlpha] = useState(1);
+  const [dynastyOutroTextAlpha, setDynastyOutroTextAlpha] = useState(0);
+  const [dynastyMuted, setDynastyMuted] = useState(true);
   const [homeTheme, setHomeTheme] = useState<HomeThemeMode>(() => {
     try {
       return typeof window !== 'undefined' &&
@@ -278,6 +283,7 @@ export default function App() {
   const orchardControllerRef = useRef<OrchardStormController | null>(null);
   const dumControllerRef = useRef<DumRevealController | null>(null);
   const bambooControllerRef = useRef<BambooUnveilController | null>(null);
+  const dynastyControllerRef = useRef<DynastyLanternController | null>(null);
   const [equippedSkins, setEquippedSkins] = useState<Partial<Record<FlavorId, string | null>>>(() => {
     const validIds = getCatalogIds();
     const urlSkin =
@@ -320,6 +326,9 @@ export default function App() {
   );
   const [bambooApplyToken, setBambooApplyToken] = useState<number>(() =>
     equippedSkins[MOMOS_FLAVOR_ID] === BAMBOO_UNVEIL_SKIN_ID ? 1 : 0
+  );
+  const [dynastyApplyToken, setDynastyApplyToken] = useState<number>(() =>
+    equippedSkins[MOMOS_FLAVOR_ID] === DYNASTY_LANTERN_SKIN_ID ? 1 : 0
   );
   const [cart, setCart] = useState<Partial<Record<FlavorId, number>>>({});
   const [sceneMounted, setSceneMounted] = useState(false);
@@ -611,6 +620,9 @@ export default function App() {
     } else if (itemId === MOMOS_FLAVOR_ID && skinId === BAMBOO_UNVEIL_SKIN_ID) {
       setBambooApplyToken((n) => n + 1);
       setSkinsOpen(false);
+    } else if (itemId === MOMOS_FLAVOR_ID && skinId === DYNASTY_LANTERN_SKIN_ID) {
+      setDynastyApplyToken((n) => n + 1);
+      setSkinsOpen(false);
     }
   }, []);
 
@@ -761,6 +773,13 @@ export default function App() {
             onBambooStatus={(st) => {
               if (st) setBambooMuted(st.muted);
             }}
+            dynastyApplyToken={dynastyApplyToken}
+            dynastyControllerRef={dynastyControllerRef}
+            onDynastyUiAlpha={setDynastyUiAlpha}
+            onDynastyOutroAlpha={setDynastyOutroTextAlpha}
+            onDynastyStatus={(st) => {
+              if (st) setDynastyMuted(st.muted);
+            }}
             onCanvasReady={(c) => {
               webglCanvasRef.current = c;
             }}
@@ -779,7 +798,10 @@ export default function App() {
               dumUiAlpha < 0.08) ||
             (flavor === MOMOS_FLAVOR_ID &&
               activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID &&
-              bambooUiAlpha < 0.08))
+              bambooUiAlpha < 0.08) ||
+            (flavor === MOMOS_FLAVOR_ID &&
+              activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID &&
+              dynastyUiAlpha < 0.08))
             ? 'pointer-events-none select-none'
             : undefined
         }
@@ -796,7 +818,11 @@ export default function App() {
                   flavor === MOMOS_FLAVOR_ID &&
                   activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID
                 ? { opacity: bambooUiAlpha, transition: 'opacity 120ms linear' }
-                : undefined
+                : viewMode === 'showcase' &&
+                    flavor === MOMOS_FLAVOR_ID &&
+                    activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID
+                  ? { opacity: dynastyUiAlpha, transition: 'opacity 120ms linear' }
+                  : undefined
         }
       >
         <Header
@@ -871,7 +897,10 @@ export default function App() {
               dumUiAlpha < 0.08) ||
             (flavor === MOMOS_FLAVOR_ID &&
               activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID &&
-              bambooUiAlpha < 0.08)
+              bambooUiAlpha < 0.08) ||
+            (flavor === MOMOS_FLAVOR_ID &&
+              activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID &&
+              dynastyUiAlpha < 0.08)
               ? 'pointer-events-none select-none'
               : undefined
           }
@@ -883,7 +912,9 @@ export default function App() {
                 ? { opacity: dumUiAlpha, transition: 'opacity 120ms linear' }
                 : flavor === MOMOS_FLAVOR_ID && activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID
                   ? { opacity: bambooUiAlpha, transition: 'opacity 120ms linear' }
-                  : undefined
+                  : flavor === MOMOS_FLAVOR_ID && activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID
+                    ? { opacity: dynastyUiAlpha, transition: 'opacity 120ms linear' }
+                    : undefined
           }
         >
           <IngredientCalloutOverlay
@@ -906,7 +937,9 @@ export default function App() {
                 (activeFlavorSkinId === NAGPUR_SUNRISE_SKIN_ID ||
                   activeFlavorSkinId === ORCHARD_STORM_SKIN_ID)) ||
               (flavor === BIRIYANI_FLAVOR_ID && activeFlavorSkinId === DUM_REVEAL_SKIN_ID) ||
-              (flavor === MOMOS_FLAVOR_ID && activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID)
+              (flavor === MOMOS_FLAVOR_ID &&
+                (activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID ||
+                  activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID))
             }
             exploded={exploded}
             hasSkins={activeFlavorSkins.length > 0}
@@ -1114,6 +1147,50 @@ export default function App() {
           </div>
         )}
 
+      {viewMode === 'showcase' &&
+        flavor === MOMOS_FLAVOR_ID &&
+        activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID &&
+        dynastyOutroTextAlpha > 0.01 && (
+          <div
+            aria-live="polite"
+            data-testid="dynasty-outro-message"
+            className="pointer-events-none fixed inset-x-0 bottom-[26%] z-30 flex justify-center px-6"
+            style={{ opacity: dynastyOutroTextAlpha }}
+          >
+            <p className="rounded-sm bg-black/78 px-6 py-2 font-serif text-sm tracking-[0.22em] text-[#F5DFA0]/95 uppercase drop-shadow-[0_2px_10px_rgba(16,8,4,0.92)] sm:text-base">
+              Two empires. One warm table.
+            </p>
+          </div>
+        )}
+
+      {viewMode === 'showcase' &&
+        flavor === MOMOS_FLAVOR_ID &&
+        activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID &&
+        !overlayPaused && (
+          <div className="fixed top-[106px] right-3 z-[70] flex items-center gap-2 sm:top-[78px] sm:right-6">
+            <button
+              type="button"
+              data-testid="dynasty-replay-btn"
+              onClick={() => setDynastyApplyToken((n) => n + 1)}
+              className="rounded-sm border border-[#D4A843]/45 bg-black/75 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-[#F5DFA0] uppercase transition-colors hover:border-[#D4A843] hover:bg-black/90"
+            >
+              Replay
+            </button>
+            <button
+              type="button"
+              data-testid="dynasty-mute-btn"
+              aria-pressed={!dynastyMuted}
+              onClick={() => {
+                const nextMuted = dynastyControllerRef.current?.toggleMute() ?? true;
+                setDynastyMuted(nextMuted);
+              }}
+              className="rounded-sm border border-[#D4A843]/45 bg-black/75 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-[#F5DFA0] uppercase transition-colors hover:border-[#D4A843] hover:bg-black/90"
+            >
+              {dynastyMuted ? 'Sound: Off' : 'Sound: On'}
+            </button>
+          </div>
+        )}
+
       {!overlayPaused && (
         <div
           className={
@@ -1126,7 +1203,10 @@ export default function App() {
                 dumUiAlpha < 0.08) ||
               (flavor === MOMOS_FLAVOR_ID &&
                 activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID &&
-                bambooUiAlpha < 0.08))
+                bambooUiAlpha < 0.08) ||
+              (flavor === MOMOS_FLAVOR_ID &&
+                activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID &&
+                dynastyUiAlpha < 0.08))
               ? 'pointer-events-none select-none'
               : undefined
           }
@@ -1143,7 +1223,11 @@ export default function App() {
                     flavor === MOMOS_FLAVOR_ID &&
                     activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID
                   ? { opacity: bambooUiAlpha, transition: 'opacity 120ms linear' }
-                  : undefined
+                  : viewMode === 'showcase' &&
+                      flavor === MOMOS_FLAVOR_ID &&
+                      activeFlavorSkinId === DYNASTY_LANTERN_SKIN_ID
+                    ? { opacity: dynastyUiAlpha, transition: 'opacity 120ms linear' }
+                    : undefined
           }
         >
           <ControlsDock

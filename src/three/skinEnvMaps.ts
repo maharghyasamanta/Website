@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 
-export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum' | 'bamboo';
+export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum' | 'bamboo' | 'dynasty';
 
 export interface BackdropEnvHandle {
   texture: THREE.Texture;
@@ -120,6 +120,27 @@ export function createBackdropPMREM(
     addPanel(4.0, 4.0, [-1.4, 7.2, 2.2], [0, 0, 0], 0xe6ecf5, 1.15);
     // Subtle dark slate table bounce beneath steamer
     addPanel(14, 14, [0, -4.2, 0], [0, 0, 0], 0x3b2e28, 0.48);
+  } else if (kind === 'dynasty') {
+    // 'dynasty' — Lantern-lit Chinese night market resolving into a cool Kyoto winter stone garden:
+    // ~2700K vermilion-amber lantern reflections left/rear, cool ink-wash blue-grey sky mist,
+    // antique gold rim strip, dark lacquer/cedar under-bounce.
+    envScene.background = new THREE.Color('#0c121c');
+    // Cool ink-wash blue-grey winter sky dome & mist horizon
+    addPanel(22, 10, [0, 3.2, -9.6], [0, 0.4, 0], 0x253549, 1.05);
+    addPanel(18, 5, [0, 7.8, 0], [0, 0, 0], 0x1b2738, 0.85);
+    // Hanging red palace lantern reflection orbs (read crisply across glossy clearcoat lacquer!)
+    addOrb(0.95, [-4.2, 3.0, -4.2], 0xe63b24, 3.1);
+    addOrb(1.05, [-1.8, 3.4, -4.8], 0xff9d4a, 2.8);
+    addOrb(0.95, [1.9, 3.3, -4.6], 0xe63b24, 2.9);
+    addOrb(0.85, [4.0, 2.9, -4.0], 0xffb35c, 2.6);
+    // Warm ~2700K lantern key softbox upper-left
+    addPanel(4.6, 6.2, [-5.8, 4.4, 3.6], [0, 0.2, 0], 0xffbe72, 2.85);
+    // Antique gold thin backlight rim strip
+    addPanel(5.2, 1.8, [2.6, 3.2, -7.2], [0, 0.2, 0], 0xe8c068, 2.1);
+    // Cool misty winter fill right so black lacquer edges stay readable
+    addPanel(5.0, 6.4, [6.4, 2.2, 2.6], [0, 0.2, 0], 0x627c9c, 0.96);
+    // Deep lacquer-black & dark cedar table bounce beneath
+    addPanel(16, 16, [0, -4.2, 0], [0, 0, 0], 0x261410, 0.46);
   } else {
     // 'cafe' — Starry sea-facing night window: deep indigo sky, silver moon upper-right, warm lamp left, cool teal & rose neon accents
     envScene.background = new THREE.Color('#040814');

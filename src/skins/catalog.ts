@@ -11,6 +11,7 @@ import {
   CAMPA_VIOLET_BLOOM_SKIN_ID,
   COFFEE_FLAVOR_ID,
   DUM_REVEAL_SKIN_ID,
+  DYNASTY_LANTERN_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
   MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,
@@ -119,6 +120,16 @@ export const SKIN_CATALOG: readonly SkinMetadata[] = [
     accentHex: '#C8A068',
     previewSwatch: ['#B88B52', '#4F7A28', '#8B1F0C'],
   },
+  {
+    id: DYNASTY_LANTERN_SKIN_ID,
+    version: 1,
+    name: 'Dynasty Lantern',
+    subtitle: 'Legendary · Red silk lanterns, lacquer tray, stone tōrō, raked gravel, serpentine steam & blossom petals',
+    targetItemId: MOMOS_FLAVOR_ID,
+    tier: 'HOLO',
+    accentHex: '#D4A843',
+    previewSwatch: ['#C82D1E', '#141010', '#D4A843'],
+  },
 ] as const;
 
 export function getCatalogIds(): string[] {
@@ -143,6 +154,7 @@ export {
   CAMPA_VIOLET_BLOOM_SKIN_ID,
   COFFEE_FLAVOR_ID,
   DUM_REVEAL_SKIN_ID,
+  DYNASTY_LANTERN_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
   MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,

@@ -20,7 +20,9 @@ import {
   CAMPA_VIOLET_BLOOM_SKIN_ID,
   COFFEE_FLAVOR_ID,
   DUM_REVEAL_SKIN_ID,
+  DYNASTY_LANTERN_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
+  MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,
   ORCHARD_STORM_SKIN_ID,
   ROAST_VORTEX_SKIN_ID,
@@ -625,6 +627,7 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
     MIDNIGHT_CAFE_SKIN_ID,
     DUM_REVEAL_SKIN_ID,
     BAMBOO_UNVEIL_SKIN_ID,
+    DYNASTY_LANTERN_SKIN_ID,
   ]);
 
   const violet = getCatalogById(CAMPA_VIOLET_BLOOM_SKIN_ID);
@@ -659,6 +662,18 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
   assert.equal(dum.targetItemId, BIRIYANI_FLAVOR_ID);
   assert.equal(dum.tier, 'HOLO');
   assert.equal(getCatalogForItem(BIRIYANI_FLAVOR_ID).length, 1);
+
+  const bamboo = getCatalogById(BAMBOO_UNVEIL_SKIN_ID);
+  assert.ok(bamboo);
+  assert.equal(bamboo.targetItemId, MOMOS_FLAVOR_ID);
+  assert.equal(bamboo.tier, 'HOLO');
+
+  const dynasty = getCatalogById(DYNASTY_LANTERN_SKIN_ID);
+  assert.ok(dynasty);
+  assert.equal(dynasty.targetItemId, MOMOS_FLAVOR_ID);
+  assert.equal(dynasty.tier, 'HOLO');
+  assert.ok(dynasty.subtitle.startsWith('Legendary'));
+  assert.equal(getCatalogForItem(MOMOS_FLAVOR_ID).length, 2);
 
   const mem = createMemoryStorage();
   assert.equal(readEquippedSkinId(CAMPA_COLA_CAN_FLAVOR_ID, getCatalogIds(), mem), null);

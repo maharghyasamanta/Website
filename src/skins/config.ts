@@ -47,6 +47,9 @@ export const MOMOS_FLAVOR_ID = 'momos';
 /** Equippable HOLO skin id for Veg Steamed Momos */
 export const BAMBOO_UNVEIL_SKIN_ID = 'momos-bamboo-unveil';
 
+/** Second equippable HOLO (Legendary) skin id for Veg Steamed Momos */
+export const DYNASTY_LANTERN_SKIN_ID = 'momos-dynasty-lantern';
+
 /** Physical height of the 350 ml aluminum beverage can in meters. */
 export const CAN_PHYSICAL_HEIGHT_M = 0.122;
 

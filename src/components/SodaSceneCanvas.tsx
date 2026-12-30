@@ -13,6 +13,7 @@ import {
   CAMPA_VIOLET_BLOOM_SKIN_ID,
   COFFEE_FLAVOR_ID,
   DUM_REVEAL_SKIN_ID,
+  DYNASTY_LANTERN_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
   MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,
@@ -37,6 +38,10 @@ import type {
   BambooUnveilController,
   BambooStatusSnapshot,
 } from '../bambooUnveil/BambooUnveilController';
+import type {
+  DynastyLanternController,
+  DynastyStatusSnapshot,
+} from '../dynastyLantern/DynastyLanternController';
 import type { RoastController } from '../roast/RoastController';
 import type { CafeController } from '../cafe/CafeController';
 import type { RoastCanAnchor } from '../roast/simulation';
@@ -190,6 +195,11 @@ export interface SodaSceneProps {
   onBambooUiAlpha?: (alpha: number) => void;
   onBambooOutroAlpha?: (alpha: number) => void;
   onBambooStatus?: (status: BambooStatusSnapshot | null) => void;
+  dynastyApplyToken?: number;
+  dynastyControllerRef?: MutableRefObject<DynastyLanternController | null>;
+  onDynastyUiAlpha?: (alpha: number) => void;
+  onDynastyOutroAlpha?: (alpha: number) => void;
+  onDynastyStatus?: (status: DynastyStatusSnapshot | null) => void;
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
 }
 
@@ -346,6 +356,11 @@ export default function SodaSceneCanvas({
   onBambooUiAlpha,
   onBambooOutroAlpha,
   onBambooStatus,
+  dynastyApplyToken = 0,
+  dynastyControllerRef,
+  onDynastyUiAlpha,
+  onDynastyOutroAlpha,
+  onDynastyStatus,
   onCanvasReady,
 }: SodaSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -384,6 +399,12 @@ export default function SodaSceneCanvas({
   onBambooOutroAlphaRef.current = onBambooOutroAlpha;
   const onBambooStatusRef = useRef(onBambooStatus);
   onBambooStatusRef.current = onBambooStatus;
+  const onDynastyUiAlphaRef = useRef(onDynastyUiAlpha);
+  onDynastyUiAlphaRef.current = onDynastyUiAlpha;
+  const onDynastyOutroAlphaRef = useRef(onDynastyOutroAlpha);
+  onDynastyOutroAlphaRef.current = onDynastyOutroAlpha;
+  const onDynastyStatusRef = useRef(onDynastyStatus);
+  onDynastyStatusRef.current = onDynastyStatus;
   const onCanvasReadyRef = useRef(onCanvasReady);
   onCanvasReadyRef.current = onCanvasReady;
 
@@ -406,6 +427,7 @@ export default function SodaSceneCanvas({
     cafeApplyToken,
     dumApplyToken,
     bambooApplyToken,
+    dynastyApplyToken,
     overlayOpen,
     isSwitching: false,
     switchSpinDeg: 0,
@@ -424,6 +446,7 @@ export default function SodaSceneCanvas({
   stateRef.current.cafeApplyToken = cafeApplyToken;
   stateRef.current.dumApplyToken = dumApplyToken;
   stateRef.current.bambooApplyToken = bambooApplyToken;
+  stateRef.current.dynastyApplyToken = dynastyApplyToken;
   stateRef.current.overlayOpen = overlayOpen;
   stateRef.current.slideDirection = slideDirection;
 
@@ -1324,6 +1347,77 @@ export default function SodaSceneCanvas({
         });
     };
 
+    let dynastyCtrl: DynastyLanternController | null = null;
+    let dynastyLoading = false;
+    let prevDynastyActiveNow = false;
+    const isDynastyLanternEquipped = () =>
+      stateRef.current.flavor === MOMOS_FLAVOR_ID &&
+      stateRef.current.activeSkins[MOMOS_FLAVOR_ID] === DYNASTY_LANTERN_SKIN_ID;
+    const ensureDynasty = () => {
+      if (dynastyCtrl || dynastyLoading || disposed) return;
+      dynastyLoading = true;
+      void importWithRetry(() => import('../dynastyLantern/DynastyLanternController'), 2, 250)
+        .then((mod) => {
+          if (disposed) return;
+          const dprNow = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+          const initRect = container.getBoundingClientRect();
+          dynastyCtrl = new mod.DynastyLanternController({
+            renderer,
+            scene,
+            camera,
+            isSoftwareGl,
+            width: Math.max(1, Math.round(initRect.width) || width),
+            height: Math.max(1, Math.round(initRect.height) || height),
+            dpr: dprNow,
+            reducedMotion: stateRef.current.reduceEffects,
+            onUiReturnAlpha: (alpha) => {
+              onDynastyUiAlphaRef.current?.(alpha);
+            },
+            onOutroTextAlpha: (alpha) => {
+              onDynastyOutroAlphaRef.current?.(alpha);
+            },
+            onStatus: (st) => {
+              onDynastyStatusRef.current?.(st);
+            },
+          });
+          if (dynastyControllerRef) dynastyControllerRef.current = dynastyCtrl;
+          dynastyCtrl.setState(
+            isDynastyLanternEquipped() ? MOMOS_FLAVOR_ID : '__off__',
+            stateRef.current.dynastyApplyToken
+          );
+          if (import.meta.env.DEV && typeof window !== 'undefined') {
+            (
+              window as unknown as {
+                __dynastySeek?: (t: number | null) => void;
+              }
+            ).__dynastySeek = (tSec: number | null) => {
+              if (!dynastyCtrl) return;
+              if (tSec === null) {
+                dynastyCtrl.setPaused(false);
+                wakeRender(3600);
+                return;
+              }
+              const asp = viewW / Math.max(1, viewH);
+              const camZ = getCamZ(asp, stateRef.current.tableView);
+              dynastyCtrl.setPaused(true);
+              dynastyCtrl.seekForTest(tSec, camZ);
+              if (tSec >= 12.2) {
+                controls.target.set(-0.08, 0.22, -0.30);
+                controls.update();
+              }
+              softwareActiveUntil = 0;
+              softwareRunning = false;
+              tick();
+            };
+          }
+          wakeRender(3800);
+        })
+        .catch((err) => {
+          console.warn('[DynastyLantern] unavailable after retry:', err);
+          dynastyLoading = false;
+        });
+    };
+
     const campaRig = createCampaBottleRig(
       campaLabelTex,
       colaFoamTex,
@@ -2059,6 +2153,9 @@ export default function SodaSceneCanvas({
       if (bambooCtrl?.recordInput(true)) {
         wakeRender(2400);
       }
+      if (dynastyCtrl?.recordInput(true)) {
+        wakeRender(2400);
+      }
     };
     const handleIntroSkipKey = () => {
       if (blueSkinManager?.skipIntro()) {
@@ -2081,6 +2178,9 @@ export default function SodaSceneCanvas({
         wakeRender(2400);
       }
       if (bambooCtrl?.recordInput(true)) {
+        wakeRender(2400);
+      }
+      if (dynastyCtrl?.recordInput(true)) {
         wakeRender(2400);
       }
     };
@@ -2311,7 +2411,12 @@ export default function SodaSceneCanvas({
       const asp = viewW / Math.max(1, viewH);
       camera.aspect = asp;
       bgUniforms.uAspect.value = asp;
-      if (!dumCtrl?.isIntroActive() && !bambooCtrl?.isIntroActive() && !orchardCtrl?.isIntroActive()) {
+      if (
+        !dumCtrl?.isIntroActive() &&
+        !bambooCtrl?.isIntroActive() &&
+        !dynastyCtrl?.isIntroActive() &&
+        !orchardCtrl?.isIntroActive()
+      ) {
         camera.position.z = getCamZ(asp, stateRef.current.tableView);
       }
       camera.updateProjectionMatrix();
@@ -2324,7 +2429,13 @@ export default function SodaSceneCanvas({
       cafeCtrl?.resize(viewW, viewH, safeDpr);
       dumCtrl?.resize(viewW, viewH, safeDpr);
       bambooCtrl?.resize(viewW, viewH, safeDpr);
-      if (!dumCtrl?.isIntroActive() && !bambooCtrl?.isIntroActive() && !orchardCtrl?.isIntroActive()) {
+      dynastyCtrl?.resize(viewW, viewH, safeDpr);
+      if (
+        !dumCtrl?.isIntroActive() &&
+        !bambooCtrl?.isIntroActive() &&
+        !dynastyCtrl?.isIntroActive() &&
+        !orchardCtrl?.isIntroActive()
+      ) {
         controls.update();
       }
       updateRoastCanAnchor();
@@ -2356,6 +2467,7 @@ export default function SodaSceneCanvas({
               cafeCtrl?.setPaused(document.hidden || !isStageVisible);
               dumCtrl?.setPaused(document.hidden || !isStageVisible);
               bambooCtrl?.setPaused(document.hidden || !isStageVisible);
+              dynastyCtrl?.setPaused(document.hidden || !isStageVisible);
             },
             { threshold: 0.01 }
           )
@@ -2369,6 +2481,7 @@ export default function SodaSceneCanvas({
       cafeCtrl?.setPaused(document.hidden || !isStageVisible);
       dumCtrl?.setPaused(document.hidden || !isStageVisible);
       bambooCtrl?.setPaused(document.hidden || !isStageVisible);
+      dynastyCtrl?.setPaused(document.hidden || !isStageVisible);
       if (!document.hidden) {
         lastTime = performance.now();
         wakeRender(500);
@@ -2392,6 +2505,7 @@ export default function SodaSceneCanvas({
       cafeCtrl?.handleContextRestored();
       dumCtrl?.handleContextRestored();
       bambooCtrl?.handleContextRestored();
+      dynastyCtrl?.handleContextRestored();
       portraitsGenerated = false;
       ensurePortraits();
       lastTime = performance.now();
@@ -3957,7 +4071,12 @@ export default function SodaSceneCanvas({
         bubblesInstanced.instanceMatrix.needsUpdate = true;
       }
 
-      if (!dumCtrl?.isIntroActive() && !bambooCtrl?.isIntroActive() && !orchardCtrl?.isIntroActive()) {
+      if (
+        !dumCtrl?.isIntroActive() &&
+        !bambooCtrl?.isIntroActive() &&
+        !dynastyCtrl?.isIntroActive() &&
+        !orchardCtrl?.isIntroActive()
+      ) {
         controls.update();
       }
       const campaSkinEquipped =
@@ -4468,34 +4587,127 @@ export default function SodaSceneCanvas({
           bambooCtrl.update(dt, baseOrchardCamZ);
         }
         if (prevBambooActiveNow) {
-          for (let i = 0; i < baseLights.length; i++) {
-            baseLights[i].visible =
-              !studioActiveNow && !nagpurActiveNow && !orchardActiveNow && !dumActiveNow;
-            baseLights[i].intensity = baseLightIntensities[i];
+          const nextDynastyEquipped =
+            st.flavor === MOMOS_FLAVOR_ID &&
+            st.activeSkins[MOMOS_FLAVOR_ID] === DYNASTY_LANTERN_SKIN_ID &&
+            Boolean(dynastyCtrl);
+          if (!nextDynastyEquipped) {
+            for (let i = 0; i < baseLights.length; i++) {
+              baseLights[i].visible =
+                !studioActiveNow && !nagpurActiveNow && !orchardActiveNow && !dumActiveNow;
+              baseLights[i].intensity = baseLightIntensities[i];
+            }
+            if (!nagpurActiveNow && !studioActiveNow && !orchardActiveNow && !cafeActiveNow && !dumActiveNow) {
+              tableRig.setVisible(st.tableBlend > 0.02);
+            }
+            controls.target.copy(getCamTarget(st.tableView));
+            camera.fov = st.tableView ? 36 : 32;
+            camera.updateProjectionMatrix();
+            controls.update();
+            syncCarouselScene(
+              turnState.currentAngle,
+              st.flavor,
+              st.tableBlend,
+              st.explodedValue,
+              0,
+              turnState.progress,
+              turnState.active,
+              1
+            );
           }
-          if (!nagpurActiveNow && !studioActiveNow && !orchardActiveNow && !cafeActiveNow && !dumActiveNow) {
-            tableRig.setVisible(st.tableBlend > 0.02);
-          }
-          controls.target.copy(getCamTarget(st.tableView));
-          camera.fov = st.tableView ? 36 : 32;
-          camera.updateProjectionMatrix();
-          controls.update();
-          syncCarouselScene(
-            turnState.currentAngle,
-            st.flavor,
-            st.tableBlend,
-            st.explodedValue,
-            0,
-            turnState.progress,
-            turnState.active,
-            1
-          );
           onBambooUiAlphaRef.current?.(1);
           onBambooOutroAlphaRef.current?.(0);
           onBambooStatusRef.current?.(null);
         }
       }
       prevBambooActiveNow = bambooActiveNow;
+
+      const dynastySkinEquipped =
+        st.flavor === MOMOS_FLAVOR_ID &&
+        st.activeSkins[MOMOS_FLAVOR_ID] === DYNASTY_LANTERN_SKIN_ID;
+      if (dynastySkinEquipped) {
+        ensureDynasty();
+      }
+      dynastyCtrl?.setReducedMotion(st.reduceEffects);
+      dynastyCtrl?.setState(
+        dynastySkinEquipped ? MOMOS_FLAVOR_ID : '__off__',
+        st.dynastyApplyToken
+      );
+      const dynastyActiveNow = dynastySkinEquipped && Boolean(dynastyCtrl);
+      let renderedByDynasty = false;
+      if (dynastyActiveNow) {
+        const dynastyEnv = getBackdropEnvTex('dynasty');
+        if (scene.environment !== dynastyEnv) scene.environment = dynastyEnv;
+        for (let i = 0; i < baseLights.length; i++) {
+          baseLights[i].visible = false;
+        }
+        tableRig.setVisible(false);
+        leavesBGGroup.visible = false;
+        berriesFGGroup.visible = false;
+        berriesBGGroup.visible = false;
+        bubblesInstanced.visible = false;
+        bgUniforms.uRayIntensity.value = 0;
+        bgUniforms.uMistStrength.value = 0;
+        bgUniforms.uPosterOpacity.value = 0;
+        for (const k of Object.keys(itemPivots) as FlavorId[]) {
+          itemPivots[k].visible = false;
+        }
+        for (let i = 0; i < campaCanHibiscusStates.length; i++) {
+          campaCanHibiscusStates[i].group.visible = false;
+        }
+        for (let i = 0; i < coffeeFlowerStates.length; i++) {
+          coffeeFlowerStates[i].group.visible = false;
+        }
+        const wasDynastyInIntro = dynastyCtrl!.isIntroActive();
+        const dRes = dynastyCtrl!.update(isSoftwareGl ? rawDtSec : dt, baseOrchardCamZ);
+        renderedByDynasty = dRes.renderedByComposer;
+        if (!dRes.overrideCamera && wasDynastyInIntro) {
+          const portraitPull = aspNow < 1 ? 1.18 : 1.0;
+          camera.position.set(
+            0.20,
+            2.32 * portraitPull,
+            Math.min(6.65, Math.max(5.55, baseOrchardCamZ * 0.88)) * portraitPull
+          );
+          controls.target.set(-0.08, 0.22, -0.30);
+          camera.fov = 40;
+          camera.updateProjectionMatrix();
+          controls.update();
+        }
+      } else {
+        if (dynastyCtrl?.isExiting()) {
+          dynastyCtrl.update(dt, baseOrchardCamZ);
+        }
+        if (prevDynastyActiveNow) {
+          if (!bambooActiveNow) {
+            for (let i = 0; i < baseLights.length; i++) {
+              baseLights[i].visible =
+                !studioActiveNow && !nagpurActiveNow && !orchardActiveNow && !dumActiveNow;
+              baseLights[i].intensity = baseLightIntensities[i];
+            }
+            if (!nagpurActiveNow && !studioActiveNow && !orchardActiveNow && !cafeActiveNow && !dumActiveNow) {
+              tableRig.setVisible(st.tableBlend > 0.02);
+            }
+            controls.target.copy(getCamTarget(st.tableView));
+            camera.fov = st.tableView ? 36 : 32;
+            camera.updateProjectionMatrix();
+            controls.update();
+            syncCarouselScene(
+              turnState.currentAngle,
+              st.flavor,
+              st.tableBlend,
+              st.explodedValue,
+              0,
+              turnState.progress,
+              turnState.active,
+              1
+            );
+          }
+          onDynastyUiAlphaRef.current?.(1);
+          onDynastyOutroAlphaRef.current?.(0);
+          onDynastyStatusRef.current?.(null);
+        }
+      }
+      prevDynastyActiveNow = dynastyActiveNow;
 
       const biriyaniShowcaseEnvNow =
         !studioActiveNow &&
@@ -4505,6 +4717,7 @@ export default function SodaSceneCanvas({
         !cafeActiveNow &&
         !dumActiveNow &&
         !bambooActiveNow &&
+        !dynastyActiveNow &&
         (st.flavor === 'biriyani' || st.flavor === 'bengali');
       const momosShowcaseEnvNow =
         !studioActiveNow &&
@@ -4514,6 +4727,7 @@ export default function SodaSceneCanvas({
         !cafeActiveNow &&
         !dumActiveNow &&
         !bambooActiveNow &&
+        !dynastyActiveNow &&
         st.flavor === 'momos';
       if (biriyaniShowcaseEnvNow) {
         const dumEnv = getBackdropEnvTex('dum');
@@ -4529,13 +4743,21 @@ export default function SodaSceneCanvas({
         !cafeActiveNow &&
         !dumActiveNow &&
         !bambooActiveNow &&
+        !dynastyActiveNow &&
         scene.environment !== baseEnvMap
       ) {
         scene.environment = baseEnvMap;
       }
 
       const renderedByCafe = cafeActiveNow && cafeCtrl ? cafeCtrl.render() : false;
-      if (!renderedByStudio && !renderedByOrchard && !renderedByCafe && !renderedByDum && !renderedByBamboo) {
+      if (
+        !renderedByStudio &&
+        !renderedByOrchard &&
+        !renderedByCafe &&
+        !renderedByDum &&
+        !renderedByBamboo &&
+        !renderedByDynasty
+      ) {
         renderer.render(scene, camera);
       }
 
@@ -4594,6 +4816,8 @@ export default function SodaSceneCanvas({
             (Boolean(dumCtrl?.isExiting()) || Boolean(dumCtrl?.isIntroOrTransition()))) ||
           (!bambooCtrl?.isPaused() &&
             (Boolean(bambooCtrl?.isExiting()) || Boolean(bambooCtrl?.isIntroOrTransition()))) ||
+          (!dynastyCtrl?.isPaused() &&
+            (Boolean(dynastyCtrl?.isExiting()) || Boolean(dynastyCtrl?.isIntroOrTransition()))) ||
           Math.abs(st.explodedValue - (st.exploded ? 1 : 0)) > 0.005 ||
           performance.now() < softwareActiveUntil;
         if (keepGoing) {
@@ -4660,9 +4884,13 @@ export default function SodaSceneCanvas({
       bambooCtrl?.dispose();
       bambooCtrl = null;
       if (bambooControllerRef) bambooControllerRef.current = null;
+      dynastyCtrl?.dispose();
+      dynastyCtrl = null;
+      if (dynastyControllerRef) dynastyControllerRef.current = null;
       if (import.meta.env.DEV && typeof window !== 'undefined') {
         delete (window as unknown as { __dumSeek?: unknown }).__dumSeek;
         delete (window as unknown as { __bambooSeek?: unknown }).__bambooSeek;
+        delete (window as unknown as { __dynastySeek?: unknown }).__dynastySeek;
       }
       for (const h of Object.values(backdropEnvCache)) {
         h?.dispose();
@@ -4797,7 +5025,7 @@ export default function SodaSceneCanvas({
 
   useEffect(() => {
     sceneHooksRef.current?.wakeRender(1600);
-  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode, activeSkins, orchardApplyToken, roastApplyToken, cafeApplyToken, dumApplyToken, bambooApplyToken]);
+  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode, activeSkins, orchardApplyToken, roastApplyToken, cafeApplyToken, dumApplyToken, bambooApplyToken, dynastyApplyToken]);
 
   useEffect(() => {
     if (skinCartPulseSignal !== lastSkinCartPulseRef.current) {
