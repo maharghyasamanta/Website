@@ -1,6 +1,8 @@
 import type { RefObject } from 'react';
 import { ArrowLeft, ShoppingBag, UtensilsCrossed } from 'lucide-react';
 import type { NavSectionId } from '../data/flavors';
+import ThemeDotToggle from './ThemeDotToggle';
+import type { HomeThemeMode } from './themeDotMath';
 
 interface HeaderProps {
   activeSection: NavSectionId;
@@ -9,6 +11,8 @@ interface HeaderProps {
   badgeRef: RefObject<HTMLSpanElement | null>;
   viewMode?: 'landing' | 'showcase' | 'dining' | 'story';
   diningUnreadCount?: number;
+  homeTheme?: HomeThemeMode;
+  onToggleHomeTheme?: () => void;
   onOpenDining?: () => void;
   onOpenStory?: () => void;
   onBackToLanding?: () => void;
@@ -31,6 +35,8 @@ export default function Header({
   badgeRef,
   viewMode = 'landing',
   diningUnreadCount = 0,
+  homeTheme = 'dark',
+  onToggleHomeTheme,
   onOpenDining,
   onOpenStory,
   onBackToLanding,
@@ -49,12 +55,15 @@ export default function Header({
       : 'Order at Table';
 
   const isBarMode = viewMode === 'story' || viewMode === 'landing' || viewMode === 'dining';
+  const isLightHome = viewMode === 'landing' && homeTheme === 'light';
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-50 h-[72px] flex items-center justify-between gap-2 sm:gap-4 px-3.5 sm:px-5 md:px-10 pointer-events-none transition-colors duration-200 ${
+      className={`fixed top-0 left-0 right-0 z-50 h-[72px] flex items-center justify-between gap-2 sm:gap-4 px-3.5 sm:px-5 md:px-10 pointer-events-none transition-colors duration-300 ${
         isBarMode
-          ? 'bg-[#090b10]/95 border-b border-[#f5f4ef]/12'
+          ? isLightHome
+            ? 'bg-[#f4f2ee]/92 border-b border-[#181614]/10 backdrop-blur-md'
+            : 'bg-[#090b10]/95 border-b border-[#f5f4ef]/12'
           : 'nocturne-top-veil'
       }`}
     >
@@ -71,10 +80,18 @@ export default function Header({
           }}
           className="flex flex-col items-start whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e5b378] rounded-sm"
         >
-          <span className="font-mono text-[10px] font-medium tracking-[0.28em] text-[#e5b378] uppercase leading-none mb-0.5">
+          <span
+            className={`font-mono text-[10px] font-medium tracking-[0.28em] uppercase leading-none mb-0.5 transition-colors duration-300 ${
+              isLightHome ? 'text-[#9e6728]' : 'text-[#e5b378]'
+            }`}
+          >
             レストラン
           </span>
-          <span className="font-editorial text-[24px] sm:text-[27px] md:text-[30px] font-bold tracking-[-0.02em] leading-none text-[#f5f4ef]">
+          <span
+            className={`font-editorial text-[24px] sm:text-[27px] md:text-[30px] font-bold tracking-[-0.02em] leading-none transition-colors duration-300 ${
+              isLightHome ? 'text-[#181614]' : 'text-[#f5f4ef]'
+            }`}
+          >
             Resutoran
           </span>
         </a>
@@ -107,7 +124,13 @@ export default function Header({
               onClick={() => onSelectSection(item.id)}
               aria-current={isActive ? 'page' : undefined}
               className={`relative py-1 font-mono text-[11.5px] uppercase tracking-[0.12em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e5b378] ${
-                isActive ? 'text-[#e5b378]' : 'text-[#f5f4ef]/65 hover:text-[#f5f4ef]'
+                isActive
+                  ? isLightHome
+                    ? 'text-[#9e6728]'
+                    : 'text-[#e5b378]'
+                  : isLightHome
+                  ? 'text-[#4e4840] hover:text-[#181614]'
+                  : 'text-[#f5f4ef]/65 hover:text-[#f5f4ef]'
               }`}
             >
               {item.label}
@@ -128,7 +151,11 @@ export default function Header({
             aria-current={viewMode === 'story' ? 'page' : undefined}
             data-testid="header-story-btn"
             className={`relative py-1 font-mono text-[11.5px] uppercase tracking-[0.12em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e5b378] ${
-              viewMode === 'story' ? 'text-[#e5b378]' : 'text-[#f5f4ef]/65 hover:text-[#f5f4ef]'
+              viewMode === 'story'
+                ? 'text-[#e5b378]'
+                : isLightHome
+                ? 'text-[#4e4840] hover:text-[#181614]'
+                : 'text-[#f5f4ef]/65 hover:text-[#f5f4ef]'
             }`}
           >
             Scroll story
@@ -144,14 +171,20 @@ export default function Header({
         <button
           type="button"
           onClick={onOpenContact}
-          className="relative py-1 font-mono text-[11.5px] uppercase tracking-[0.12em] text-[#f5f4ef]/65 hover:text-[#f5f4ef] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e5b378]"
+          className={`relative py-1 font-mono text-[11.5px] uppercase tracking-[0.12em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e5b378] ${
+            isLightHome ? 'text-[#4e4840] hover:text-[#181614]' : 'text-[#f5f4ef]/65 hover:text-[#f5f4ef]'
+          }`}
         >
           Contact
         </button>
       </nav>
 
-      {/* Zone 3: Outline Table CTA + Accent Cart CTA */}
+      {/* Zone 3: Home dot-matrix theme toggle (between Contact and Table) + Outline Table CTA + Accent Cart CTA */}
       <div className="pointer-events-auto flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {viewMode === 'landing' && onToggleHomeTheme && (
+          <ThemeDotToggle theme={homeTheme} onToggle={onToggleHomeTheme} className="mr-0.5 sm:mr-1" />
+        )}
+
         {onOpenDining && (
           <button
             type="button"
@@ -159,8 +192,12 @@ export default function Header({
             aria-label={diningAriaLabel}
             aria-current={viewMode === 'dining' ? 'page' : undefined}
             data-testid="header-dining-btn"
-            className={`relative overflow-visible flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-full border border-[#f5f4ef]/18 hover:border-[#e5b378]/70 bg-transparent hover:bg-white/[0.06] text-[#f5f4ef] px-3 sm:px-4 py-1.5 sm:py-2 text-[12px] sm:text-[12.5px] font-semibold tracking-[0.01em] transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e5b378] ${
-              viewMode === 'dining' ? 'border-[#e5b378] bg-[#e5b378]/15 text-[#e5b378]' : ''
+            className={`relative overflow-visible flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-full border px-3 sm:px-4 py-1.5 sm:py-2 text-[12px] sm:text-[12.5px] font-semibold tracking-[0.01em] transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e5b378] ${
+              viewMode === 'dining'
+                ? 'border-[#e5b378] bg-[#e5b378]/15 text-[#e5b378]'
+                : isLightHome
+                ? 'border-[#181614]/18 hover:border-[#b37b36] bg-white/60 hover:bg-white text-[#181614]'
+                : 'border-[#f5f4ef]/18 hover:border-[#e5b378]/70 bg-transparent hover:bg-white/[0.06] text-[#f5f4ef]'
             }`}
           >
             <UtensilsCrossed className="w-3.5 h-3.5 stroke-[2]" aria-hidden="true" />

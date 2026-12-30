@@ -13,6 +13,7 @@ import {
   sceneYToCanHeightMeters,
 } from './config';
 import {
+  BAMBOO_UNVEIL_SKIN_ID,
   BIRIYANI_FLAVOR_ID,
   CAMPA_COLA_CAN_FLAVOR_ID,
   CAMPA_ORANGE_FLAVOR_ID,
@@ -623,6 +624,7 @@ test('SkinLifecycleController skips intro cleanly and rebuilds active skin on co
     ROAST_VORTEX_SKIN_ID,
     MIDNIGHT_CAFE_SKIN_ID,
     DUM_REVEAL_SKIN_ID,
+    BAMBOO_UNVEIL_SKIN_ID,
   ]);
 
   const violet = getCatalogById(CAMPA_VIOLET_BLOOM_SKIN_ID);

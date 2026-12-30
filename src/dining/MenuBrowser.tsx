@@ -7,6 +7,7 @@ import { ORDER_LIMITS } from './config';
 import { formatRupees, getEffectivePrice, type DraftLine } from './orders';
 import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
 import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
+import VegMark from '../components/VegMark';
 
 type MenuCategoryFilter = 'all' | 'drinks' | 'biryani';
 
@@ -21,7 +22,7 @@ interface MenuBrowserProps {
 const FILTER_CHIPS: Array<{ id: MenuCategoryFilter; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'drinks', label: 'Drinks' },
-  { id: 'biryani', label: 'Biryani' },
+  { id: 'biryani', label: 'Food' },
 ];
 
 export default function MenuBrowser({
@@ -44,6 +45,7 @@ export default function MenuBrowser({
       coffee: createCardCanThumbnailDataUrl('coffee'),
       biriyani: chickenBiriyaniPhoto,
       bengali: bengaliBiryaniPhoto,
+      momos: '/assets/aistudio/image_2f586e9b.png',
     }),
     []
   );
@@ -137,9 +139,12 @@ export default function MenuBrowser({
                   />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3 className="font-editorial text-xl font-semibold leading-tight text-white">
-                    {item.name}
-                  </h3>
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-editorial text-xl font-semibold leading-tight text-white">
+                      {item.name}
+                    </h3>
+                    {item.isVeg && <VegMark size="sm" className="mt-1" />}
+                  </div>
                   <p className="mt-1 text-xs text-white/72 leading-snug">
                     {item.tagline}
                   </p>

@@ -23,6 +23,7 @@ import IngredientCalloutOverlay, {
 } from './components/IngredientCalloutOverlay';
 import { SectionDrawer, ShopModal, ContactModal } from './components/SectionDrawer';
 import {
+  BAMBOO_UNVEIL_SKIN_ID,
   BIRIYANI_FLAVOR_ID,
   CAMPA_COLA_CAN_FLAVOR_ID,
   CAMPA_ORANGE_FLAVOR_ID,
@@ -30,6 +31,7 @@ import {
   COFFEE_FLAVOR_ID,
   DUM_REVEAL_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
+  MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,
   ORCHARD_STORM_SKIN_ID,
   ROAST_VORTEX_SKIN_ID,
@@ -44,6 +46,8 @@ import {
 } from './skins/catalog';
 import type { OrchardStormController } from './orchardStorm/OrchardStormController';
 import type { DumRevealController } from './dumReveal/DumRevealController';
+import type { BambooUnveilController } from './bambooUnveil/BambooUnveilController';
+import type { HomeThemeMode } from './components/themeDotMath';
 import { createDefaultCanAnchor, type RoastCanAnchor } from './roast/simulation';
 import { createCardCanThumbnailDataUrl } from './three/proceduralTextures';
 
@@ -246,9 +250,34 @@ export default function App() {
   const [dumUiAlpha, setDumUiAlpha] = useState(1);
   const [dumOutroTextAlpha, setDumOutroTextAlpha] = useState(0);
   const [dumMuted, setDumMuted] = useState(true);
+  const [bambooUiAlpha, setBambooUiAlpha] = useState(1);
+  const [bambooOutroTextAlpha, setBambooOutroTextAlpha] = useState(0);
+  const [bambooMuted, setBambooMuted] = useState(true);
+  const [homeTheme, setHomeTheme] = useState<HomeThemeMode>(() => {
+    try {
+      return typeof window !== 'undefined' &&
+        window.localStorage.getItem('resutoran_home_theme') === 'light'
+        ? 'light'
+        : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+  const handleToggleHomeTheme = useCallback(() => {
+    setHomeTheme((prev) => {
+      const next: HomeThemeMode = prev === 'dark' ? 'light' : 'dark';
+      try {
+        window.localStorage.setItem('resutoran_home_theme', next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
   const roastCanAnchorRef = useRef<RoastCanAnchor>(createDefaultCanAnchor(1280, 720));
   const orchardControllerRef = useRef<OrchardStormController | null>(null);
   const dumControllerRef = useRef<DumRevealController | null>(null);
+  const bambooControllerRef = useRef<BambooUnveilController | null>(null);
   const [equippedSkins, setEquippedSkins] = useState<Partial<Record<FlavorId, string | null>>>(() => {
     const validIds = getCatalogIds();
     const urlSkin =
@@ -261,17 +290,20 @@ export default function App() {
     const savedOrange = readEquippedSkinId(CAMPA_ORANGE_FLAVOR_ID, validIds);
     const savedCoffee = readEquippedSkinId(COFFEE_FLAVOR_ID, validIds);
     const savedBiriyani = readEquippedSkinId(BIRIYANI_FLAVOR_ID, validIds);
+    const savedMomos = readEquippedSkinId(MOMOS_FLAVOR_ID, validIds);
     const chosenBlue = urlSkinItem === ZERO_LIME_FLAVOR_ID ? urlSkin : savedBlue;
     const chosenCampa = urlSkinItem === CAMPA_COLA_CAN_FLAVOR_ID ? urlSkin : savedCampa;
     const chosenOrange = urlSkinItem === CAMPA_ORANGE_FLAVOR_ID ? urlSkin : savedOrange;
     const chosenCoffee = urlSkinItem === COFFEE_FLAVOR_ID ? urlSkin : savedCoffee;
     const chosenBiriyani = urlSkinItem === BIRIYANI_FLAVOR_ID ? urlSkin : savedBiriyani;
+    const chosenMomos = urlSkinItem === MOMOS_FLAVOR_ID ? urlSkin : savedMomos;
     const initial: Partial<Record<FlavorId, string | null>> = {};
     if (chosenBlue) initial[ZERO_LIME_FLAVOR_ID] = chosenBlue;
     if (chosenCampa) initial[CAMPA_COLA_CAN_FLAVOR_ID] = chosenCampa;
     if (chosenOrange) initial[CAMPA_ORANGE_FLAVOR_ID] = chosenOrange;
     if (chosenCoffee) initial[COFFEE_FLAVOR_ID] = chosenCoffee;
     if (chosenBiriyani) initial[BIRIYANI_FLAVOR_ID] = chosenBiriyani;
+    if (chosenMomos) initial[MOMOS_FLAVOR_ID] = chosenMomos;
     return initial;
   });
   const [orchardApplyToken, setOrchardApplyToken] = useState<number>(() =>
@@ -285,6 +317,9 @@ export default function App() {
   );
   const [dumApplyToken, setDumApplyToken] = useState<number>(() =>
     equippedSkins[BIRIYANI_FLAVOR_ID] === DUM_REVEAL_SKIN_ID ? 1 : 0
+  );
+  const [bambooApplyToken, setBambooApplyToken] = useState<number>(() =>
+    equippedSkins[MOMOS_FLAVOR_ID] === BAMBOO_UNVEIL_SKIN_ID ? 1 : 0
   );
   const [cart, setCart] = useState<Partial<Record<FlavorId, number>>>({});
   const [sceneMounted, setSceneMounted] = useState(false);
@@ -573,6 +608,9 @@ export default function App() {
     } else if (itemId === BIRIYANI_FLAVOR_ID && skinId === DUM_REVEAL_SKIN_ID) {
       setDumApplyToken((n) => n + 1);
       setSkinsOpen(false);
+    } else if (itemId === MOMOS_FLAVOR_ID && skinId === BAMBOO_UNVEIL_SKIN_ID) {
+      setBambooApplyToken((n) => n + 1);
+      setSkinsOpen(false);
     }
   }, []);
 
@@ -716,6 +754,13 @@ export default function App() {
             onDumStatus={(st) => {
               if (st) setDumMuted(st.muted);
             }}
+            bambooApplyToken={bambooApplyToken}
+            bambooControllerRef={bambooControllerRef}
+            onBambooUiAlpha={setBambooUiAlpha}
+            onBambooOutroAlpha={setBambooOutroTextAlpha}
+            onBambooStatus={(st) => {
+              if (st) setBambooMuted(st.muted);
+            }}
             onCanvasReady={(c) => {
               webglCanvasRef.current = c;
             }}
@@ -731,7 +776,10 @@ export default function App() {
             orchardUiAlpha < 0.08) ||
             (flavor === BIRIYANI_FLAVOR_ID &&
               activeFlavorSkinId === DUM_REVEAL_SKIN_ID &&
-              dumUiAlpha < 0.08))
+              dumUiAlpha < 0.08) ||
+            (flavor === MOMOS_FLAVOR_ID &&
+              activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID &&
+              bambooUiAlpha < 0.08))
             ? 'pointer-events-none select-none'
             : undefined
         }
@@ -744,7 +792,11 @@ export default function App() {
                 flavor === BIRIYANI_FLAVOR_ID &&
                 activeFlavorSkinId === DUM_REVEAL_SKIN_ID
               ? { opacity: dumUiAlpha, transition: 'opacity 120ms linear' }
-              : undefined
+              : viewMode === 'showcase' &&
+                  flavor === MOMOS_FLAVOR_ID &&
+                  activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID
+                ? { opacity: bambooUiAlpha, transition: 'opacity 120ms linear' }
+                : undefined
         }
       >
         <Header
@@ -754,6 +806,8 @@ export default function App() {
           badgeRef={badgeRef}
           viewMode={viewMode}
           diningUnreadCount={dining.unreadCount}
+          homeTheme={homeTheme}
+          onToggleHomeTheme={handleToggleHomeTheme}
           onOpenDining={() => handleOpenDining('customer')}
           onOpenStory={handleOpenStory}
           onBackToLanding={handleReturnToLanding}
@@ -769,6 +823,7 @@ export default function App() {
           priceOverrides={dining.priceOverrides}
           diningUnreadCount={dining.unreadCount}
           diningActiveOrders={dining.kpis.activeOrders}
+          theme={homeTheme}
           onSelectItem={handleOpenItemStory}
           onOpenCategory={handleOpenCategoryShowcase}
           onOpenStory={handleOpenStory}
@@ -813,7 +868,10 @@ export default function App() {
               orchardUiAlpha < 0.08) ||
             (flavor === BIRIYANI_FLAVOR_ID &&
               activeFlavorSkinId === DUM_REVEAL_SKIN_ID &&
-              dumUiAlpha < 0.08)
+              dumUiAlpha < 0.08) ||
+            (flavor === MOMOS_FLAVOR_ID &&
+              activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID &&
+              bambooUiAlpha < 0.08)
               ? 'pointer-events-none select-none'
               : undefined
           }
@@ -823,7 +881,9 @@ export default function App() {
               ? { opacity: orchardUiAlpha, transition: 'opacity 120ms linear' }
               : flavor === BIRIYANI_FLAVOR_ID && activeFlavorSkinId === DUM_REVEAL_SKIN_ID
                 ? { opacity: dumUiAlpha, transition: 'opacity 120ms linear' }
-                : undefined
+                : flavor === MOMOS_FLAVOR_ID && activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID
+                  ? { opacity: bambooUiAlpha, transition: 'opacity 120ms linear' }
+                  : undefined
           }
         >
           <IngredientCalloutOverlay
@@ -845,7 +905,8 @@ export default function App() {
               (flavor === CAMPA_ORANGE_FLAVOR_ID &&
                 (activeFlavorSkinId === NAGPUR_SUNRISE_SKIN_ID ||
                   activeFlavorSkinId === ORCHARD_STORM_SKIN_ID)) ||
-              (flavor === BIRIYANI_FLAVOR_ID && activeFlavorSkinId === DUM_REVEAL_SKIN_ID)
+              (flavor === BIRIYANI_FLAVOR_ID && activeFlavorSkinId === DUM_REVEAL_SKIN_ID) ||
+              (flavor === MOMOS_FLAVOR_ID && activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID)
             }
             exploded={exploded}
             hasSkins={activeFlavorSkins.length > 0}
@@ -1009,6 +1070,50 @@ export default function App() {
           </div>
         )}
 
+      {viewMode === 'showcase' &&
+        flavor === MOMOS_FLAVOR_ID &&
+        activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID &&
+        bambooOutroTextAlpha > 0.01 && (
+          <div
+            aria-live="polite"
+            data-testid="bamboo-outro-message"
+            className="pointer-events-none fixed inset-x-0 bottom-[26%] z-30 flex justify-center px-6"
+            style={{ opacity: bambooOutroTextAlpha }}
+          >
+            <p className="rounded-sm bg-black/78 px-6 py-2 font-serif text-sm tracking-[0.22em] text-[#FEF3C7]/95 uppercase drop-shadow-[0_2px_10px_rgba(16,8,4,0.92)] sm:text-base">
+              Steamed fresh. Best warm.
+            </p>
+          </div>
+        )}
+
+      {viewMode === 'showcase' &&
+        flavor === MOMOS_FLAVOR_ID &&
+        activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID &&
+        !overlayPaused && (
+          <div className="fixed top-[106px] right-3 z-[70] flex items-center gap-2 sm:top-[78px] sm:right-6">
+            <button
+              type="button"
+              data-testid="bamboo-replay-btn"
+              onClick={() => setBambooApplyToken((n) => n + 1)}
+              className="rounded-sm border border-amber-300/35 bg-black/75 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-amber-100 uppercase transition-colors hover:border-amber-200 hover:bg-black/90"
+            >
+              Replay
+            </button>
+            <button
+              type="button"
+              data-testid="bamboo-mute-btn"
+              aria-pressed={!bambooMuted}
+              onClick={() => {
+                const nextMuted = bambooControllerRef.current?.toggleMute() ?? true;
+                setBambooMuted(nextMuted);
+              }}
+              className="rounded-sm border border-amber-300/35 bg-black/75 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-amber-100 uppercase transition-colors hover:border-amber-200 hover:bg-black/90"
+            >
+              {bambooMuted ? 'Sound: Off' : 'Sound: On'}
+            </button>
+          </div>
+        )}
+
       {!overlayPaused && (
         <div
           className={
@@ -1018,7 +1123,10 @@ export default function App() {
               orchardUiAlpha < 0.08) ||
               (flavor === BIRIYANI_FLAVOR_ID &&
                 activeFlavorSkinId === DUM_REVEAL_SKIN_ID &&
-                dumUiAlpha < 0.08))
+                dumUiAlpha < 0.08) ||
+              (flavor === MOMOS_FLAVOR_ID &&
+                activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID &&
+                bambooUiAlpha < 0.08))
               ? 'pointer-events-none select-none'
               : undefined
           }
@@ -1031,7 +1139,11 @@ export default function App() {
                   flavor === BIRIYANI_FLAVOR_ID &&
                   activeFlavorSkinId === DUM_REVEAL_SKIN_ID
                 ? { opacity: dumUiAlpha, transition: 'opacity 120ms linear' }
-                : undefined
+                : viewMode === 'showcase' &&
+                    flavor === MOMOS_FLAVOR_ID &&
+                    activeFlavorSkinId === BAMBOO_UNVEIL_SKIN_ID
+                  ? { opacity: bambooUiAlpha, transition: 'opacity 120ms linear' }
+                  : undefined
           }
         >
           <ControlsDock

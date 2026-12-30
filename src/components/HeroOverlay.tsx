@@ -13,6 +13,7 @@ import {
 } from '../utils/sliderMotion';
 import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
 import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
+import VegMark from './VegMark';
 
 interface HeroOverlayProps {
   flavor: FlavorId;
@@ -241,6 +242,7 @@ export default function HeroOverlay({
       coffee: createCardCanThumbnailDataUrl('coffee'),
       biriyani: chickenBiriyaniPhoto,
       bengali: bengaliBiryaniPhoto,
+      momos: '/assets/aistudio/image_2f586e9b.png',
     }),
     []
   );
@@ -514,6 +516,12 @@ export default function HeroOverlay({
             ds.dumPhase !== 'waking' &&
             ds.dumPhase !== 'idle' &&
             ds.dumPhase !== 'disposed') ||
+          (ds.bambooActive === 'true' &&
+            ds.bambooPhase !== 'hero' &&
+            ds.bambooPhase !== 'outro_closing' &&
+            ds.bambooPhase !== 'outro_settled' &&
+            ds.bambooPhase !== 'idle' &&
+            ds.bambooPhase !== 'disposed') ||
           (ds.roastActive === 'true' &&
             ds.roastPhase !== 'hero' &&
             ds.roastPhase !== 'outro' &&
@@ -834,6 +842,19 @@ export default function HeroOverlay({
         })}
       </div>
 
+      {/* FSSAI vegetarian mark bottom-right when viewing a vegetarian food item */}
+      {FLAVORS[flavor].isVeg && (
+        <div
+          data-testid="showcase-veg-mark"
+          className="fixed bottom-16 right-5 z-30 pointer-events-none select-none flex flex-col items-center gap-0.5"
+        >
+          <VegMark size="md" />
+          <span className="text-[9px] font-bold tracking-[0.14em] uppercase text-white/75 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+            VEG
+          </span>
+        </div>
+      )}
+
       {/* Flying Shop Now thumbnails arcing into the Cart button */}
       {flights.map((f) => (
         <img
@@ -843,7 +864,7 @@ export default function HeroOverlay({
           aria-hidden="true"
           referrerPolicy="no-referrer"
           className={`fixed top-0 left-0 z-[60] pointer-events-none select-none drop-shadow-[0_14px_24px_rgba(0,0,0,0.55)] ${
-            f.flavor === 'biriyani' || f.flavor === 'bengali'
+            f.flavor === 'biriyani' || f.flavor === 'bengali' || f.flavor === 'momos'
               ? 'rounded-2xl object-cover ring-1 ring-[#cf9e61]/35'
               : 'object-contain'
           }`}

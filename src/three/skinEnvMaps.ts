@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 
-export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum';
+export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum' | 'bamboo';
 
 export interface BackdropEnvHandle {
   texture: THREE.Texture;
@@ -94,18 +94,32 @@ export function createBackdropPMREM(
     addPanel(5, 7, [5.4, 0.5, 4.0], [0, 0.2, 0], 0xe8872a, 0.98);
     addPanel(16, 16, [0, -4.4, 0], [0, 0, 0], 0x6f5e48, 0.62);
   } else if (kind === 'dum') {
-    // 'dum' — Dum Reveal warm hearth room: soft ember floor, warm key upper-left, cream front fill, subtle cool right rim
-    envScene.background = new THREE.Color('#2b170e');
-    addPanel(22, 12, [0, 2.5, -8.5], [0, 0, 0], 0x3b2013, 0.92);
-    addPanel(16, 8, [0, 7.2, 0], [0, 0, 0], 0x5c3a26, 0.80);
-    // Broad warm front softbox so curved copper never drops into pitch-black mirror patches
-    addPanel(14, 9, [0, 1.4, 8.2], [0, 0, 0], 0xebc193, 0.95);
-    addOrb(2.6, [-5.0, 4.5, 3.8], 0xffe8c6, 2.25);
-    addPanel(8, 10, [-6.5, 2.8, 2.5], [0, 0.4, 0], 0xffcc8a, 1.45);
-    // Subtle cool night rim on right for hammered rim edge separation
-    addPanel(6.5, 9.5, [6.8, 1.8, -1.2], [0, 0.3, 0], 0x9fc2f2, 1.05);
-    // Soft warm charcoal-amber under-bounce (never harsh crimson)
-    addPanel(14, 14, [0, -4.0, 0], [0, 0, 0], 0xa44a16, 0.58);
+    // 'dum' — Dark, moody restaurant commercial studio for biryani copper handi & rice:
+    // near-black room, two crisp ~3200K rectangular softbox strips left & right, dim cool rim behind, warm table bounce.
+    envScene.background = new THREE.Color('#060403');
+    // Very dim warm rear shadow wall so metal never goes completely dead while staying deep & dramatic
+    addPanel(20, 10, [0, 2.2, -9.5], [0, 0, 0], 0x1a120d, 0.32);
+    // Crisp tall ~3200K left & right rectangular softbox strips that wrap cleanly around curved copper
+    addPanel(1.9, 9.2, [-5.6, 1.8, 3.2], [0, 0.2, 0], 0xffd2a1, 4.2);
+    addPanel(1.4, 8.6, [5.8, 1.6, 2.6], [0, 0.2, 0], 0xffc890, 3.1);
+    // Thin vertical front-left specular kicker for rim bevel definition
+    addPanel(0.75, 5.2, [-2.4, 4.8, 5.2], [0, 0.0, 0], 0xffe4c4, 1.8);
+    // Dim cool rim light strip behind for crisp edge separation on copper & steam
+    addPanel(4.8, 2.8, [1.8, 3.6, -7.2], [0, 0.2, 0], 0x8fb4e0, 1.15);
+    // Subtle warm wood/copper table under-bounce
+    addPanel(14, 14, [0, -4.2, 0], [0, 0, 0], 0x5c2e14, 0.38);
+  } else if (kind === 'bamboo') {
+    // 'bamboo' — Dark moody warm-brown textured slate tabletop, soft top-left studio light matching product photo
+    envScene.background = new THREE.Color('#1d1512');
+    addPanel(20, 10, [0, 2.4, -9.2], [0, 0, 0], 0x2d221d, 0.48);
+    // Soft directional top-left warm-neutral studio softbox key
+    addPanel(5.2, 7.8, [-5.6, 4.8, 3.8], [0, 0.2, 0], 0xffe8cc, 2.75);
+    // Muted warm fill right so shadow side of bamboo & momos retains gentle curve
+    addPanel(4.5, 6.2, [6.2, 2.2, 2.8], [0, 0.2, 0], 0x7c6452, 0.92);
+    // Overhead cool-neutral strip for moist steamed-dough sheen & glossy red chili dip specular
+    addPanel(4.0, 4.0, [-1.4, 7.2, 2.2], [0, 0, 0], 0xe6ecf5, 1.15);
+    // Subtle dark slate table bounce beneath steamer
+    addPanel(14, 14, [0, -4.2, 0], [0, 0, 0], 0x3b2e28, 0.48);
   } else {
     // 'cafe' — Starry sea-facing night window: deep indigo sky, silver moon upper-right, warm lamp left, cool teal & rose neon accents
     envScene.background = new THREE.Color('#040814');

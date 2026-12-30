@@ -271,6 +271,7 @@ export function ShopModal({
       coffee: createCardCanThumbnailDataUrl('coffee'),
       biriyani: chickenBiriyaniPhoto,
       bengali: bengaliBiryaniPhoto,
+      momos: '/assets/aistudio/image_2f586e9b.png',
     }),
     []
   );

@@ -227,7 +227,8 @@ export function computeTablePlacement(
     | 'campaOrange'
     | 'coffee'
     | 'biriyani'
-    | 'bengali',
+    | 'bengali'
+    | 'momos',
   tableTopY: number = -1.16,
   coasterThickness: number = 0.036
 ): TablePlacementResult {
@@ -238,7 +239,9 @@ export function computeTablePlacement(
     kind === 'campaColaCan' ||
     kind === 'campaOrange';
   const scale =
-    kind === 'bengali'
+    kind === 'momos'
+      ? 1.24
+      : kind === 'bengali'
       ? 1.18
       : kind === 'biriyani'
       ? 1.38
@@ -248,7 +251,9 @@ export function computeTablePlacement(
       ? 0.86
       : 0.94;
   const baseOffsetLocal =
-    kind === 'bengali'
+    kind === 'momos'
+      ? 0.44
+      : kind === 'bengali'
       ? 0.068
       : kind === 'biriyani'
       ? 0.86
@@ -258,7 +263,9 @@ export function computeTablePlacement(
       ? 1.42
       : 1.28;
   const coasterScale =
-    kind === 'bengali'
+    kind === 'momos'
+      ? 1.66
+      : kind === 'bengali'
       ? 1.82
       : kind === 'biriyani'
       ? 1.62

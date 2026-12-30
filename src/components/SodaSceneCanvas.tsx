@@ -6,6 +6,7 @@ import gsap from 'gsap';
 import { FLAVOR_ORDER, FLAVORS, type FlavorId } from '../data/flavors';
 import { computeResponsiveCamZ, computeStoryViewportFraming } from '../utils/scrollStory';
 import {
+  BAMBOO_UNVEIL_SKIN_ID,
   BIRIYANI_FLAVOR_ID,
   CAMPA_COLA_CAN_FLAVOR_ID,
   CAMPA_ORANGE_FLAVOR_ID,
@@ -13,6 +14,7 @@ import {
   COFFEE_FLAVOR_ID,
   DUM_REVEAL_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
+  MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,
   ORCHARD_STORM_SKIN_ID,
   ROAST_VORTEX_SKIN_ID,
@@ -31,6 +33,10 @@ import type {
   DumRevealController,
   DumStatusSnapshot,
 } from '../dumReveal/DumRevealController';
+import type {
+  BambooUnveilController,
+  BambooStatusSnapshot,
+} from '../bambooUnveil/BambooUnveilController';
 import type { RoastController } from '../roast/RoastController';
 import type { CafeController } from '../cafe/CafeController';
 import type { RoastCanAnchor } from '../roast/simulation';
@@ -65,6 +71,7 @@ import {
   createPosterBackdropTexture,
   createWhiteHibiscusPetalMaps,
   createCoffeeFlowerPetalMaps,
+  createMomosTexturePack,
 } from '../three/proceduralTextures';
 import {
   createSodaCanRig,
@@ -72,6 +79,7 @@ import {
   createCampaBottleRig,
   createBiriyaniHandiRig,
   createBengaliBiryaniRig,
+  createMomosSteamerRig,
   createSharedBerryResources,
   createCompositeBerryGroup,
   createWhiteHibiscusGroup,
@@ -177,6 +185,11 @@ export interface SodaSceneProps {
   onDumUiAlpha?: (alpha: number) => void;
   onDumOutroAlpha?: (alpha: number) => void;
   onDumStatus?: (status: DumStatusSnapshot | null) => void;
+  bambooApplyToken?: number;
+  bambooControllerRef?: MutableRefObject<BambooUnveilController | null>;
+  onBambooUiAlpha?: (alpha: number) => void;
+  onBambooOutroAlpha?: (alpha: number) => void;
+  onBambooStatus?: (status: BambooStatusSnapshot | null) => void;
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
 }
 
@@ -328,6 +341,11 @@ export default function SodaSceneCanvas({
   onDumUiAlpha,
   onDumOutroAlpha,
   onDumStatus,
+  bambooApplyToken = 0,
+  bambooControllerRef,
+  onBambooUiAlpha,
+  onBambooOutroAlpha,
+  onBambooStatus,
   onCanvasReady,
 }: SodaSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -360,6 +378,12 @@ export default function SodaSceneCanvas({
   onDumOutroAlphaRef.current = onDumOutroAlpha;
   const onDumStatusRef = useRef(onDumStatus);
   onDumStatusRef.current = onDumStatus;
+  const onBambooUiAlphaRef = useRef(onBambooUiAlpha);
+  onBambooUiAlphaRef.current = onBambooUiAlpha;
+  const onBambooOutroAlphaRef = useRef(onBambooOutroAlpha);
+  onBambooOutroAlphaRef.current = onBambooOutroAlpha;
+  const onBambooStatusRef = useRef(onBambooStatus);
+  onBambooStatusRef.current = onBambooStatus;
   const onCanvasReadyRef = useRef(onCanvasReady);
   onCanvasReadyRef.current = onCanvasReady;
 
@@ -381,6 +405,7 @@ export default function SodaSceneCanvas({
     roastApplyToken,
     cafeApplyToken,
     dumApplyToken,
+    bambooApplyToken,
     overlayOpen,
     isSwitching: false,
     switchSpinDeg: 0,
@@ -398,6 +423,7 @@ export default function SodaSceneCanvas({
   stateRef.current.roastApplyToken = roastApplyToken;
   stateRef.current.cafeApplyToken = cafeApplyToken;
   stateRef.current.dumApplyToken = dumApplyToken;
+  stateRef.current.bambooApplyToken = bambooApplyToken;
   stateRef.current.overlayOpen = overlayOpen;
   stateRef.current.slideDirection = slideDirection;
 
@@ -1226,6 +1252,78 @@ export default function SodaSceneCanvas({
           dumLoading = false;
         });
     };
+
+    let bambooCtrl: BambooUnveilController | null = null;
+    let bambooLoading = false;
+    let prevBambooActiveNow = false;
+    const isBambooUnveilEquipped = () =>
+      stateRef.current.flavor === MOMOS_FLAVOR_ID &&
+      stateRef.current.activeSkins[MOMOS_FLAVOR_ID] === BAMBOO_UNVEIL_SKIN_ID;
+    const ensureBamboo = () => {
+      if (bambooCtrl || bambooLoading || disposed) return;
+      bambooLoading = true;
+      void importWithRetry(() => import('../bambooUnveil/BambooUnveilController'), 2, 250)
+        .then((mod) => {
+          if (disposed) return;
+          const dprNow = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+          const initRect = container.getBoundingClientRect();
+          bambooCtrl = new mod.BambooUnveilController({
+            renderer,
+            scene,
+            camera,
+            isSoftwareGl,
+            width: Math.max(1, Math.round(initRect.width) || width),
+            height: Math.max(1, Math.round(initRect.height) || height),
+            dpr: dprNow,
+            reducedMotion: stateRef.current.reduceEffects,
+            onUiReturnAlpha: (alpha) => {
+              onBambooUiAlphaRef.current?.(alpha);
+            },
+            onOutroTextAlpha: (alpha) => {
+              onBambooOutroAlphaRef.current?.(alpha);
+            },
+            onStatus: (st) => {
+              onBambooStatusRef.current?.(st);
+            },
+          });
+          if (bambooControllerRef) bambooControllerRef.current = bambooCtrl;
+          bambooCtrl.setState(
+            isBambooUnveilEquipped() ? MOMOS_FLAVOR_ID : '__off__',
+            stateRef.current.bambooApplyToken
+          );
+          if (import.meta.env.DEV && typeof window !== 'undefined') {
+            (
+              window as unknown as {
+                __bambooSeek?: (t: number | null) => void;
+              }
+            ).__bambooSeek = (tSec: number | null) => {
+              if (!bambooCtrl) return;
+              if (tSec === null) {
+                bambooCtrl.setPaused(false);
+                wakeRender(3600);
+                return;
+              }
+              const asp = viewW / Math.max(1, viewH);
+              const camZ = getCamZ(asp, stateRef.current.tableView);
+              bambooCtrl.setPaused(true);
+              bambooCtrl.seekForTest(tSec, camZ);
+              if (tSec >= 9.0) {
+                controls.target.set(-0.08, -0.02, -0.06);
+                controls.update();
+              }
+              softwareActiveUntil = 0;
+              softwareRunning = false;
+              tick();
+            };
+          }
+          wakeRender(3800);
+        })
+        .catch((err) => {
+          console.warn('[BambooUnveil] unavailable after retry:', err);
+          bambooLoading = false;
+        });
+    };
+
     const campaRig = createCampaBottleRig(
       campaLabelTex,
       colaFoamTex,
@@ -1249,13 +1347,18 @@ export default function SodaSceneCanvas({
       isSoftwareGl,
       mintMaps
     );
+    const momosTexPack = createMomosTexturePack(maxAniso);
+    const momosRig = createMomosSteamerRig(momosTexPack, steamPuffTex, isSoftwareGl);
 
     biriyaniRig.setTableModeAmount(initialIsTable ? 1 : 0);
     bengaliRig.setTableModeAmount(initialIsTable ? 1 : 0);
+    momosRig.setTableModeAmount(initialIsTable ? 1 : 0);
 
     const getStudioSpecs = (id: FlavorId) => ({
       rotZ:
-        id === 'bengali'
+        id === 'momos'
+          ? 0
+          : id === 'bengali'
           ? -0.06
           : id === 'biriyani'
           ? -0.14
@@ -1268,7 +1371,9 @@ export default function SodaSceneCanvas({
           ? -0.28
           : -0.32,
       scale:
-        id === 'bengali'
+        id === 'momos'
+          ? 1.05
+          : id === 'bengali'
           ? 1.26
           : id === 'biriyani'
           ? 1.24
@@ -1292,6 +1397,7 @@ export default function SodaSceneCanvas({
       coffee: coffeeCanRig.root,
       biriyani: biriyaniRig.root,
       bengali: bengaliRig.root,
+      momos: momosRig.root,
     };
 
     const itemPivots: Record<FlavorId, THREE.Group> = {
@@ -1304,6 +1410,7 @@ export default function SodaSceneCanvas({
       coffee: new THREE.Group(),
       biriyani: new THREE.Group(),
       bengali: new THREE.Group(),
+      momos: new THREE.Group(),
     };
 
     (Object.keys(itemPivots) as FlavorId[]).forEach((id) => {
@@ -1949,6 +2056,9 @@ export default function SodaSceneCanvas({
       if (dumCtrl?.recordInput(true)) {
         wakeRender(2400);
       }
+      if (bambooCtrl?.recordInput(true)) {
+        wakeRender(2400);
+      }
     };
     const handleIntroSkipKey = () => {
       if (blueSkinManager?.skipIntro()) {
@@ -1968,6 +2078,9 @@ export default function SodaSceneCanvas({
         wakeRender(2400);
       }
       if (dumCtrl?.recordInput(true)) {
+        wakeRender(2400);
+      }
+      if (bambooCtrl?.recordInput(true)) {
         wakeRender(2400);
       }
     };
@@ -2198,7 +2311,7 @@ export default function SodaSceneCanvas({
       const asp = viewW / Math.max(1, viewH);
       camera.aspect = asp;
       bgUniforms.uAspect.value = asp;
-      if (!dumCtrl?.isIntroActive() && !orchardCtrl?.isIntroActive()) {
+      if (!dumCtrl?.isIntroActive() && !bambooCtrl?.isIntroActive() && !orchardCtrl?.isIntroActive()) {
         camera.position.z = getCamZ(asp, stateRef.current.tableView);
       }
       camera.updateProjectionMatrix();
@@ -2210,7 +2323,8 @@ export default function SodaSceneCanvas({
       orchardCtrl?.resize(viewW, viewH, safeDpr);
       cafeCtrl?.resize(viewW, viewH, safeDpr);
       dumCtrl?.resize(viewW, viewH, safeDpr);
-      if (!dumCtrl?.isIntroActive() && !orchardCtrl?.isIntroActive()) {
+      bambooCtrl?.resize(viewW, viewH, safeDpr);
+      if (!dumCtrl?.isIntroActive() && !bambooCtrl?.isIntroActive() && !orchardCtrl?.isIntroActive()) {
         controls.update();
       }
       updateRoastCanAnchor();
@@ -2241,6 +2355,7 @@ export default function SodaSceneCanvas({
               roastCtrl?.setPaused(document.hidden || !isStageVisible);
               cafeCtrl?.setPaused(document.hidden || !isStageVisible);
               dumCtrl?.setPaused(document.hidden || !isStageVisible);
+              bambooCtrl?.setPaused(document.hidden || !isStageVisible);
             },
             { threshold: 0.01 }
           )
@@ -2253,6 +2368,7 @@ export default function SodaSceneCanvas({
       roastCtrl?.setPaused(document.hidden || !isStageVisible);
       cafeCtrl?.setPaused(document.hidden || !isStageVisible);
       dumCtrl?.setPaused(document.hidden || !isStageVisible);
+      bambooCtrl?.setPaused(document.hidden || !isStageVisible);
       if (!document.hidden) {
         lastTime = performance.now();
         wakeRender(500);
@@ -2275,6 +2391,7 @@ export default function SodaSceneCanvas({
       roastCtrl?.handleContextRestored();
       cafeCtrl?.handleContextRestored();
       dumCtrl?.handleContextRestored();
+      bambooCtrl?.handleContextRestored();
       portraitsGenerated = false;
       ensurePortraits();
       lastTime = performance.now();
@@ -2473,7 +2590,8 @@ export default function SodaSceneCanvas({
         'campaColaCan-theme',
         'campaOrange-theme',
         'coffee-theme',
-        'bengali-theme'
+        'bengali-theme',
+        'momos-theme'
       );
       if (nextFlavor === 'blue') body.classList.add('blue-theme');
       else if (nextFlavor === 'biriyani') body.classList.add('biriyani-theme');
@@ -2483,6 +2601,7 @@ export default function SodaSceneCanvas({
       else if (nextFlavor === 'campaOrange') body.classList.add('campaOrange-theme');
       else if (nextFlavor === 'coffee') body.classList.add('coffee-theme');
       else if (nextFlavor === 'bengali') body.classList.add('bengali-theme');
+      else if (nextFlavor === 'momos') body.classList.add('momos-theme');
     };
 
     const setShowcaseOrder = (
@@ -3122,6 +3241,11 @@ export default function SodaSceneCanvas({
       bengaliRig.root.rotation.y = activeHero === 'bengali' ? tilt.yawRad : 0;
       bengaliRig.root.rotation.x = activeHero === 'bengali' ? tilt.pitchRad : 0;
       bengaliRig.setTableModeAmount(st.tableBlend);
+      // Tilt base Veg Steamed Momos steamer toward the camera in studio showcase so it matches the elevated 3/4 photo!
+      momosRig.root.rotation.y = activeHero === 'momos' ? tilt.yawRad : 0;
+      momosRig.root.rotation.x =
+        (activeHero === 'momos' ? tilt.pitchRad : 0) + THREE.MathUtils.lerp(0.66, 0.0, st.tableBlend);
+      momosRig.setTableModeAmount(st.tableBlend);
 
       // Smooth exploded-view separation + rising dum steam + inertial cola slosh from table rotation
       const winW = typeof window !== 'undefined' ? window.innerWidth : viewW;
@@ -3144,6 +3268,7 @@ export default function SodaSceneCanvas({
       coffeeCanRig.setExplodedAmount(activeHero === 'coffee' ? st.explodedValue : 0);
       biriyaniRig.setExplodedAmount(activeHero === 'biriyani' ? st.explodedValue : 0);
       bengaliRig.setExplodedAmount(activeHero === 'bengali' ? st.explodedValue : 0);
+      momosRig.setExplodedAmount(activeHero === 'momos' ? st.explodedValue : 0);
 
       const studioPosY = -0.08 + Math.sin(elapsed * 1.05) * 0.05;
 
@@ -3378,6 +3503,9 @@ export default function SodaSceneCanvas({
       if (itemPivots.bengali.visible) {
         bengaliRig.updateSteam(elapsed);
       }
+      if (itemPivots.momos.visible) {
+        momosRig.updateSteam(elapsed);
+      }
 
       // Update volumetric poster god-rays & giant background wordmark cross-fade / parallax
       bgUniforms.uTime.value = elapsed;
@@ -3449,7 +3577,9 @@ export default function SodaSceneCanvas({
       bubbleMat.color.lerp(_targetFogColor, 1 - Math.exp(-3 * dt));
       bubbleMat.opacity = expDamp(
         bubbleMat.opacity,
-        (st.flavor === 'biriyani' || st.flavor === 'bengali' || st.flavor === 'coffee'
+        (st.flavor === 'momos'
+          ? 0.0
+          : st.flavor === 'biriyani' || st.flavor === 'bengali' || st.flavor === 'coffee'
           ? 0.2
           : st.flavor === 'campa'
           ? 0.42
@@ -3561,6 +3691,7 @@ export default function SodaSceneCanvas({
           let targetZ = b.basePos.z;
           if (
             (st.flavor === 'bengali' ||
+              st.flavor === 'momos' ||
               st.flavor === 'coffee' ||
               st.flavor === 'campaLemon' ||
               st.flavor === 'campaColaCan' ||
@@ -3826,7 +3957,7 @@ export default function SodaSceneCanvas({
         bubblesInstanced.instanceMatrix.needsUpdate = true;
       }
 
-      if (!dumCtrl?.isIntroActive() && !orchardCtrl?.isIntroActive()) {
+      if (!dumCtrl?.isIntroActive() && !bambooCtrl?.isIntroActive() && !orchardCtrl?.isIntroActive()) {
         controls.update();
       }
       const campaSkinEquipped =
@@ -4281,20 +4412,130 @@ export default function SodaSceneCanvas({
       }
       prevDumActiveNow = dumActiveNow;
 
-      if (
+      const bambooSkinEquipped =
+        st.flavor === MOMOS_FLAVOR_ID &&
+        st.activeSkins[MOMOS_FLAVOR_ID] === BAMBOO_UNVEIL_SKIN_ID;
+      if (bambooSkinEquipped) {
+        ensureBamboo();
+      }
+      bambooCtrl?.setReducedMotion(st.reduceEffects);
+      bambooCtrl?.setState(
+        bambooSkinEquipped ? MOMOS_FLAVOR_ID : '__off__',
+        st.bambooApplyToken
+      );
+      const bambooActiveNow = bambooSkinEquipped && Boolean(bambooCtrl);
+      let renderedByBamboo = false;
+      if (bambooActiveNow) {
+        const bambooEnv = getBackdropEnvTex('bamboo');
+        if (scene.environment !== bambooEnv) scene.environment = bambooEnv;
+        for (let i = 0; i < baseLights.length; i++) {
+          baseLights[i].visible = false;
+        }
+        tableRig.setVisible(false);
+        leavesBGGroup.visible = false;
+        berriesFGGroup.visible = false;
+        berriesBGGroup.visible = false;
+        bubblesInstanced.visible = false;
+        bgUniforms.uRayIntensity.value = 0;
+        bgUniforms.uMistStrength.value = 0;
+        bgUniforms.uPosterOpacity.value = 0;
+        for (const k of Object.keys(itemPivots) as FlavorId[]) {
+          itemPivots[k].visible = false;
+        }
+        for (let i = 0; i < campaCanHibiscusStates.length; i++) {
+          campaCanHibiscusStates[i].group.visible = false;
+        }
+        for (let i = 0; i < coffeeFlowerStates.length; i++) {
+          coffeeFlowerStates[i].group.visible = false;
+        }
+        const wasBambooInIntro = bambooCtrl!.isIntroActive();
+        const bRes = bambooCtrl!.update(isSoftwareGl ? rawDtSec : dt, baseOrchardCamZ);
+        renderedByBamboo = bRes.renderedByComposer;
+        if (!bRes.overrideCamera && wasBambooInIntro) {
+          const portraitPull = aspNow < 1 ? 1.15 : 1.0;
+          camera.position.set(
+            0.24,
+            3.18 * portraitPull,
+            Math.min(5.2, Math.max(3.6, baseOrchardCamZ * 0.62)) * portraitPull
+          );
+          controls.target.set(-0.08, -0.02, -0.06);
+          camera.fov = 38;
+          camera.updateProjectionMatrix();
+          controls.update();
+        }
+      } else {
+        if (bambooCtrl?.isExiting()) {
+          bambooCtrl.update(dt, baseOrchardCamZ);
+        }
+        if (prevBambooActiveNow) {
+          for (let i = 0; i < baseLights.length; i++) {
+            baseLights[i].visible =
+              !studioActiveNow && !nagpurActiveNow && !orchardActiveNow && !dumActiveNow;
+            baseLights[i].intensity = baseLightIntensities[i];
+          }
+          if (!nagpurActiveNow && !studioActiveNow && !orchardActiveNow && !cafeActiveNow && !dumActiveNow) {
+            tableRig.setVisible(st.tableBlend > 0.02);
+          }
+          controls.target.copy(getCamTarget(st.tableView));
+          camera.fov = st.tableView ? 36 : 32;
+          camera.updateProjectionMatrix();
+          controls.update();
+          syncCarouselScene(
+            turnState.currentAngle,
+            st.flavor,
+            st.tableBlend,
+            st.explodedValue,
+            0,
+            turnState.progress,
+            turnState.active,
+            1
+          );
+          onBambooUiAlphaRef.current?.(1);
+          onBambooOutroAlphaRef.current?.(0);
+          onBambooStatusRef.current?.(null);
+        }
+      }
+      prevBambooActiveNow = bambooActiveNow;
+
+      const biriyaniShowcaseEnvNow =
         !studioActiveNow &&
         !nagpurActiveNow &&
         !orchardActiveNow &&
         !roastActiveNow &&
         !cafeActiveNow &&
         !dumActiveNow &&
+        !bambooActiveNow &&
+        (st.flavor === 'biriyani' || st.flavor === 'bengali');
+      const momosShowcaseEnvNow =
+        !studioActiveNow &&
+        !nagpurActiveNow &&
+        !orchardActiveNow &&
+        !roastActiveNow &&
+        !cafeActiveNow &&
+        !dumActiveNow &&
+        !bambooActiveNow &&
+        st.flavor === 'momos';
+      if (biriyaniShowcaseEnvNow) {
+        const dumEnv = getBackdropEnvTex('dum');
+        if (scene.environment !== dumEnv) scene.environment = dumEnv;
+      } else if (momosShowcaseEnvNow) {
+        const bambooEnv = getBackdropEnvTex('bamboo');
+        if (scene.environment !== bambooEnv) scene.environment = bambooEnv;
+      } else if (
+        !studioActiveNow &&
+        !nagpurActiveNow &&
+        !orchardActiveNow &&
+        !roastActiveNow &&
+        !cafeActiveNow &&
+        !dumActiveNow &&
+        !bambooActiveNow &&
         scene.environment !== baseEnvMap
       ) {
         scene.environment = baseEnvMap;
       }
 
       const renderedByCafe = cafeActiveNow && cafeCtrl ? cafeCtrl.render() : false;
-      if (!renderedByStudio && !renderedByOrchard && !renderedByCafe && !renderedByDum) {
+      if (!renderedByStudio && !renderedByOrchard && !renderedByCafe && !renderedByDum && !renderedByBamboo) {
         renderer.render(scene, camera);
       }
 
@@ -4351,6 +4592,8 @@ export default function SodaSceneCanvas({
           Boolean(cafeCtrl?.isIntroOrTransition()) ||
           (!dumCtrl?.isPaused() &&
             (Boolean(dumCtrl?.isExiting()) || Boolean(dumCtrl?.isIntroOrTransition()))) ||
+          (!bambooCtrl?.isPaused() &&
+            (Boolean(bambooCtrl?.isExiting()) || Boolean(bambooCtrl?.isIntroOrTransition()))) ||
           Math.abs(st.explodedValue - (st.exploded ? 1 : 0)) > 0.005 ||
           performance.now() < softwareActiveUntil;
         if (keepGoing) {
@@ -4414,8 +4657,12 @@ export default function SodaSceneCanvas({
       dumCtrl?.dispose();
       dumCtrl = null;
       if (dumControllerRef) dumControllerRef.current = null;
+      bambooCtrl?.dispose();
+      bambooCtrl = null;
+      if (bambooControllerRef) bambooControllerRef.current = null;
       if (import.meta.env.DEV && typeof window !== 'undefined') {
         delete (window as unknown as { __dumSeek?: unknown }).__dumSeek;
+        delete (window as unknown as { __bambooSeek?: unknown }).__bambooSeek;
       }
       for (const h of Object.values(backdropEnvCache)) {
         h?.dispose();
@@ -4432,6 +4679,8 @@ export default function SodaSceneCanvas({
       coffeeCanRig.dispose();
       biriyaniRig.dispose();
       bengaliRig.dispose();
+      momosRig.dispose();
+      momosTexPack.dispose();
       tableRig.dispose();
       sharedBerryRes.dispose();
       classicTex.dispose();
@@ -4464,6 +4713,7 @@ export default function SodaSceneCanvas({
       copperMaps.map.dispose();
       copperMaps.bumpMap.dispose();
       copperMaps.roughnessMap.dispose();
+      copperMaps.normalMap?.dispose();
       steamPuffTex.dispose();
       mintMaps.map.dispose();
       mintMaps.bumpMap.dispose();
@@ -4547,7 +4797,7 @@ export default function SodaSceneCanvas({
 
   useEffect(() => {
     sceneHooksRef.current?.wakeRender(1600);
-  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode, activeSkins, orchardApplyToken, roastApplyToken, cafeApplyToken, dumApplyToken]);
+  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode, activeSkins, orchardApplyToken, roastApplyToken, cafeApplyToken, dumApplyToken, bambooApplyToken]);
 
   useEffect(() => {
     if (skinCartPulseSignal !== lastSkinCartPulseRef.current) {

@@ -4,6 +4,7 @@
  */
 
 import {
+  BAMBOO_UNVEIL_SKIN_ID,
   BIRIYANI_FLAVOR_ID,
   CAMPA_COLA_CAN_FLAVOR_ID,
   CAMPA_ORANGE_FLAVOR_ID,
@@ -11,6 +12,7 @@ import {
   COFFEE_FLAVOR_ID,
   DUM_REVEAL_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
+  MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,
   ORCHARD_STORM_SKIN_ID,
   ROAST_VORTEX_SKIN_ID,
@@ -107,6 +109,16 @@ export const SKIN_CATALOG: readonly SkinMetadata[] = [
     accentHex: '#D97706',
     previewSwatch: ['#C67343', '#F2A922', '#26140D'],
   },
+  {
+    id: BAMBOO_UNVEIL_SKIN_ID,
+    version: 1,
+    name: 'Bamboo Unveil',
+    subtitle: 'Two-tier bamboo steamer, lifted lid, billowing warm steam, pleated momos, chili dip & chopsticks',
+    targetItemId: MOMOS_FLAVOR_ID,
+    tier: 'HOLO',
+    accentHex: '#C8A068',
+    previewSwatch: ['#B88B52', '#4F7A28', '#8B1F0C'],
+  },
 ] as const;
 
 export function getCatalogIds(): string[] {
@@ -124,6 +136,7 @@ export function getCatalogById(id: string): SkinMetadata | null {
 export type { SkinPerfSnapshot } from './types';
 
 export {
+  BAMBOO_UNVEIL_SKIN_ID,
   BIRIYANI_FLAVOR_ID,
   CAMPA_COLA_CAN_FLAVOR_ID,
   CAMPA_ORANGE_FLAVOR_ID,
@@ -131,6 +144,7 @@ export {
   COFFEE_FLAVOR_ID,
   DUM_REVEAL_SKIN_ID,
   MIDNIGHT_CAFE_SKIN_ID,
+  MOMOS_FLAVOR_ID,
   NAGPUR_SUNRISE_SKIN_ID,
   ORCHARD_STORM_SKIN_ID,
   ROAST_VORTEX_SKIN_ID,

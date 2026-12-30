@@ -168,26 +168,35 @@ export function createHammeredCopperMaps(
         : 0;
       const sootClamp = Math.max(0, Math.min(0.68, sootW));
 
-      const baseR = 220 + wear * 14 - heatPatina * 12;
-      const baseG = 136 + wear * 12 - heatPatina * 10;
-      const baseB = 84 + wear * 8 - heatPatina * 8;
+      const baseR = 184 + wear * 10 - heatPatina * 10;
+      const baseG = 115 + wear * 8 - heatPatina * 8;
+      const baseB = 51 + wear * 5 - heatPatina * 5;
 
-      const r = baseR * (1 - sootClamp) + 74 * sootClamp + (rand() - 0.5) * 3;
-      const g = baseG * (1 - sootClamp) + 42 * sootClamp + (rand() - 0.5) * 2;
-      const b = baseB * (1 - sootClamp) + 26 * sootClamp + (rand() - 0.5) * 2;
+      // Faint low-frequency hand-smudge & oil patina variation
+      const u = px / w;
+      const smudge =
+        Math.sin(u * Math.PI * 2 * 3.0 + Math.cos(vFromBottom * 8.0) * 1.1) * 0.5 +
+        Math.cos(u * Math.PI * 2 * 6.0 - vFromBottom * 11.0) * 0.35 +
+        Math.sin(vFromBottom * 16.0 + u * Math.PI * 2 * 2.0) * 0.15;
+      const rimPatina = hasBaseSoot && vFromBottom > 0.88 ? (vFromBottom - 0.88) / 0.12 : 0;
+      const totalPatina = Math.max(0, Math.min(0.68, sootClamp * 0.82 + rimPatina * 0.28));
+
+      const sTone = 1.0 + smudge * 0.045;
+      const r = (baseR * (1 - totalPatina) + 82 * totalPatina) * sTone + (rand() - 0.5) * 3;
+      const g = (baseG * (1 - totalPatina) + 52 * totalPatina) * sTone + (rand() - 0.5) * 2;
+      const b = (baseB * (1 - totalPatina) + 32 * totalPatina) * sTone + (rand() - 0.5) * 2;
 
       aImg.data[off] = Math.max(0, Math.min(255, Math.round(r)));
       aImg.data[off + 1] = Math.max(0, Math.min(255, Math.round(g)));
       aImg.data[off + 2] = Math.max(0, Math.min(255, Math.round(b)));
       aImg.data[off + 3] = 255;
 
-      // Smooth satin-burnished copper roughness (~0.30..0.42), smoky base ~0.64
-      const rVal =
-        0.30 +
-        wear * 0.09 +
-        sootClamp * 0.30 +
-        (rand() - 0.5) * 0.03;
-      const rByte = Math.max(58, Math.min(220, Math.round(rVal * 255)));
+      // Remap roughness strictly into 0.22..0.50 with subtle smudge & patina darkening
+      const rVal = Math.max(
+        0.22,
+        Math.min(0.50, 0.29 + wear * 0.06 + smudge * 0.045 + totalPatina * 0.16 + (rand() - 0.5) * 0.015)
+      );
+      const rByte = Math.round(rVal * 255);
       rImg.data[off] = rByte;
       rImg.data[off + 1] = rByte;
       rImg.data[off + 2] = rByte;
@@ -317,8 +326,13 @@ export function createMasalaChickenMaps(size: number, maxAniso: number): Standar
       aImg.data[off + 2] = Math.max(0, Math.min(255, Math.round(b)));
       aImg.data[off + 3] = 255;
 
-      // Rough spice paste matte (0.72..0.88) with slightly damp oil pockets (0.48)
-      const rough = charNoise < -0.25 ? 0.48 + rand() * 0.08 : 0.72 + rand() * 0.16;
+      // Charred edges matte (~0.66), spiced masala (~0.55), glistening oil sheen pockets (~0.40)
+      const rough =
+        charNoise > 0.42
+          ? 0.62 + rand() * 0.08
+          : charNoise < -0.22
+            ? 0.39 + rand() * 0.07
+            : 0.50 + rand() * 0.10;
       const rByte = Math.round(rough * 255);
       rImg.data[off] = rByte;
       rImg.data[off + 1] = rByte;
@@ -361,15 +375,31 @@ export function createAttaDoughMaps(size: number, maxAniso: number): StandardPbr
   const s = Math.min(512, Math.max(256, size));
   const rand = createPrng(5201);
   const heights = new Float32Array(s * s);
+  const cracks = new Float32Array(s * s);
 
+  // Rhythmic hand thumb-press dimples pinched perpendicularly around the ring (no horizontal stripes)
   for (let y = 0; y < s; y++) {
+    const v = y / s;
+    const phi = v * Math.PI * 2;
+    const outerFace = Math.max(0, Math.cos(phi));
     for (let x = 0; x < s; x++) {
-      const pinch = Math.sin(x * 0.14 + Math.sin(y * 0.09) * 1.6) * 0.35;
-      const flour = (rand() - 0.5) * 0.18;
-      heights[y * s + x] = pinch + flour;
+      const u = x / s;
+      // 3 hand-pinched dimples per tile x 8 tiles = 24 seamless dimples around circumference
+      const thumbPhase = u * Math.PI * 2 * 3;
+      const pinchWave = Math.sin(thumbPhase + Math.sin(phi * 2.0) * 0.16);
+      const indent = -Math.pow(Math.max(0, pinchWave), 1.8) * 0.72 * (0.35 + 0.65 * outerFace);
+      const ridge = Math.pow(Math.max(0, -pinchWave), 1.6) * 0.28 * (0.35 + 0.65 * outerFace);
+      const crease =
+        Math.sin(u * Math.PI * 2 * 2 + Math.sin(phi) * 3.5) *
+        Math.cos(phi * 4.0 - u * Math.PI * 2 * 1);
+      const crackMask = crease > 0.88 ? (crease - 0.88) / 0.12 : 0;
+      cracks[y * s + x] = crackMask;
+      const clayGrain = (rand() - 0.5) * 0.18;
+      heights[y * s + x] = indent + ridge - crackMask * 0.48 + clayGrain;
     }
   }
-  const normalMap = heightFieldToNormalMap(heights, s, s, 2.8, true, true, maxAniso);
+  const normalMap = heightFieldToNormalMap(heights, s, s, 4.2, true, true, maxAniso);
+  normalMap.repeat.set(8, 1);
 
   const aCanvas = document.createElement('canvas');
   aCanvas.width = s;
@@ -384,20 +414,42 @@ export function createAttaDoughMaps(size: number, maxAniso: number): StandardPbr
   const rImg = rCtx.createImageData(s, s);
 
   for (let y = 0; y < s; y++) {
+    const v = y / s;
+    const phi = v * Math.PI * 2;
+    // Soft toasted darkening right where the dough presses against hot copper lip/lid (sin(phi) near ±1)
+    const contactToast = Math.pow(Math.abs(Math.sin(phi)), 2.2);
     for (let x = 0; x < s; x++) {
       const idx = y * s + x;
-      const toast = Math.max(0, Math.sin(x * 0.04 + y * 0.05) * 0.5 + 0.3);
-      const flourDust = rand() > 0.88 ? 1 : 0;
-      const r = 216 - toast * 36 + flourDust * 22;
-      const g = 186 - toast * 48 + flourDust * 22;
-      const b = 138 - toast * 54 + flourDust * 22;
+      const u = x / s;
+      const crack = cracks[idx];
+      const thumbShade = Math.max(0, Math.sin(u * Math.PI * 2 * 3)) * 0.18;
+      const patchToast =
+        Math.max(0, Math.sin(u * Math.PI * 2 * 1.0 + Math.cos(phi) * 1.6)) *
+        Math.max(0, Math.cos(u * Math.PI * 2 * 2.0)) *
+        0.34;
+      const toast = Math.min(1, contactToast * 0.72 + patchToast + thumbShade * 0.45);
+      const flourDust = rand() > 0.92 && crack < 0.08 && contactToast < 0.4 ? 1 : 0;
+
+      // Warm matte whole-wheat dough (#cab18b) -> golden toasted crust (#966c3e)
+      let r = 202 * (1 - toast) + 150 * toast;
+      let g = 177 * (1 - toast) + 108 * toast;
+      let b = 139 * (1 - toast) + 62 * toast;
+
+      if (flourDust) {
+        r = r * 0.55 + 230 * 0.45;
+        g = g * 0.55 + 220 * 0.45;
+        b = b * 0.55 + 198 * 0.45;
+      }
+      // Subtle darkening inside thumb dimples and fine hairline cracks
+      const dimpleShade = 1 - crack * 0.45 - thumbShade * 0.35;
       const off = idx * 4;
-      aImg.data[off] = Math.min(255, Math.round(r));
-      aImg.data[off + 1] = Math.min(255, Math.round(g));
-      aImg.data[off + 2] = Math.min(255, Math.round(b));
+      aImg.data[off] = Math.max(0, Math.min(255, Math.round(r * dimpleShade)));
+      aImg.data[off + 1] = Math.max(0, Math.min(255, Math.round(g * dimpleShade)));
+      aImg.data[off + 2] = Math.max(0, Math.min(255, Math.round(b * dimpleShade)));
       aImg.data[off + 3] = 255;
 
-      const rByte = Math.round((0.84 + (rand() - 0.5) * 0.1) * 255);
+      // Dry matte wheat dough roughness (~0.90 - 0.97)
+      const rByte = Math.round((0.90 + toast * 0.04 + flourDust * 0.03 + (rand() - 0.5) * 0.025) * 255);
       rImg.data[off] = rByte;
       rImg.data[off + 1] = rByte;
       rImg.data[off + 2] = rByte;
@@ -412,14 +464,14 @@ export function createAttaDoughMaps(size: number, maxAniso: number): StandardPbr
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(6, 1);
+  map.repeat.set(8, 1);
   map.anisotropy = maxAniso;
 
   const roughnessMap = new THREE.CanvasTexture(rCanvas);
   roughnessMap.colorSpace = THREE.NoColorSpace;
   roughnessMap.wrapS = THREE.RepeatWrapping;
   roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(6, 1);
+  roughnessMap.repeat.set(8, 1);
   roughnessMap.anisotropy = maxAniso;
 
   return {
@@ -529,10 +581,12 @@ export function createDarkWoodTableMaps(size: number, maxAniso: number): Standar
 
 export interface HerbCutoutMaps {
   mintMap: THREE.CanvasTexture;
+  mintNormalMap: THREE.DataTexture;
   corianderMap: THREE.CanvasTexture;
   bayLeafMap: THREE.CanvasTexture;
   cinnamonMap: THREE.CanvasTexture;
   cardamomMap: THREE.CanvasTexture;
+  biristaMap: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -573,14 +627,14 @@ export function createHerbAndSpiceTextures(maxAniso: number): HerbCutoutMaps {
     }
     ctx.closePath();
     const grad = ctx.createLinearGradient(0, s, 0, 0);
-    grad.addColorStop(0, '#1e5b27');
-    grad.addColorStop(0.5, '#2b7d37');
-    grad.addColorStop(1, '#3ea048');
+    grad.addColorStop(0, '#163519');
+    grad.addColorStop(0.5, '#214d24');
+    grad.addColorStop(1, '#2f6530');
     ctx.fillStyle = grad;
     ctx.fill();
 
     // Central midrib & pinnate veins
-    ctx.strokeStyle = 'rgba(155, 224, 145, 0.55)';
+    ctx.strokeStyle = 'rgba(110, 152, 92, 0.48)';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(s * 0.5, s * 0.93);
@@ -588,7 +642,7 @@ export function createHerbAndSpiceTextures(maxAniso: number): HerbCutoutMaps {
     ctx.stroke();
 
     ctx.lineWidth = 1.6;
-    ctx.strokeStyle = 'rgba(130, 206, 122, 0.44)';
+    ctx.strokeStyle = 'rgba(92, 134, 78, 0.36)';
     for (let i = 1; i <= 7; i++) {
       const y = s * (0.86 - i * 0.1);
       const span = Math.sin((i / 8) * Math.PI) * s * 0.24;
@@ -642,10 +696,10 @@ export function createHerbAndSpiceTextures(maxAniso: number): HerbCutoutMaps {
         else ctx.lineTo(px, py);
       }
       ctx.closePath();
-      ctx.fillStyle = '#3d9941';
+      ctx.fillStyle = '#2d5c2a';
       ctx.fill();
-      ctx.strokeStyle = '#73cb68';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#538646';
+      ctx.lineWidth = 1.4;
       ctx.stroke();
       ctx.restore();
     };
@@ -764,24 +818,77 @@ export function createHerbAndSpiceTextures(maxAniso: number): HerbCutoutMaps {
     return tex;
   };
 
+  // 6. Pinnate leaf vein normal map for mint & coriander
+  const drawMintNormal = (): THREE.DataTexture => {
+    const s = 256;
+    const h = new Float32Array(s * s);
+    for (let y = 0; y < s; y++) {
+      const ny = y / s;
+      for (let x = 0; x < s; x++) {
+        const nx = (x / s - 0.5) * 2;
+        const midrib = Math.exp(-Math.pow(nx * 24, 2)) * (1 - ny * 0.45) * 0.65;
+        const vCoord = ny * 7.5 - Math.abs(nx) * 2.2;
+        const vein = Math.pow(Math.max(0, Math.cos(vCoord * Math.PI * 2)), 10) * (1 - Math.min(1, Math.abs(nx))) * 0.34;
+        const pillow = Math.sin(vCoord * Math.PI * 2) * 0.08 * (1 - Math.min(1, Math.abs(nx)));
+        h[y * s + x] = -midrib - vein + pillow;
+      }
+    }
+    return heightFieldToNormalMap(h, s, s, 2.2, false, false, maxAniso);
+  };
+
+  // 7. Flattened crispy golden-brown Birista ribbon texture (#c98a2c center, crisp dark edge)
+  const drawBirista = (): THREE.CanvasTexture => {
+    const w = 128;
+    const h = 64;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d')!;
+    const rand = createPrng(2219);
+    for (let y = 0; y < h; y++) {
+      const v = Math.abs(y / h - 0.5) * 2; // 0 center .. 1 edge
+      const crisp = Math.pow(v, 1.8);
+      for (let x = 0; x < w; x++) {
+        const u = x / w;
+        const tipChar = Math.pow(Math.abs(u - 0.5) * 2, 2.4);
+        const char = Math.min(1, crisp * 0.78 + tipChar * 0.45 + Math.sin(u * 24 + v * 4) * 0.08);
+        const r = Math.round((201 * (1 - char) + 74 * char) + (rand() - 0.5) * 10);
+        const g = Math.round((138 * (1 - char) + 34 * char) + (rand() - 0.5) * 8);
+        const b = Math.round((44 * (1 - char) + 10 * char) + (rand() - 0.5) * 5);
+        ctx.fillStyle = `rgb(${Math.max(0, Math.min(255, r))},${Math.max(0, Math.min(255, g))},${Math.max(0, Math.min(255, b))})`;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAniso;
+    return tex;
+  };
+
   const mintMap = drawMint();
+  const mintNormalMap = drawMintNormal();
   const corianderMap = drawCoriander();
   const bayLeafMap = drawBayLeaf();
   const cinnamonMap = drawCinnamon();
   const cardamomMap = drawCardamom();
+  const biristaMap = drawBirista();
 
   return {
     mintMap,
+    mintNormalMap,
     corianderMap,
     bayLeafMap,
     cinnamonMap,
     cardamomMap,
+    biristaMap,
     dispose: () => {
       mintMap.dispose();
+      mintNormalMap.dispose();
       corianderMap.dispose();
       bayLeafMap.dispose();
       cinnamonMap.dispose();
       cardamomMap.dispose();
+      biristaMap.dispose();
     },
   };
 }
@@ -882,7 +989,7 @@ export function createCookedRiceBedMaps(size: number, maxAniso: number): Standar
 }
 
 /**
- * Soft wispy organic curl steam sprite (no circular polka-dot edges).
+ * Soft noise-eroded billowing steam sprite with zero quad edge clipping.
  */
 export function createDumSteamTexture(): THREE.CanvasTexture {
   const s = 256;
@@ -890,29 +997,54 @@ export function createDumSteamTexture(): THREE.CanvasTexture {
   c.width = s;
   c.height = s;
   const ctx = c.getContext('2d')!;
-  ctx.clearRect(0, 0, s, s);
+  const img = ctx.createImageData(s, s);
 
-  const wisp = (cx: number, cy: number, rx: number, ry: number, alpha: number, rot: number) => {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(rot);
-    ctx.scale(1, ry / rx);
-    const g = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
-    g.addColorStop(0, `rgba(255, 250, 242, ${alpha})`);
-    g.addColorStop(0.5, `rgba(248, 238, 224, ${alpha * 0.52})`);
-    g.addColorStop(1, 'rgba(248, 238, 224, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, rx, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+  const hash2 = (x: number, y: number): number => {
+    const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const noise2 = (x: number, y: number): number => {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const u = fx * fx * (3 - 2 * fx);
+    const v = fy * fy * (3 - 2 * fy);
+    const a = hash2(ix, iy);
+    const b = hash2(ix + 1, iy);
+    const d = hash2(ix, iy + 1);
+    const e = hash2(ix + 1, iy + 1);
+    return a + (b - a) * u + (d - a) * v + (a - b - d + e) * u * v;
+  };
+  const fbm = (x: number, y: number): number => {
+    let val = 0;
+    let amp = 0.5;
+    let freq = 1;
+    for (let i = 0; i < 4; i++) {
+      val += amp * noise2(x * freq, y * freq);
+      freq *= 2.02;
+      amp *= 0.5;
+    }
+    return val;
   };
 
-  wisp(s * 0.50, s * 0.54, 54, 102, 0.36, 0.16);
-  wisp(s * 0.40, s * 0.44, 40, 82, 0.28, -0.26);
-  wisp(s * 0.60, s * 0.42, 36, 76, 0.25, 0.30);
-  wisp(s * 0.48, s * 0.28, 44, 58, 0.22, -0.10);
-  wisp(s * 0.52, s * 0.68, 42, 54, 0.22, 0.08);
+  for (let py = 0; py < s; py++) {
+    const ny = (py / s - 0.5) * 2;
+    for (let px = 0; px < s; px++) {
+      const nx = (px / s - 0.5) * 2;
+      const dist = Math.hypot(nx * 1.08, ny * 0.96);
+      const radial = Math.max(0, 1 - dist);
+      const mask = radial * radial * (3 - 2 * radial);
+      const n = fbm(px * 0.024 + 5.2, py * 0.024 + 2.8);
+      const alpha = Math.max(0, Math.min(1, mask * (n * 1.38 - 0.14)));
+      const off = (py * s + px) * 4;
+      img.data[off] = 255;
+      img.data[off + 1] = 247;
+      img.data[off + 2] = 236;
+      img.data[off + 3] = Math.round(alpha * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

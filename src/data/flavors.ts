@@ -9,7 +9,8 @@ export type FlavorId =
   | 'campaOrange'
   | 'coffee'
   | 'biriyani'
-  | 'bengali';
+  | 'bengali'
+  | 'momos';
 
 export type FlavorCategory = 'all' | 'drinks' | 'biryani';
 
@@ -39,6 +40,7 @@ export interface FlavorConfig {
   anatomyCallouts: AnatomyCalloutSpec[];
   ingredients: Array<{ name: string; detail: string; amount: string }>;
   tasteProfile: Array<{ label: string; score: number }>;
+  isVeg?: boolean;
 }
 
 export const FLAVOR_ORDER: readonly FlavorId[] = [
@@ -51,6 +53,7 @@ export const FLAVOR_ORDER: readonly FlavorId[] = [
   'coffee',
   'biriyani',
   'bengali',
+  'momos',
 ] as const;
 
 export const FLAVORS: Record<FlavorId, FlavorConfig> = {
@@ -763,6 +766,96 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
         side: 'left',
         localAnchor: [-0.62, 0.12, 0.36],
         explodeLiftY: 0.28,
+      },
+    ],
+  },
+  momos: {
+    id: 'momos',
+    category: 'biryani',
+    name: 'Veg Steamed Momos',
+    shortNote: 'Bamboo Steamed · Veg',
+    tagline: 'Hand-Pleated Vegetable Dumplings & Chili Chutney',
+    price: 140,
+    volumeLabel: '6 pcs',
+    berryLabel: 'Cabbage, Carrot, Spring Onion & Chili Dip',
+    heroLines: ['Veg Steamed', 'Momos'],
+    heroDescription:
+      'Soft pleated vegetable dumplings steamed in a woven bamboo basket over crisp lettuce leaves, served hot with glossy dark-red chili chutney.',
+    sideLines: ['Freshly', 'Steamed'],
+    packSizes: [1, 2, 4, 6],
+    bgInner: '#5d4438',
+    bgMid: '#2a1f1a',
+    bgOuter: '#120d0b',
+    fogHex: 0x1e1511,
+    canPrimaryHex: '#b88b52',
+    canSecondaryHex: '#6a4824',
+    canAccentHex: '#c83e2b',
+    isVeg: true,
+    notes: [
+      '6 pcs · Served hot from a two-tier bamboo steamer',
+      'Hand-pleated store-bought wrapper dough dusted with black pepper',
+      'Savory cabbage, carrot, spring onion & ginger-garlic veg filling',
+    ],
+    ingredients: [
+      {
+        name: 'Shredded Cabbage & Carrot',
+        detail: 'Finely chopped crisp cabbage and sweet carrot squeezed dry for clean bite',
+        amount: '115g',
+      },
+      {
+        name: 'Spring Onion & Ginger-Garlic',
+        detail: 'Fresh chopped scallions sautéed lightly with minced ginger and garlic',
+        amount: '32g',
+      },
+      {
+        name: 'Store-Bought Wrapper Dough',
+        detail: 'Thin wheat momo sheets hand-pleated into crescent seals with light pepper',
+        amount: '6 pcs',
+      },
+      {
+        name: 'Red Chili Chutney & Lettuce Bed',
+        detail: 'Glossy dark-red chili-garlic dip alongside crisp steamed lettuce leaves',
+        amount: '45g',
+      },
+    ],
+    tasteProfile: [
+      { label: 'Wrapper Softness', score: 94 },
+      { label: 'Veg Crunch', score: 91 },
+      { label: 'Chili Heat', score: 86 },
+      { label: 'Garlic Aroma', score: 90 },
+    ],
+    anatomyCallouts: [
+      {
+        id: 'pleated-wrapper',
+        label: 'Pleated Wrapper',
+        detail: 'Hand-pinched seam · 6 pcs',
+        side: 'right',
+        localAnchor: [0.34, 0.24, 0.14],
+        explodeLiftY: 0.62,
+      },
+      {
+        id: 'veg-filling',
+        label: 'Veg Filling',
+        detail: 'Cabbage, carrot & ginger-garlic',
+        side: 'left',
+        localAnchor: [-0.28, 0.12, 0.24],
+        explodeLiftY: 0.42,
+      },
+      {
+        id: 'lettuce-bed',
+        label: 'Lettuce Bed',
+        detail: 'Steamed crisp green leaves',
+        side: 'right',
+        localAnchor: [0.56, -0.02, 0.22],
+        explodeLiftY: 0.18,
+      },
+      {
+        id: 'bamboo-basket',
+        label: 'Bamboo Basket',
+        detail: 'Woven two-tier steamer',
+        side: 'left',
+        localAnchor: [-0.72, -0.22, 0.26],
+        explodeLiftY: -0.20,
       },
     ],
   },

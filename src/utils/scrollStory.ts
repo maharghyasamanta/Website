@@ -152,7 +152,7 @@ export function computeStoryViewportFraming(
     return DESKTOP_STORY_FRAMING;
   }
 
-  const isWideDish = flavorId === 'biriyani' || flavorId === 'bengali';
+  const isWideDish = flavorId === 'biriyani' || flavorId === 'bengali' || flavorId === 'momos';
 
   if (viewportWidth < 640) {
     return {

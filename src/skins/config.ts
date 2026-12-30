@@ -41,6 +41,12 @@ export const BIRIYANI_FLAVOR_ID = 'biriyani';
 /** Equippable HOLO skin id for Chicken Biriyani */
 export const DUM_REVEAL_SKIN_ID = 'biryani-dum-reveal';
 
+/** Target flavor id for Veg Steamed Momos read verbatim from src/data/flavors.ts */
+export const MOMOS_FLAVOR_ID = 'momos';
+
+/** Equippable HOLO skin id for Veg Steamed Momos */
+export const BAMBOO_UNVEIL_SKIN_ID = 'momos-bamboo-unveil';
+
 /** Physical height of the 350 ml aluminum beverage can in meters. */
 export const CAN_PHYSICAL_HEIGHT_M = 0.122;
 

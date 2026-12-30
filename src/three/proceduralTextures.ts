@@ -1929,13 +1929,15 @@ export function createCardamomHuskMaps(maxAnisotropy: number = 4): {
 }
 
 /**
- * Generates seamless hammered-copper patina albedo, bump, and roughness maps
- * with realistic warm rose-copper body and soot-kissed lower base patina.
+ * Generates seamless hand-hammered antique copper albedo (#b87333), bump, normal, and
+ * roughness (0.22-0.50) maps with fine planished hammer facets, faint smudge variation,
+ * and darker patina near base crevices. No honeycomb Voronoi patterns.
  */
 export function createCopperHammeredMaps(maxAnisotropy: number = 4): {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
+  normalMap: THREE.DataTexture;
 } {
   const w = 512;
   const h = 256;
@@ -1960,110 +1962,125 @@ export function createCopperHammeredMaps(maxAnisotropy: number = 4): {
     return seed / 4294967296;
   };
 
-  // Dense artisan Voronoi hammered copper dimples (authentic weathered kadai patina)
-  const cellsX = 30;
-  const cellsY = 16;
-  const cellPxX = new Float32Array(cellsX * cellsY);
-  const cellPxY = new Float32Array(cellsX * cellsY);
-  const cellTint = new Float32Array(cellsX * cellsY);
-  for (let cy = 0; cy < cellsY; cy++) {
-    for (let cx = 0; cx < cellsX; cx++) {
-      const idx = cy * cellsX + cx;
-      const stagger = (cy % 2) * 0.5;
-      cellPxX[idx] = (cx + stagger + 0.14 + rand() * 0.72) * (w / cellsX);
-      cellPxY[idx] = (cy + 0.14 + rand() * 0.72) * (h / cellsY);
-      cellTint[idx] = (rand() - 0.5) * 0.18;
+  // Overlapping shallow hand-struck planished hammer facets (fine, organic, zero honeycomb)
+  const heights = new Float32Array(w * h);
+  const wear = new Float32Array(w * h);
+  const dentCount = 1900;
+  for (let i = 0; i < dentCount; i++) {
+    const cx = rand() * w;
+    const cy = rand() * h;
+    const rx = 4.2 + rand() * 5.6;
+    const ry = rx * (0.72 + rand() * 0.48);
+    const depth = 0.08 + rand() * 0.14;
+    const rot = rand() * Math.PI;
+    const cosR = Math.cos(rot);
+    const sinR = Math.sin(rot);
+
+    const minX = Math.floor(cx - rx - 1);
+    const maxX = Math.ceil(cx + rx + 1);
+    const minY = Math.max(0, Math.floor(cy - ry - 1));
+    const maxY = Math.min(h - 1, Math.ceil(cy + ry + 1));
+
+    for (let py = minY; py <= maxY; py++) {
+      const dy = py - cy;
+      for (let px = minX; px <= maxX; px++) {
+        const wx = ((px % w) + w) % w;
+        const dx = px - cx;
+        const lx = (dx * cosR + dy * sinR) / rx;
+        const ly = (-dx * sinR + dy * cosR) / ry;
+        const r2 = lx * lx + ly * ly;
+        if (r2 < 1.0) {
+          const bowl = Math.pow(1 - r2, 1.9) * depth;
+          const idx = py * w + wx;
+          heights[idx] -= bowl;
+          wear[idx] = Math.min(1, wear[idx] + bowl * 1.4);
+        }
+      }
+    }
+  }
+
+  // Fine lathe spinning lines + micro brush
+  for (let py = 0; py < h; py++) {
+    const spin = Math.sin(py * 1.1) * 0.008 + Math.cos(py * 3.4) * 0.005;
+    for (let px = 0; px < w; px++) {
+      const idx = py * w + px;
+      heights[idx] += spin + (rand() - 0.5) * 0.006;
+    }
+  }
+
+  // Bake tangent-space normalMap from fine hammer height field
+  const normData = new Uint8Array(w * h * 4);
+  const strength = 1.15;
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      const xL = (px - 1 + w) % w;
+      const xR = (px + 1) % w;
+      const yU = Math.max(0, py - 1);
+      const yD = Math.min(h - 1, py + 1);
+      const dx = (heights[py * w + xR] - heights[py * w + xL]) * strength;
+      const dy = (heights[yD * w + px] - heights[yU * w + px]) * strength;
+      const nx = -dx;
+      const ny = dy;
+      const nz = 1.0;
+      const inv = 1 / Math.hypot(nx, ny, nz);
+      const off = (py * w + px) * 4;
+      normData[off] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+      normData[off + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+      normData[off + 2] = Math.round((nz * inv * 0.5 + 0.5) * 255);
+      normData[off + 3] = 255;
     }
   }
 
   const aImg = aCtx.createImageData(w, h);
   const bImg = bCtx.createImageData(w, h);
   const rImg = rCtx.createImageData(w, h);
-  const cellW = w / cellsX;
-  const cellH = h / cellsY;
 
+  // Target desaturated antique copper centered around #b87333 (184, 115, 51)
   for (let py = 0; py < h; py++) {
     const vFromBottom = 1 - py / h;
-    let baseR: number;
-    let baseG: number;
-    let baseB: number;
-    // Authentic antique warm bronze-copper (rich aged patina, darker fire-kissed base)
-    if (vFromBottom < 0.22) {
-      const t = vFromBottom / 0.22;
-      baseR = 48 + t * (126 - 48);
-      baseG = 26 + t * (66 - 26);
-      baseB = 16 + t * (36 - 16);
-    } else if (vFromBottom < 0.62) {
-      const t = (vFromBottom - 0.22) / 0.4;
-      baseR = 126 + t * (186 - 126);
-      baseG = 66 + t * (104 - 66);
-      baseB = 36 + t * (58 - 36);
-    } else {
-      const t = (vFromBottom - 0.62) / 0.38;
-      baseR = 186 + t * (198 - 186);
-      baseG = 104 + t * (118 - 104);
-      baseB = 58 + t * (70 - 58);
-    }
-
-    const latheNoise = Math.sin(py * 2.6) * 2.4 + Math.cos(py * 5.8) * 1.6;
-    const gx = Math.floor(py / cellH);
+    // Darker tarnished patina near lower hearth base and faint crevice darkening near top rim fold
+    const baseSoot = vFromBottom < 0.24 ? Math.pow(1 - vFromBottom / 0.24, 1.55) : 0;
+    const rimCrevice = vFromBottom > 0.89 ? (vFromBottom - 0.89) / 0.11 : 0;
+    const tarnish = Math.min(0.65, baseSoot * 0.58 + rimCrevice * 0.24);
 
     for (let px = 0; px < w; px++) {
-      const colCell = Math.floor(px / cellW);
-      let d1 = 1e9;
-      let d2 = 1e9;
-      let bestTint = 0;
+      const idx = py * w + px;
+      const u = px / w;
+      const d = wear[idx];
+      const off = idx * 4;
 
-      for (let oy = -1; oy <= 1; oy++) {
-        const ncy = gx + oy;
-        if (ncy < 0 || ncy >= cellsY) continue;
-        for (let ox = -1; ox <= 1; ox++) {
-          const ncx = (colCell + ox + cellsX) % cellsX;
-          const idx = ncy * cellsX + ncx;
-          let dx = px - cellPxX[idx];
-          if (dx > w * 0.5) dx -= w;
-          else if (dx < -w * 0.5) dx += w;
-          const dy = py - cellPxY[idx];
-          const dist = Math.hypot(dx, dy * 1.08);
-          if (dist < d1) {
-            d2 = d1;
-            d1 = dist;
-            bestTint = cellTint[idx];
-          } else if (dist < d2) {
-            d2 = dist;
-          }
-        }
-      }
+      // Faint low-frequency hand-smudge & oil patina variation
+      const smudge =
+        Math.sin(u * Math.PI * 2 * 3.0 + Math.cos(vFromBottom * 9.0) * 1.1) * 0.5 +
+        Math.cos(u * Math.PI * 2 * 7.0 - vFromBottom * 12.0) * 0.35 +
+        Math.sin(vFromBottom * 18.0 + u * Math.PI * 2 * 2.0) * 0.15;
 
-      const normDist = Math.min(1, d1 / (cellW * 0.68));
-      const edgeProx = Math.max(0, 1 - (d2 - d1) / 2.6);
-      // Concave scooped hammer-strike dimples with burnished bright ridges
-      const bumpVal = Math.max(
-        18,
-        Math.min(252, Math.round(42 + Math.pow(normDist, 1.65) * 158 + edgeProx * 52))
-      );
+      // Slightly desaturated warm antique copper (#b87333 base)
+      const heatTone = 0.94 + d * 0.08 + smudge * 0.04;
+      const baseR = (184 * (1 - tarnish) + 92 * tarnish) * heatTone;
+      const baseG = (116 * (1 - tarnish) + 60 * tarnish) * heatTone;
+      const baseB = (62 * (1 - tarnish) + 38 * tarnish) * heatTone;
 
-      // Dark oxidized center pocket, bright warm copper facet ridges
-      const heatTone = 0.88 + bestTint + edgeProx * 0.16 + normDist * 0.12 - (1 - normDist) * 0.16;
-      const off = (py * w + px) * 4;
-      aImg.data[off] = Math.max(0, Math.min(255, Math.round(baseR * heatTone + latheNoise)));
-      aImg.data[off + 1] = Math.max(0, Math.min(255, Math.round(baseG * heatTone + latheNoise * 0.58)));
-      aImg.data[off + 2] = Math.max(0, Math.min(255, Math.round(baseB * heatTone + latheNoise * 0.34)));
+      aImg.data[off] = Math.max(0, Math.min(255, Math.round(baseR + (rand() - 0.5) * 3)));
+      aImg.data[off + 1] = Math.max(0, Math.min(255, Math.round(baseG + (rand() - 0.5) * 2)));
+      aImg.data[off + 2] = Math.max(0, Math.min(255, Math.round(baseB + (rand() - 0.5) * 2)));
       aImg.data[off + 3] = 255;
 
+      const bumpVal = Math.max(0, Math.min(255, Math.round(128 + heights[idx] * 280)));
       bImg.data[off] = bumpVal;
       bImg.data[off + 1] = bumpVal;
       bImg.data[off + 2] = bumpVal;
       bImg.data[off + 3] = 255;
 
-      const baseRough = vFromBottom < 0.24 ? 192 - (vFromBottom / 0.24) * 78 : 114;
-      const roughVal = Math.max(
-        64,
-        Math.min(232, Math.round(baseRough + (1 - normDist) * 28 - edgeProx * 26 + bestTint * 48))
+      // Remap roughness strictly into 0.22..0.50 (56..128) with smudge variation & patina
+      const roughNorm = Math.max(
+        0.22,
+        Math.min(0.50, 0.30 + d * 0.05 + smudge * 0.05 + tarnish * 0.14 + (rand() - 0.5) * 0.015)
       );
-      rImg.data[off] = roughVal;
-      rImg.data[off + 1] = roughVal;
-      rImg.data[off + 2] = roughVal;
+      const roughByte = Math.round(roughNorm * 255);
+      rImg.data[off] = roughByte;
+      rImg.data[off + 1] = roughByte;
+      rImg.data[off + 2] = roughByte;
       rImg.data[off + 3] = 255;
     }
   }
@@ -2080,21 +2097,35 @@ export function createCopperHammeredMaps(maxAnisotropy: number = 4): {
   map.anisotropy = maxAnisotropy;
 
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.colorSpace = THREE.NoColorSpace;
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.ClampToEdgeWrapping;
   bumpMap.repeat.set(2, 1);
   bumpMap.anisotropy = maxAnisotropy;
 
   const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
   roughnessMap.wrapS = THREE.RepeatWrapping;
   roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
   roughnessMap.repeat.set(2, 1);
+  roughnessMap.anisotropy = maxAnisotropy;
 
-  return { map, bumpMap, roughnessMap };
+  const normalMap = new THREE.DataTexture(normData, w, h, THREE.RGBAFormat);
+  normalMap.colorSpace = THREE.NoColorSpace;
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.ClampToEdgeWrapping;
+  normalMap.repeat.set(2, 1);
+  normalMap.magFilter = THREE.LinearFilter;
+  normalMap.minFilter = THREE.LinearMipmapLinearFilter;
+  normalMap.generateMipmaps = true;
+  normalMap.anisotropy = maxAnisotropy;
+  normalMap.needsUpdate = true;
+
+  return { map, bumpMap, roughnessMap, normalMap };
 }
 
 /**
- * Generates a soft organic radial steam/vapor puff sprite for rising Dum Biriyani aroma.
+ * Generates a soft noise-eroded billowing steam/vapor puff sprite with strictly zero edge clipping.
  */
 export function createSteamPuffTexture(): THREE.CanvasTexture {
   const size = 256;
@@ -2102,50 +2133,54 @@ export function createSteamPuffTexture(): THREE.CanvasTexture {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
 
-  ctx.clearRect(0, 0, size, size);
-
-  // Wispy multi-strand curling aromatic steam tendrils (never round flat polka-dots)
-  const drawWisp = (cx: number, cy: number, rx: number, ry: number, alpha: number, rot: number) => {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(rot);
-    ctx.scale(1, ry / rx);
-    const g = ctx.createRadialGradient(0, 0, rx * 0.06, 0, 0, rx);
-    g.addColorStop(0, `rgba(255, 248, 236, ${alpha})`);
-    g.addColorStop(0.45, `rgba(246, 234, 214, ${alpha * 0.45})`);
-    g.addColorStop(1, 'rgba(246, 234, 214, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, rx, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+  const hash2 = (x: number, y: number): number => {
+    const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  const noise2 = (x: number, y: number): number => {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const u = fx * fx * (3 - 2 * fx);
+    const v = fy * fy * (3 - 2 * fy);
+    const a = hash2(ix, iy);
+    const b = hash2(ix + 1, iy);
+    const c = hash2(ix, iy + 1);
+    const d = hash2(ix + 1, iy + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  const fbm = (x: number, y: number): number => {
+    let val = 0;
+    let amp = 0.5;
+    let freq = 1;
+    for (let i = 0; i < 4; i++) {
+      val += amp * noise2(x * freq, y * freq);
+      freq *= 2.02;
+      amp *= 0.5;
+    }
+    return val;
   };
 
-  drawWisp(size * 0.5, size * 0.56, 36, 98, 0.24, 0.14);
-  drawWisp(size * 0.42, size * 0.44, 28, 76, 0.18, -0.22);
-  drawWisp(size * 0.58, size * 0.4, 24, 68, 0.16, 0.28);
-  drawWisp(size * 0.48, size * 0.28, 32, 54, 0.14, -0.08);
-  drawWisp(size * 0.52, size * 0.72, 34, 48, 0.16, 0.06);
-
-  // Delicate curved bright curling steam filament strokes
-  ctx.save();
-  ctx.filter = 'blur(7px)';
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(255, 250, 240, 0.36)';
-  ctx.lineWidth = 10;
-  ctx.beginPath();
-  ctx.moveTo(size * 0.48, size * 0.9);
-  ctx.bezierCurveTo(size * 0.32, size * 0.64, size * 0.66, size * 0.44, size * 0.46, size * 0.14);
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(255, 246, 232, 0.26)';
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.moveTo(size * 0.56, size * 0.86);
-  ctx.bezierCurveTo(size * 0.68, size * 0.58, size * 0.38, size * 0.38, size * 0.55, size * 0.12);
-  ctx.stroke();
-  ctx.restore();
+  for (let py = 0; py < size; py++) {
+    const ny = (py / size - 0.5) * 2;
+    for (let px = 0; px < size; px++) {
+      const nx = (px / size - 0.5) * 2;
+      const dist = Math.hypot(nx * 1.06, ny * 0.96);
+      const radial = Math.max(0, 1 - dist);
+      const mask = radial * radial * (3 - 2 * radial);
+      const n = fbm(px * 0.022 + 3.1, py * 0.022 + 7.4);
+      const alpha = Math.max(0, Math.min(1, mask * (n * 1.35 - 0.12)));
+      const off = (py * size + px) * 4;
+      img.data[off] = 255;
+      img.data[off + 1] = 247;
+      img.data[off + 2] = 236;
+      img.data[off + 3] = Math.round(alpha * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -3071,7 +3106,7 @@ export function createColaFoamBandTexture(): THREE.CanvasTexture {
  * so cards have zero external URL dependencies.
  */
 export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
-  const isBiryani = flavor === 'biriyani' || flavor === 'bengali';
+  const isBiryani = flavor === 'biriyani' || flavor === 'bengali' || flavor === 'momos';
   const canvas = document.createElement('canvas');
   canvas.width = isBiryani ? 280 : 220;
   canvas.height = isBiryani ? 200 : 260;
@@ -3610,6 +3645,31 @@ export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
     ctx.font = 'bold 8px Manrope, sans-serif';
     ctx.fillText('COPPER HANDI DUM', cx, 160);
 
+    return canvas.toDataURL('image/png');
+  }
+
+  if (flavor === 'momos') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 2, 160, 88, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#b98952';
+    ctx.beginPath();
+    ctx.roundRect(cx - 72, 92, 144, 62, 12);
+    ctx.fill();
+    ctx.fillStyle = '#4e8a26';
+    ctx.beginPath();
+    ctx.ellipse(cx, 94, 64, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+      ctx.fillStyle = '#dfd0b4';
+      ctx.beginPath();
+      ctx.ellipse(cx + Math.cos(a) * 28, 92 + Math.sin(a) * 10, 18, 10, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
     return canvas.toDataURL('image/png');
   }
 
@@ -5166,3 +5226,620 @@ export function createCoffeeFlowerPetalMaps(maxAnisotropy: number = 4): {
 
   return { map, bumpMap };
 }
+
+export interface MomosPbrTexturePack {
+  bambooWall: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture };
+  bambooLid: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture };
+  momoDough: { map: THREE.CanvasTexture; normalMap: THREE.DataTexture; roughnessMap: THREE.CanvasTexture };
+  lettuce: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture };
+  chiliDip: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture };
+  chopstick: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture };
+  slate: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture };
+  dispose: () => void;
+}
+
+function momosPrng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/**
+ * Generates honey-tan woven bamboo steamer maps, pleated pepper-flecked momo dough maps,
+ * crisp lettuce leaf maps, glossy dark-red chili chutney, chopsticks, and dark slate table maps.
+ */
+export function createMomosTexturePack(maxAnisotropy: number = 4): MomosPbrTexturePack {
+  const aniso = Math.min(8, Math.max(1, maxAnisotropy));
+
+  // 1. Bamboo steamer basket wall (two horizontal split-bamboo bands + binding stitch seam + fiber grain)
+  const makeBambooWall = () => {
+    const w = 512;
+    const h = 256;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d')!;
+    const b = document.createElement('canvas');
+    b.width = w;
+    b.height = h;
+    const bCtx = b.getContext('2d')!;
+    const r = document.createElement('canvas');
+    r.width = w;
+    r.height = h;
+    const rCtx = r.getContext('2d')!;
+    const rand = momosPrng(4011);
+
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0.0, '#b5844a');
+    grad.addColorStop(0.08, '#cca064');
+    grad.addColorStop(0.47, '#bd8b50');
+    grad.addColorStop(0.50, '#784e24'); // double-band overlap crease
+    grad.addColorStop(0.54, '#cfa368');
+    grad.addColorStop(0.92, '#be8d52');
+    grad.addColorStop(1.0, '#8d6232');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, w, h);
+    rCtx.fillStyle = '#b4b4b4';
+    rCtx.fillRect(0, 0, w, h);
+
+    // Fine horizontal bamboo vascular fibers
+    for (let y = 0; y < h; y++) {
+      const bandSeam = Math.exp(-Math.pow((y - h * 0.5) / 4.2, 2));
+      const stripe = (rand() - 0.5) * 18 + Math.sin(y * 0.42) * 5;
+      if (stripe > 0) {
+        ctx.fillStyle = `rgba(242, 214, 158, ${Math.min(0.24, stripe * 0.012)})`;
+      } else {
+        ctx.fillStyle = `rgba(88, 52, 20, ${Math.min(0.26, -stripe * 0.012 + bandSeam * 0.45)})`;
+      }
+      ctx.fillRect(0, y, w, 1);
+
+      const bv = Math.max(20, Math.min(240, Math.round(128 + stripe * 2.1 - bandSeam * 90)));
+      bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bCtx.fillRect(0, y, w, 1);
+
+      const rv = Math.max(130, Math.min(220, Math.round(176 - stripe * 1.1 + bandSeam * 35)));
+      rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rCtx.fillRect(0, y, w, 1);
+    }
+
+    // Subtle organic wood flecks & vertical bamboo node streaks
+    for (let i = 0; i < 480; i++) {
+      const fx = rand() * w;
+      const fy = rand() * h;
+      const fw = 6 + rand() * 34;
+      ctx.fillStyle = rand() > 0.45 ? 'rgba(92, 54, 22, 0.14)' : 'rgba(245, 220, 175, 0.12)';
+      ctx.fillRect(fx, fy, fw, 1 + rand() * 1.4);
+    }
+
+    // Vertical woven bamboo staple stitch at front seam (matches product photo)
+    const stitchX = w * 0.5;
+    ctx.strokeStyle = '#6f4720';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(stitchX, h * 0.56);
+    ctx.lineTo(stitchX, h * 0.78);
+    ctx.stroke();
+    ctx.strokeStyle = '#e0b97e';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(stitchX - 1.2, h * 0.57);
+    ctx.lineTo(stitchX - 1.2, h * 0.77);
+    ctx.stroke();
+    bCtx.fillStyle = '#e6e6e6';
+    bCtx.fillRect(stitchX - 2, h * 0.56, 4, h * 0.22);
+
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.ClampToEdgeWrapping;
+    map.anisotropy = aniso;
+    const bumpMap = new THREE.CanvasTexture(b);
+    bumpMap.wrapS = THREE.RepeatWrapping;
+    bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+    bumpMap.anisotropy = aniso;
+    const roughnessMap = new THREE.CanvasTexture(r);
+    roughnessMap.colorSpace = THREE.NoColorSpace;
+    roughnessMap.wrapS = THREE.RepeatWrapping;
+    roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
+    roughnessMap.anisotropy = aniso;
+    return { map, bumpMap, roughnessMap };
+  };
+
+  // 2. Woven criss-cross bamboo lid top
+  const makeBambooLid = () => {
+    const s = 512;
+    const c = document.createElement('canvas');
+    c.width = s;
+    c.height = s;
+    const ctx = c.getContext('2d')!;
+    const b = document.createElement('canvas');
+    b.width = s;
+    b.height = s;
+    const bCtx = b.getContext('2d')!;
+    const r = document.createElement('canvas');
+    r.width = s;
+    r.height = s;
+    const rCtx = r.getContext('2d')!;
+    const rand = momosPrng(4099);
+
+    ctx.fillStyle = '#6f4822';
+    ctx.fillRect(0, 0, s, s);
+    bCtx.fillStyle = '#303030';
+    bCtx.fillRect(0, 0, s, s);
+    rCtx.fillStyle = '#cccccc';
+    rCtx.fillRect(0, 0, s, s);
+
+    const step = 32;
+    for (let gy = 0; gy < s / step; gy++) {
+      for (let gx = 0; gx < s / step; gx++) {
+        const horiz = (gx + gy) % 2 === 0;
+        const x = gx * step;
+        const y = gy * step;
+        const shade = (rand() - 0.5) * 20;
+        const cr = Math.min(255, Math.max(0, Math.round(198 + shade)));
+        const cg = Math.min(255, Math.max(0, Math.round(150 + shade * 0.8)));
+        const cb = Math.min(255, Math.max(0, Math.round(92 + shade * 0.5)));
+        const g = horiz
+          ? ctx.createLinearGradient(x, y, x, y + step)
+          : ctx.createLinearGradient(x, y, x + step, y);
+        g.addColorStop(0, `rgb(${Math.round(cr * 0.72)},${Math.round(cg * 0.72)},${Math.round(cb * 0.72)})`);
+        g.addColorStop(0.5, `rgb(${cr},${cg},${cb})`);
+        g.addColorStop(1, `rgb(${Math.round(cr * 0.68)},${Math.round(cg * 0.68)},${Math.round(cb * 0.68)})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(x + 1, y + 1, step - 2, step - 2);
+
+        bCtx.fillStyle = horiz ? '#c8c8c8' : '#a4a4a4';
+        bCtx.fillRect(x + 2, y + 2, step - 4, step - 4);
+        const rv = 158 + Math.round((rand() - 0.5) * 26);
+        rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+        rCtx.fillRect(x + 1, y + 1, step - 2, step - 2);
+      }
+    }
+
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = aniso;
+    const bumpMap = new THREE.CanvasTexture(b);
+    bumpMap.wrapS = THREE.RepeatWrapping;
+    bumpMap.wrapT = THREE.RepeatWrapping;
+    bumpMap.anisotropy = aniso;
+    const roughnessMap = new THREE.CanvasTexture(r);
+    roughnessMap.colorSpace = THREE.NoColorSpace;
+    roughnessMap.wrapS = THREE.RepeatWrapping;
+    roughnessMap.wrapT = THREE.RepeatWrapping;
+    roughnessMap.anisotropy = aniso;
+    return { map, bumpMap, roughnessMap };
+  };
+
+  // 3. Pale creamy steamed momo dough with pepper/herb speckles & pinched seam pleats normal map
+  const makeMomoDough = () => {
+    const s = 512;
+    const c = document.createElement('canvas');
+    c.width = s;
+    c.height = s;
+    const ctx = c.getContext('2d')!;
+    const r = document.createElement('canvas');
+    r.width = s;
+    r.height = s;
+    const rCtx = r.getContext('2d')!;
+    const heights = new Float32Array(s * s);
+    const rand = momosPrng(7741);
+
+    const aImg = ctx.createImageData(s, s);
+    const rImg = rCtx.createImageData(s, s);
+
+    for (let y = 0; y < s; y++) {
+      const v = y / s; // 0 bottom/belly -> 1 top seam crest
+      for (let x = 0; x < s; x++) {
+        const u = x / s; // 0 tip -> 1 plump tail along crescent
+        const distToSeam = Math.abs(v - 0.5) * 2; // 0 at top ridge seam, 1 at belly
+        const pleatBand = Math.exp(-Math.pow(distToSeam * 3.1, 2));
+        const pleatWave = Math.sin(u * Math.PI * 2 * 9.0 + distToSeam * 1.4);
+        const pleatH = pleatWave * pleatBand * 0.72;
+        const seamRidge = Math.exp(-Math.pow(distToSeam * 11.0, 2)) * 0.55;
+        const doughVar = Math.sin(u * 18 + Math.cos(v * 14) * 1.2) * 0.08 + (rand() - 0.5) * 0.06;
+        heights[y * s + x] = pleatH + seamRidge + doughVar;
+
+        // Warm creamy-beige steamed wrapper (#e4d3b5 belly, slight warm shadow lower, crisp cream ridge)
+        const baseR = 230 - distToSeam * 14 + seamRidge * 18 + pleatWave * pleatBand * 7;
+        const baseG = 212 - distToSeam * 16 + seamRidge * 14 + pleatWave * pleatBand * 5;
+        const baseB = 179 - distToSeam * 20 + seamRidge * 9 + pleatWave * pleatBand * 4;
+        const off = (y * s + x) * 4;
+        aImg.data[off] = Math.max(0, Math.min(255, Math.round(baseR + (rand() - 0.5) * 8)));
+        aImg.data[off + 1] = Math.max(0, Math.min(255, Math.round(baseG + (rand() - 0.5) * 7)));
+        aImg.data[off + 2] = Math.max(0, Math.min(255, Math.round(baseB + (rand() - 0.5) * 6)));
+        aImg.data[off + 3] = 255;
+
+        // Light moist steam sheen: roughness 0.42–0.58 (glossy curves, slightly softer in pleat creases)
+        const roughByte = Math.round((0.44 + (1 - Math.max(0, pleatWave)) * pleatBand * 0.14 + (rand() - 0.5) * 0.05) * 255);
+        rImg.data[off] = roughByte;
+        rImg.data[off + 1] = roughByte;
+        rImg.data[off + 2] = roughByte;
+        rImg.data[off + 3] = 255;
+      }
+    }
+    ctx.putImageData(aImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+
+    // Subtle dark cracked black-pepper & veg-herb flecks visible on/through the steamed wrapper (exact photo match!)
+    for (let i = 0; i < 420; i++) {
+      const px = rand() * s;
+      const py = rand() * s;
+      const pr = 0.7 + rand() * 1.9;
+      ctx.fillStyle =
+        rand() > 0.25
+          ? `rgba(48, 36, 26, ${0.38 + rand() * 0.42})`
+          : `rgba(74, 88, 44, ${0.32 + rand() * 0.30})`;
+      ctx.beginPath();
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Build normal map from pleat height field
+    const nData = new Uint8Array(s * s * 4);
+    const sample = (xx: number, yy: number) => heights[(((yy % s) + s) % s) * s + (((xx % s) + s) % s)];
+    for (let y = 0; y < s; y++) {
+      for (let x = 0; x < s; x++) {
+        const dx = (sample(x - 1, y) - sample(x + 1, y)) * 4.5;
+        const dy = (sample(x, y - 1) - sample(x, y + 1)) * 4.5;
+        const dz = 1;
+        const inv = 1 / Math.hypot(dx, dy, dz);
+        const off = (y * s + x) * 4;
+        nData[off] = Math.round((dx * inv * 0.5 + 0.5) * 255);
+        nData[off + 1] = Math.round((dy * inv * 0.5 + 0.5) * 255);
+        nData[off + 2] = Math.round((dz * inv * 0.5 + 0.5) * 255);
+        nData[off + 3] = 255;
+      }
+    }
+    const normalMap = new THREE.DataTexture(nData, s, s, THREE.RGBAFormat);
+    normalMap.colorSpace = THREE.NoColorSpace;
+    normalMap.wrapS = THREE.RepeatWrapping;
+    normalMap.wrapT = THREE.RepeatWrapping;
+    normalMap.generateMipmaps = true;
+    normalMap.minFilter = THREE.LinearMipmapLinearFilter;
+    normalMap.magFilter = THREE.LinearFilter;
+    normalMap.anisotropy = aniso;
+    normalMap.needsUpdate = true;
+
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = aniso;
+    const roughnessMap = new THREE.CanvasTexture(r);
+    roughnessMap.colorSpace = THREE.NoColorSpace;
+    roughnessMap.wrapS = THREE.RepeatWrapping;
+    roughnessMap.wrapT = THREE.RepeatWrapping;
+    roughnessMap.anisotropy = aniso;
+    return { map, normalMap, roughnessMap };
+  };
+
+  // 4. Crisp romaine lettuce leaf cutout with pale raised rib & veins
+  const makeLettuce = () => {
+    const s = 512;
+    const c = document.createElement('canvas');
+    c.width = s;
+    c.height = s;
+    const ctx = c.getContext('2d')!;
+    const b = document.createElement('canvas');
+    b.width = s;
+    b.height = s;
+    const bCtx = b.getContext('2d')!;
+    ctx.clearRect(0, 0, s, s);
+    bCtx.fillStyle = '#000000';
+    bCtx.fillRect(0, 0, s, s);
+
+    const traceLeaf = (target: CanvasRenderingContext2D) => {
+      target.beginPath();
+      target.moveTo(s * 0.5, s * 0.96);
+      for (let i = 0; i <= 24; i++) {
+        const t = i / 24;
+        const y = s * (0.94 - t * 0.86);
+        const w = Math.sin(Math.pow(t, 0.72) * Math.PI) * s * 0.36;
+        const ruffle = Math.sin(t * 28.0) * 14 * Math.sin(t * Math.PI);
+        target.lineTo(s * 0.5 + w + ruffle, y);
+      }
+      for (let i = 24; i >= 0; i--) {
+        const t = i / 24;
+        const y = s * (0.94 - t * 0.86);
+        const w = Math.sin(Math.pow(t, 0.72) * Math.PI) * s * 0.36;
+        const ruffle = Math.cos(t * 26.0) * 14 * Math.sin(t * Math.PI);
+        target.lineTo(s * 0.5 - w - ruffle, y);
+      }
+      target.closePath();
+    };
+
+    traceLeaf(ctx);
+    const lg = ctx.createLinearGradient(0, s, 0, 0);
+    lg.addColorStop(0.0, '#9fc458');
+    lg.addColorStop(0.28, '#6ca42c');
+    lg.addColorStop(0.68, '#3f7f1e');
+    lg.addColorStop(1.0, '#2d6215');
+    ctx.fillStyle = lg;
+    ctx.fill();
+
+    traceLeaf(bCtx);
+    bCtx.fillStyle = '#707070';
+    bCtx.fill();
+
+    // Subtle crinkled leaf mottle for realistic romaine variation
+    const lRand = momosPrng(6123);
+    ctx.save();
+    traceLeaf(ctx);
+    ctx.clip();
+    for (let i = 0; i < 420; i++) {
+      const mx = lRand() * s;
+      const my = lRand() * s;
+      const mr = 6 + lRand() * 20;
+      ctx.fillStyle = lRand() > 0.45 ? 'rgba(138, 188, 62, 0.14)' : 'rgba(38, 82, 16, 0.16)';
+      ctx.beginPath();
+      ctx.arc(mx, my, mr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Softened raised pale midrib & branching crinkly veins
+    ctx.strokeStyle = 'rgba(196, 218, 126, 0.48)';
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(s * 0.5, s * 0.94);
+    ctx.lineTo(s * 0.5, s * 0.18);
+    ctx.stroke();
+
+    bCtx.strokeStyle = '#d8d8d8';
+    bCtx.lineWidth = 12;
+    bCtx.beginPath();
+    bCtx.moveTo(s * 0.5, s * 0.94);
+    bCtx.lineTo(s * 0.5, s * 0.18);
+    bCtx.stroke();
+
+    ctx.lineWidth = 2.2;
+    bCtx.lineWidth = 4;
+    for (let i = 1; i <= 9; i++) {
+      const y = s * (0.86 - i * 0.08);
+      const span = Math.sin((i / 10) * Math.PI) * s * 0.28;
+      ctx.strokeStyle = 'rgba(176, 206, 102, 0.28)';
+      bCtx.strokeStyle = '#bcbcbc';
+      for (const dir of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(s * 0.5, y);
+        ctx.quadraticCurveTo(s * 0.5 + dir * span * 0.55, y - 10, s * 0.5 + dir * span, y - 28);
+        ctx.stroke();
+        bCtx.beginPath();
+        bCtx.moveTo(s * 0.5, y);
+        bCtx.quadraticCurveTo(s * 0.5 + dir * span * 0.55, y - 10, s * 0.5 + dir * span, y - 28);
+        bCtx.stroke();
+      }
+    }
+
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = aniso;
+    const bumpMap = new THREE.CanvasTexture(b);
+    bumpMap.anisotropy = aniso;
+    return { map, bumpMap };
+  };
+
+  // 5. Glossy dark-red chili-garlic chutney with chili flakes & seeds
+  const makeChiliDip = () => {
+    const s = 256;
+    const c = document.createElement('canvas');
+    c.width = s;
+    c.height = s;
+    const ctx = c.getContext('2d')!;
+    const b = document.createElement('canvas');
+    b.width = s;
+    b.height = s;
+    const bCtx = b.getContext('2d')!;
+    const r = document.createElement('canvas');
+    r.width = s;
+    r.height = s;
+    const rCtx = r.getContext('2d')!;
+    const rand = momosPrng(9153);
+
+    ctx.fillStyle = '#7e1a0b';
+    ctx.fillRect(0, 0, s, s);
+    bCtx.fillStyle = '#787878';
+    bCtx.fillRect(0, 0, s, s);
+    rCtx.fillStyle = '#242424'; // ultra-glossy oil surface (~0.14 roughness)
+    rCtx.fillRect(0, 0, s, s);
+
+    for (let i = 0; i < 650; i++) {
+      const px = rand() * s;
+      const py = rand() * s;
+      const rad = 1.5 + rand() * 5.2;
+      const roll = rand();
+      if (roll > 0.85) {
+        ctx.fillStyle = 'rgba(218, 128, 62, 0.82)'; // chili seeds
+      } else if (roll > 0.45) {
+        ctx.fillStyle = 'rgba(176, 36, 16, 0.65)';
+      } else {
+        ctx.fillStyle = 'rgba(84, 14, 6, 0.72)';
+      }
+      ctx.beginPath();
+      ctx.ellipse(px, py, rad, rad * 0.65, rand() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+      bCtx.fillStyle = roll > 0.5 ? '#c0c0c0' : '#404040';
+      bCtx.beginPath();
+      bCtx.arc(px, py, rad * 0.65, 0, Math.PI * 2);
+      bCtx.fill();
+    }
+
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = aniso;
+    const bumpMap = new THREE.CanvasTexture(b);
+    bumpMap.anisotropy = aniso;
+    const roughnessMap = new THREE.CanvasTexture(r);
+    roughnessMap.colorSpace = THREE.NoColorSpace;
+    roughnessMap.anisotropy = aniso;
+    return { map, bumpMap, roughnessMap };
+  };
+
+  // 6. Pale bamboo chopsticks with crisp white-and-blue decorative handle band (lower-right photo match)
+  const makeChopstick = () => {
+    const w = 64;
+    const h = 512;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d')!;
+    const b = document.createElement('canvas');
+    b.width = w;
+    b.height = h;
+    const bCtx = b.getContext('2d')!;
+    const rand = momosPrng(3321);
+
+    ctx.fillStyle = '#c49257';
+    ctx.fillRect(0, 0, w, h);
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, w, h);
+
+    for (let x = 0; x < w; x++) {
+      const grain = (rand() - 0.5) * 20;
+      ctx.fillStyle = grain > 0 ? 'rgba(242,212,158,0.16)' : 'rgba(96,58,24,0.18)';
+      ctx.fillRect(x, 0, 1, h);
+      const bv = Math.round(128 + grain * 1.8);
+      bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bCtx.fillRect(x, 0, 1, h);
+    }
+
+    // White & blue ceramic paint band near thick butt end (top in UV)
+    ctx.fillStyle = '#edf1f5';
+    ctx.fillRect(0, 0, w, h * 0.14);
+    ctx.fillStyle = '#2d4e8a';
+    ctx.fillRect(0, h * 0.04, w, h * 0.032);
+    ctx.fillRect(0, h * 0.095, w, h * 0.018);
+
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = aniso;
+    const bumpMap = new THREE.CanvasTexture(b);
+    bumpMap.anisotropy = aniso;
+    return { map, bumpMap };
+  };
+
+  // 7. Dark moody warm-brown textured slate/stone tabletop (exact photo backdrop mood)
+  const makeSlate = () => {
+    const s = 512;
+    const c = document.createElement('canvas');
+    c.width = s;
+    c.height = s;
+    const ctx = c.getContext('2d')!;
+    const b = document.createElement('canvas');
+    b.width = s;
+    b.height = s;
+    const bCtx = b.getContext('2d')!;
+    const r = document.createElement('canvas');
+    r.width = s;
+    r.height = s;
+    const rCtx = r.getContext('2d')!;
+    const rand = momosPrng(5507);
+
+    ctx.fillStyle = '#332824';
+    ctx.fillRect(0, 0, s, s);
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, s, s);
+    rCtx.fillStyle = '#b8b8b8';
+    rCtx.fillRect(0, 0, s, s);
+
+    for (let i = 0; i < 1400; i++) {
+      const px = rand() * s;
+      const py = rand() * s;
+      const rad = 4 + rand() * 26;
+      const lit = rand() > 0.48;
+      const col = lit
+        ? `rgba(82, 68, 60, ${0.035 + rand() * 0.055})`
+        : `rgba(24, 18, 16, ${0.045 + rand() * 0.075})`;
+      const bv = lit ? 148 : 108;
+      const rv = lit ? 168 : 204;
+      // Wrap blotches across tile borders for truly seamless repeating slate
+      for (const ox of [-s, 0, s]) {
+        for (const oy of [-s, 0, s]) {
+          const cx = px + ox;
+          const cy = py + oy;
+          if (cx + rad < 0 || cx - rad > s || cy + rad < 0 || cy - rad > s) continue;
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+          ctx.fill();
+          bCtx.fillStyle = `rgba(${bv},${bv},${bv},0.10)`;
+          bCtx.beginPath();
+          bCtx.arc(cx, cy, rad * 0.85, 0, Math.PI * 2);
+          bCtx.fill();
+          rCtx.fillStyle = `rgba(${rv},${rv},${rv},0.09)`;
+          rCtx.beginPath();
+          rCtx.arc(cx, cy, rad * 0.85, 0, Math.PI * 2);
+          rCtx.fill();
+        }
+      }
+    }
+
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(2, 2);
+    map.anisotropy = aniso;
+    const bumpMap = new THREE.CanvasTexture(b);
+    bumpMap.wrapS = THREE.RepeatWrapping;
+    bumpMap.wrapT = THREE.RepeatWrapping;
+    bumpMap.repeat.set(2, 2);
+    bumpMap.anisotropy = aniso;
+    const roughnessMap = new THREE.CanvasTexture(r);
+    roughnessMap.colorSpace = THREE.NoColorSpace;
+    roughnessMap.wrapS = THREE.RepeatWrapping;
+    roughnessMap.wrapT = THREE.RepeatWrapping;
+    roughnessMap.repeat.set(2, 2);
+    roughnessMap.anisotropy = aniso;
+    return { map, bumpMap, roughnessMap };
+  };
+
+  const bambooWall = makeBambooWall();
+  const bambooLid = makeBambooLid();
+  const momoDough = makeMomoDough();
+  const lettuce = makeLettuce();
+  const chiliDip = makeChiliDip();
+  const chopstick = makeChopstick();
+  const slate = makeSlate();
+
+  return {
+    bambooWall,
+    bambooLid,
+    momoDough,
+    lettuce,
+    chiliDip,
+    chopstick,
+    slate,
+    dispose: () => {
+      bambooWall.map.dispose();
+      bambooWall.bumpMap.dispose();
+      bambooWall.roughnessMap.dispose();
+      bambooLid.map.dispose();
+      bambooLid.bumpMap.dispose();
+      bambooLid.roughnessMap.dispose();
+      momoDough.map.dispose();
+      momoDough.normalMap.dispose();
+      momoDough.roughnessMap.dispose();
+      lettuce.map.dispose();
+      lettuce.bumpMap.dispose();
+      chiliDip.map.dispose();
+      chiliDip.bumpMap.dispose();
+      chiliDip.roughnessMap.dispose();
+      chopstick.map.dispose();
+      chopstick.bumpMap.dispose();
+      slate.map.dispose();
+      slate.bumpMap.dispose();
+      slate.roughnessMap.dispose();
+    },
+  };
+}
+

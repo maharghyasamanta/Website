@@ -46,6 +46,7 @@ export const ITEM_LABEL_EXCLUSION_RECTS: Record<string, ScreenRect> = {
   coffee: { left: 0.36, right: 0.64, top: 0.24, bottom: 0.80 },
   biriyani: { left: 0.30, right: 0.70, top: 0.34, bottom: 0.82 },
   bengali: { left: 0.30, right: 0.70, top: 0.34, bottom: 0.82 },
+  momos: { left: 0.28, right: 0.72, top: 0.30, bottom: 0.82 },
 };
 
 export const CAN_BASE_POINT = { x: 0.5, y: 0.80 } as const;

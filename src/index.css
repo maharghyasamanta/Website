@@ -109,6 +109,12 @@ body.coffee-theme {
   --bg-outer: #0c0604;
 }
 
+body.momos-theme {
+  --bg-inner: #5d4438;
+  --bg-mid: #2a1f1a;
+  --bg-outer: #120d0b;
+}
+
 .font-editorial {
   font-family: var(--font-editorial);
 }

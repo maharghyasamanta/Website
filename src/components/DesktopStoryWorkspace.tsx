@@ -28,6 +28,7 @@ const TAB_SPIN_DEG: Record<WorkspaceTab, number> = {
 function getRailBadgeLabel(id: FlavorId): string {
   if (id.startsWith('campa')) return '50 YRS';
   if (id === 'biriyani' || id === 'bengali') return 'DUM';
+  if (id === 'momos') return 'VEG';
   if (id === 'coffee') return '75 MG';
   return 'ZERO';
 }

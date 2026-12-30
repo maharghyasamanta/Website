@@ -24,8 +24,8 @@ export interface DumTierSpec {
 export const DUM_QUALITY_SPECS: Record<DumQualityTier, DumTierSpec> = {
   HIGH: {
     tier: 'HIGH',
-    riceCount: 3000,
-    steamCount: 34,
+    riceCount: 6000,
+    steamCount: 52,
     spiceSwirlCount: 16,
     enablePostShader: true,
     enableReflector: true,
@@ -34,8 +34,8 @@ export const DUM_QUALITY_SPECS: Record<DumQualityTier, DumTierSpec> = {
   },
   LOW: {
     tier: 'LOW',
-    riceCount: 1500,
-    steamCount: 18,
+    riceCount: 3000,
+    steamCount: 30,
     spiceSwirlCount: 12,
     enablePostShader: false,
     enableReflector: false,
