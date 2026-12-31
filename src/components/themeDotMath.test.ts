@@ -4,6 +4,7 @@ import {
   buildMoonDots,
   buildPairedDotParticles,
   buildSunDots,
+  computeThemeWipeGeometry,
   evaluateDotParticle,
 } from './themeDotMath';
 
@@ -44,4 +45,17 @@ test('evaluateDotParticle settles exactly on moon at 0, scatters at 0.5, and set
   }
 
   assert.ok(maxMidScatter > 0.8, 'particles should visibly burst/scatter mid-transition');
+});
+
+test('computeThemeWipeGeometry calculates farthest corner radius from toggle origin', () => {
+  const g = computeThemeWipeGeometry(1050, 36, 1280, 800);
+  assert.equal(g.cx, 1050);
+  assert.equal(g.cy, 36);
+  const expected = Math.hypot(1050, 800 - 36);
+  assert.ok(Math.abs(g.endRadius - expected) < 1e-6);
+
+  const clamped = computeThemeWipeGeometry(-40, 2000, 1280, 800);
+  assert.equal(clamped.cx, 0);
+  assert.equal(clamped.cy, 800);
+  assert.ok(Math.abs(clamped.endRadius - Math.hypot(1280, 800)) < 1e-6);
 });

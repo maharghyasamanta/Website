@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   FLAVORS,
   FLAVOR_ORDER,
@@ -69,7 +70,11 @@ import type { DynastyLanternController } from './dynastyLantern/DynastyLanternCo
 import type { GlacialShatterController } from './glacialShatter/GlacialShatterController';
 import type { EmeraldSovereignController } from './emeraldSovereign/EmeraldSovereignController';
 import type { MomoCascadeController } from './momoCascade/MomoCascadeController';
-import type { HomeThemeMode } from './components/themeDotMath';
+import {
+  computeThemeWipeGeometry,
+  type HomeThemeMode,
+  type ThemeWipeOrigin,
+} from './components/themeDotMath';
 import { createDefaultCanAnchor, type RoastCanAnchor } from './roast/simulation';
 import { createCardCanThumbnailDataUrl } from './three/proceduralTextures';
 
@@ -320,17 +325,87 @@ export default function App() {
       return 'dark';
     }
   });
-  const handleToggleHomeTheme = useCallback(() => {
-    setHomeTheme((prev) => {
-      const next: HomeThemeMode = prev === 'dark' ? 'light' : 'dark';
-      try {
-        window.localStorage.setItem('resutoran_home_theme', next);
-      } catch {
-        // ignore storage errors
+  const themeWipeGenRef = useRef(0);
+  const handleToggleHomeTheme = useCallback(
+    (origin?: ThemeWipeOrigin) => {
+      const commitToggle = () => {
+        setHomeTheme((prev) => {
+          const next: HomeThemeMode = prev === 'dark' ? 'light' : 'dark';
+          try {
+            window.localStorage.setItem('resutoran_home_theme', next);
+          } catch {
+            // ignore storage errors
+          }
+          return next;
+        });
+      };
+
+      const docWithTransition =
+        typeof document !== 'undefined'
+          ? (document as Document & {
+              startViewTransition?: (callback: () => void) => {
+                ready: Promise<void>;
+                finished: Promise<void>;
+              };
+            })
+          : null;
+
+      if (
+        !docWithTransition?.startViewTransition ||
+        reduceEffects ||
+        viewMode !== 'landing' ||
+        typeof window === 'undefined'
+      ) {
+        commitToggle();
+        return;
       }
-      return next;
-    });
-  }, []);
+
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const { cx, cy, endRadius } = computeThemeWipeGeometry(
+        origin?.x ?? vw - 180,
+        origin?.y ?? 36,
+        vw,
+        vh
+      );
+
+      const gen = ++themeWipeGenRef.current;
+      document.documentElement.classList.add('theme-wipe-active');
+
+      const transition = docWithTransition.startViewTransition(() => {
+        flushSync(() => {
+          commitToggle();
+        });
+      });
+
+      transition.ready
+        .then(() => {
+          document.documentElement.animate(
+            {
+              clipPath: [
+                `circle(0px at ${cx}px ${cy}px)`,
+                `circle(${endRadius}px at ${cx}px ${cy}px)`,
+              ],
+            },
+            {
+              duration: 600,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              pseudoElement: '::view-transition-new(root)',
+            }
+          );
+        })
+        .catch(() => {
+          // ignore interrupted view transitions
+        });
+
+      transition.finished.finally(() => {
+        if (themeWipeGenRef.current === gen) {
+          document.documentElement.classList.remove('theme-wipe-active');
+        }
+      });
+    },
+    [reduceEffects, viewMode]
+  );
   const roastCanAnchorRef = useRef<RoastCanAnchor>(createDefaultCanAnchor(1280, 720));
   const orchardControllerRef = useRef<OrchardStormController | null>(null);
   const dumControllerRef = useRef<DumRevealController | null>(null);

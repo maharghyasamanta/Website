@@ -374,6 +374,176 @@ body.coffee-theme .soda-modal-surface {
   }
 }
 
+@keyframes cartPillPress {
+  0% {
+    transform: scale(1);
+  }
+  5% {
+    transform: scale(0.94);
+  }
+  12% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes cartPillAddText {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  4% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  13% {
+    opacity: 0;
+    transform: translate3d(0, -9px, 0);
+  }
+  87% {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cartPillCartSlide {
+  0%,
+  9% {
+    opacity: 0;
+    transform: translate3d(-44px, 0, 0);
+  }
+  12% {
+    opacity: 1;
+  }
+  23% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  41% {
+    transform: translate3d(0, 0, 0);
+  }
+  44% {
+    transform: translate3d(0, 1.5px, 0);
+  }
+  48% {
+    transform: translate3d(0, 0, 0);
+  }
+  53% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  65% {
+    opacity: 0;
+    transform: translate3d(62px, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(62px, 0, 0);
+  }
+}
+
+@keyframes cartPillBoxDrop {
+  0%,
+  26% {
+    opacity: 0;
+    transform: translate3d(0, -28px, 0) scale(0.92);
+  }
+  29% {
+    opacity: 1;
+  }
+  41% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  44% {
+    transform: translate3d(0, 1px, 0) scale(1.04, 0.96);
+  }
+  48%,
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes cartPillAddedText {
+  0%,
+  60% {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.96);
+  }
+  68% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  92%,
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -2px, 0) scale(0.98);
+  }
+}
+
+.cart-pill-press-active {
+  animation: cartPillPress 2650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cart-pill-add-active {
+  animation: cartPillAddText 2650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cart-pill-cart-active {
+  animation: cartPillCartSlide 2650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cart-pill-box-active {
+  animation: cartPillBoxDrop 2650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cart-pill-added-active {
+  animation: cartPillAddedText 2650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+html.theme-wipe-active *,
+html.theme-wipe-active *::before,
+html.theme-wipe-active *::after {
+  transition-duration: 0s !important;
+}
+
+.spotlight-border-ring {
+  padding: 1.5px;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

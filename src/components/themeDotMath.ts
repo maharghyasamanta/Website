@@ -5,6 +5,17 @@
 
 export type HomeThemeMode = 'dark' | 'light';
 
+export interface ThemeWipeOrigin {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface ThemeWipeGeometry {
+  readonly cx: number;
+  readonly cy: number;
+  readonly endRadius: number;
+}
+
 export interface DotPoint {
   /** Normalized grid coordinate in [0, 1] inside the thumb icon box */
   readonly x: number;
@@ -229,4 +240,22 @@ export function evaluateDotParticle(p: PairedDotParticle, rawProgress: number): 
   const alpha = clamp01(baseAlpha * (1 - scatter * 0.18));
 
   return { x, y, size, alpha, scatterAmount: scatter };
+}
+
+/**
+ * Computes the origin (cx, cy) and full-screen covering endRadius for a circular
+ * View Transition clip-path wipe starting from the theme toggle button.
+ */
+export function computeThemeWipeGeometry(
+  originX: number,
+  originY: number,
+  viewportWidth: number,
+  viewportHeight: number
+): ThemeWipeGeometry {
+  const vw = Math.max(1, Number.isFinite(viewportWidth) ? viewportWidth : 1280);
+  const vh = Math.max(1, Number.isFinite(viewportHeight) ? viewportHeight : 800);
+  const cx = Math.max(0, Math.min(vw, Number.isFinite(originX) ? originX : vw - 180));
+  const cy = Math.max(0, Math.min(vh, Number.isFinite(originY) ? originY : 36));
+  const endRadius = Math.hypot(Math.max(cx, vw - cx), Math.max(cy, vh - cy));
+  return { cx, cy, endRadius };
 }

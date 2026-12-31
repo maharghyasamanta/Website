@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   buildPairedDotParticles,
   clamp01,
   evaluateDotParticle,
   smoothstep01,
   type HomeThemeMode,
+  type ThemeWipeOrigin,
 } from './themeDotMath';
 
 interface ThemeDotToggleProps {
   theme: HomeThemeMode;
-  onToggle: () => void;
+  onToggle: (origin?: ThemeWipeOrigin) => void;
   className?: string;
 }
 
@@ -29,6 +30,7 @@ export default function ThemeDotToggle({
   const progressRef = useRef<number>(targetP);
   const rafRef = useRef<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
   const particles = useMemo(() => buildPairedDotParticles(4207), []);
 
   // Draw the DPR-scaled dot-matrix moon/sun/scatter frame onto the thumb canvas
@@ -90,6 +92,21 @@ export default function ThemeDotToggle({
     drawFrame(progressRef.current);
   }, []);
 
+  useLayoutEffect(() => {
+    if (
+      typeof document !== 'undefined' &&
+      document.documentElement.classList.contains('theme-wipe-active')
+    ) {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      progressRef.current = targetP;
+      setAnimP(targetP);
+      drawFrame(targetP);
+    }
+  }, [targetP]);
+
   useEffect(() => {
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current);
@@ -100,7 +117,11 @@ export default function ThemeDotToggle({
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    if (prefersReduced) {
+    if (
+      prefersReduced ||
+      (typeof document !== 'undefined' &&
+        document.documentElement.classList.contains('theme-wipe-active'))
+    ) {
       progressRef.current = targetP;
       setAnimP(targetP);
       drawFrame(targetP);
@@ -176,6 +197,7 @@ export default function ThemeDotToggle({
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       role="switch"
       aria-checked={theme === 'light'}
@@ -183,7 +205,14 @@ export default function ThemeDotToggle({
       title={nextLabel}
       data-testid="home-theme-toggle"
       data-theme-mode={theme}
-      onClick={onToggle}
+      onClick={() => {
+        const rect = buttonRef.current?.getBoundingClientRect();
+        if (rect) {
+          onToggle({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+        } else {
+          onToggle();
+        }
+      }}
       style={{
         background: trackBg,
         borderColor: trackBorder,
