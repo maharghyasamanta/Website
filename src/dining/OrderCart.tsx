@@ -2,6 +2,11 @@ import { useState } from 'react';
 import { ChevronDown, ChevronUp, Download, ShoppingBag, Trash2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { FLAVORS, type FlavorId } from '../data/flavors';
+import {
+  ALCOHOL_HEALTH_WARNING,
+  formatSpiritOptionsCaption,
+  getCartLineKey,
+} from '../data/spiritConfig';
 import { DINING_FLAGS, ORDER_LIMITS, type TableConfig } from './config';
 import { formatRupees, getEffectivePrice, type DraftLine, type FieldErrors } from './orders';
 import StatusBanner from './StatusBanner';
@@ -21,7 +26,7 @@ interface OrderCartProps {
   onGuestNameChange: (name: string) => void;
   onTableCodeChange: (code: string) => void;
   onOrderNoteChange: (note: string) => void;
-  onRemoveLine: (itemId: FlavorId) => void;
+  onRemoveLine: (lineKey: string) => void;
   onClearDraft: () => void;
   onImportSiteCart: () => void;
   onPlaceOrder: () => boolean;
@@ -49,6 +54,7 @@ export default function OrderCart({
 }: OrderCartProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const hasSpiritInDraft = draft.some((l) => l.itemId === 'spirit');
   const totalUnits = draft.reduce((sum, l) => sum + l.qty, 0);
   const subtotalInr = draft.reduce(
     (sum, l) => sum + getEffectivePrice(l.itemId, priceOverrides) * l.qty,
@@ -202,16 +208,24 @@ export default function OrderCart({
         <ul className="space-y-1.5 max-h-[180px] overflow-y-auto pr-1" aria-label="Order draft items">
           {draft.map((line) => {
             const item = FLAVORS[line.itemId];
+            const lineKey = getCartLineKey(line.itemId, line.options);
+            const optionCaption =
+              line.itemId === 'spirit' ? formatSpiritOptionsCaption(line.options) : null;
             const lineTotal = getEffectivePrice(line.itemId, priceOverrides) * line.qty;
             return (
               <li
-                key={line.itemId}
+                key={lineKey}
                 className="flex items-start justify-between gap-2 rounded-xl bg-white/5 border border-white/10 px-3 py-2"
               >
                 <div className="min-w-0">
                   <div className="text-xs sm:text-sm font-semibold text-white">
                     <span className="text-[#f3cfa5] tabular-nums">{line.qty}×</span> {item.name}
                   </div>
+                  {optionCaption && (
+                    <div className="text-[11px] font-medium text-[#e8be84] mt-0.5">
+                      {optionCaption}
+                    </div>
+                  )}
                   {line.note && (
                     <div className="text-[11px] text-white/65 mt-0.5 break-words">
                       Note: {line.note}
@@ -225,7 +239,7 @@ export default function OrderCart({
                   <button
                     type="button"
                     aria-label={`Remove ${item.name}`}
-                    onClick={() => onRemoveLine(line.itemId)}
+                    onClick={() => onRemoveLine(lineKey)}
                     className="flex h-6 w-6 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white/75 hover:text-white cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" aria-hidden="true" />
@@ -261,6 +275,15 @@ export default function OrderCart({
       </div>
 
       {submitError && <StatusBanner tone="error" message={submitError} />}
+
+      {hasSpiritInDraft && (
+        <p
+          data-testid="dining-cart-health-warning"
+          className="rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-2 text-[11px] text-amber-100/90"
+        >
+          {ALCOHOL_HEALTH_WARNING}
+        </p>
+      )}
 
       <div className="pt-3 border-t border-white/10 space-y-3">
         <div className="flex items-baseline justify-between gap-2">

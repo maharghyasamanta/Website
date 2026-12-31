@@ -620,3 +620,55 @@ test('menu price overrides validate, persist, affect new orders, leave past snap
   assert.equal(reset.priceOverrides?.biriyani, undefined);
 });
 
+test('placeOrder preserves distinct spirit options per line and parseDiningStateJson stays backward-compatible with legacy payloads', () => {
+  const res = placeOrder(
+    createEmptyDiningState(),
+    {
+      tableId: 'table-2',
+      items: [
+        { itemId: 'spirit', qty: 1, options: { spirit: 'rum', iceCubes: 2 } },
+        { itemId: 'spirit', qty: 2, options: { spirit: 'gin', iceCubes: 4 }, note: 'extra lime' },
+      ],
+    },
+    BASE_TIME
+  );
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+
+  assert.equal(res.value.order.items.length, 2);
+  assert.deepEqual(res.value.order.items[0].options, { spirit: 'rum', iceCubes: 2 });
+  assert.deepEqual(res.value.order.items[1].options, { spirit: 'gin', iceCubes: 4 });
+  assert.equal(res.value.order.totalInr, 180 * 3);
+  assert.match(res.value.notification.itemsSummary, /Rum · Ice: 2 cubes/);
+  assert.match(res.value.notification.itemsSummary, /Gin · Ice: 4 cubes/);
+
+  // Round-trip through JSON
+  const roundTripped = parseDiningStateJson(JSON.stringify(res.state));
+  assert.equal(roundTripped.orders.length, 1);
+  assert.deepEqual(roundTripped.orders[0].items[1].options, { spirit: 'gin', iceCubes: 4 });
+
+  // Legacy payload missing `options` on snapshots parses cleanly
+  const legacyRaw = JSON.stringify({
+    ...res.state,
+    orders: [
+      {
+        ...res.state.orders[0],
+        items: [
+          {
+            itemId: 'biriyani',
+            name: 'Chicken Biriyani',
+            unitPriceInr: 150,
+            qty: 1,
+            lineTotalInr: 150,
+            note: '',
+          },
+        ],
+      },
+    ],
+  });
+  const legacyParsed = parseDiningStateJson(legacyRaw);
+  assert.equal(legacyParsed.orders.length, 1);
+  assert.equal(legacyParsed.orders[0].items[0].options, undefined);
+});
+
+

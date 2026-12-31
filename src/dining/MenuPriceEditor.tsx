@@ -39,6 +39,7 @@ export default function MenuPriceEditor({
       momo: createCardCanThumbnailDataUrl('momo'),
       darjeelingFried: createCardCanThumbnailDataUrl('darjeelingFried'),
       darjeelingSteamed: createCardCanThumbnailDataUrl('darjeelingSteamed'),
+      spirit: createCardCanThumbnailDataUrl('spirit'),
     }),
     []
   );
@@ -55,6 +56,10 @@ export default function MenuPriceEditor({
   );
   const drinkIds = useMemo(
     () => FLAVOR_ORDER.filter((id) => FLAVORS[id].category === 'drinks'),
+    []
+  );
+  const spiritIds = useMemo(
+    () => FLAVOR_ORDER.filter((id) => FLAVORS[id].category === 'spirits'),
     []
   );
 
@@ -289,6 +294,7 @@ export default function MenuPriceEditor({
       {renderGroup('Momos · Pan Fried', momoIds)}
       {renderGroup('Food · Dum Biryani', foodIds)}
       {renderGroup('Beverages · Chilled Craft & Campa', drinkIds)}
+      {renderGroup('Spirits · Bar Pour', spiritIds)}
     </section>
   );
 }

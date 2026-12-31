@@ -6554,6 +6554,7 @@ export function createTableEnvironmentRig(
     momo: buildSeatPlaceSetting('momo'),
     darjeelingFried: buildSeatPlaceSetting('darjeelingFried'),
     darjeelingSteamed: buildSeatPlaceSetting('darjeelingSteamed'),
+    spirit: buildSeatPlaceSetting('spirit'),
   };
 
   const classicProps = new THREE.Group();
@@ -6569,6 +6570,7 @@ export function createTableEnvironmentRig(
   const momoProps = new THREE.Group();
   const darjeelingFriedProps = new THREE.Group();
   const darjeelingSteamedProps = new THREE.Group();
+  const spiritProps = new THREE.Group();
   seatMounts.classic.add(classicProps);
   seatMounts.blue.add(blueProps);
   seatMounts.campa.add(campaProps);
@@ -6582,6 +6584,7 @@ export function createTableEnvironmentRig(
   seatMounts.momo.add(momoProps);
   seatMounts.darjeelingFried.add(darjeelingFriedProps);
   seatMounts.darjeelingSteamed.add(darjeelingSteamedProps);
+  seatMounts.spirit.add(spiritProps);
 
   const spawnCherryOnTable = (x: number, z: number, scale: number, rotY: number) => {
     const g = new THREE.Group();
@@ -6782,6 +6785,29 @@ export function createTableEnvironmentRig(
       addContactShadow(canProps, ic.x + 0.012, tableTopY + 0.0015, ic.z + 0.012, ic.scale * 0.42, ic.scale * 0.42);
     });
   }
+
+  // Two hand-cut crystal ice cubes & wet puddles flanking the spirit coaster in Table View
+  [
+    { x: -1.62, z: 1.18, scale: 0.86, rotY: 0.48 },
+    { x: -1.32, z: 1.48, scale: 0.78, rotY: -0.52 },
+  ].forEach((ic, idx) => {
+    const iceGroup = new THREE.Group();
+    const iceBody = new THREE.Group();
+    populateCrystalIceCube(iceBody, sharedRes, idx + 10);
+    iceGroup.add(iceBody);
+    iceGroup.scale.setScalar(ic.scale);
+    iceGroup.rotation.set(0.02, ic.rotY, -0.02);
+    iceGroup.position.set(ic.x, tableTopY + 0.132 * ic.scale, ic.z);
+    spiritProps.add(iceGroup);
+
+    const puddle = new THREE.Mesh(sharedRes.icePuddleGeo, sharedRes.icePuddleMat);
+    puddle.position.set(ic.x + 0.01, tableTopY + 0.0022, ic.z + 0.01);
+    puddle.rotation.y = ic.rotY * 0.7;
+    puddle.scale.set(ic.scale * 0.96, 1, ic.scale * 0.82);
+    spiritProps.add(puddle);
+
+    addContactShadow(spiritProps, ic.x + 0.012, tableTopY + 0.0015, ic.z + 0.012, ic.scale * 0.42, ic.scale * 0.42);
+  });
 
   // Interactive sculpted 3D White Hibiscus flowers hovering around Campa Cola Can in Table View
   const campaCanHibiscusItems: Array<{

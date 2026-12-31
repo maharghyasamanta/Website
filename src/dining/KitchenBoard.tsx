@@ -1,4 +1,5 @@
 import { Clock } from 'lucide-react';
+import { formatSpiritOrderTag } from '../data/spiritConfig';
 import {
   formatClockTime,
   formatElapsedCompact,
@@ -93,12 +94,19 @@ export default function KitchenBoard({
                       </div>
 
                       <ul className="space-y-1 text-xs text-white/90 border-t border-white/10 pt-2">
-                        {order.items.map((line) => (
-                          <li key={`${order.id}-${line.itemId}-${line.note}`}>
+                        {order.items.map((line, lineIdx) => (
+                          <li
+                            key={`${order.id}-${line.itemId}-${line.options?.spirit ?? ''}-${line.options?.iceCubes ?? ''}-${line.note}-${lineIdx}`}
+                          >
                             <span className="font-extrabold text-[#f3cfa5] tabular-nums">
                               {line.qty}×
                             </span>{' '}
                             {line.name}
+                            {line.options && (
+                              <span className="block text-[11px] font-semibold text-[#e8be84] pl-4">
+                                {formatSpiritOrderTag(line.options)}
+                              </span>
+                            )}
                             {line.note && (
                               <span className="block text-[11px] text-amber-200/90 pl-4">
                                 ↳ {line.note}

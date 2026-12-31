@@ -14,6 +14,14 @@ import {
 import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
 import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
 import VegMark from './VegMark';
+import SpiritCustomizer from './SpiritCustomizer';
+import {
+  DEFAULT_ICE_CUBES,
+  DEFAULT_SPIRIT_ID,
+  hasLegalAgeConfirmed,
+  type OrderItemOptions,
+  type SpiritId,
+} from '../data/spiritConfig';
 
 interface HeroOverlayProps {
   flavor: FlavorId;
@@ -25,10 +33,16 @@ interface HeroOverlayProps {
   exploded: boolean;
   hasSkins?: boolean;
   activeSkinName?: string | null;
+  spiritChoice?: SpiritId;
+  iceCubes?: number;
+  spiritAudioMuted?: boolean;
+  onChangeSpirit?: (spirit: SpiritId) => void;
+  onChangeIce?: (iceCubes: number) => void;
+  onToggleSpiritAudio?: () => void;
   cartButtonRef: RefObject<HTMLButtonElement | null>;
   badgeRef: RefObject<HTMLSpanElement | null>;
   onSelectFlavor: (flavor: FlavorId, direction: 1 | -1) => void;
-  onAddToCart: (flavor: FlavorId) => void;
+  onAddToCart: (flavor: FlavorId, options?: OrderItemOptions) => void;
   onToggleExploded: () => void;
   onLearnMore: () => void;
   onOpenStory?: () => void;
@@ -76,6 +90,12 @@ interface CopyBlockProps {
   hasStoryAction?: boolean;
   hasSkinsAction?: boolean;
   activeSkinName?: string | null;
+  spiritChoice?: SpiritId;
+  iceCubes?: number;
+  spiritAudioMuted?: boolean;
+  onChangeSpirit?: (spirit: SpiritId) => void;
+  onChangeIce?: (iceCubes: number) => void;
+  onToggleSpiritAudio?: () => void;
   onShopNow?: () => void;
   onLearnMore?: () => void;
   onOpenStory?: () => void;
@@ -89,6 +109,12 @@ function SlideCopyContent({
   hasStoryAction = false,
   hasSkinsAction = false,
   activeSkinName,
+  spiritChoice = DEFAULT_SPIRIT_ID,
+  iceCubes = DEFAULT_ICE_CUBES,
+  spiritAudioMuted,
+  onChangeSpirit,
+  onChangeIce,
+  onToggleSpiritAudio,
   onShopNow,
   onLearnMore,
   onOpenStory,
@@ -109,7 +135,11 @@ function SlideCopyContent({
       </div>
 
       {/* Huge bold wide two-line Archivo headline */}
-      <HeadingTag className="nocturne-headline select-none">
+      <HeadingTag
+        className={`nocturne-headline select-none ${
+          flavor === 'spirit' ? 'max-md:text-[clamp(1.65rem,7.6vw,2.45rem)]' : ''
+        }`}
+      >
         <span className="block">{item.heroLines[0]}</span>
         <span className="block">{item.heroLines[1]}</span>
       </HeadingTag>
@@ -167,10 +197,25 @@ function SlideCopyContent({
         </div>
       )}
 
+      {/* Interactive Spirit & Ice Customizer when viewing Spirit of Your Choice */}
+      {flavor === 'spirit' && interactive && onChangeSpirit && onChangeIce && (
+        <div className="mt-3 w-full flex justify-center">
+          <SpiritCustomizer
+            spirit={spiritChoice}
+            iceCubes={iceCubes}
+            onChangeSpirit={onChangeSpirit}
+            onChangeIce={onChangeIce}
+            variant="hero"
+            audioMuted={spiritAudioMuted}
+            onToggleAudio={onToggleSpiritAudio}
+          />
+        </div>
+      )}
+
       {/* Two signature Nocturne pill CTA buttons */}
       <div
         className={`${
-          hasStoryAction ? 'mt-3' : 'mt-[43px]'
+          flavor === 'spirit' ? 'mt-3' : hasStoryAction ? 'mt-3' : 'mt-[43px]'
         } h-[33.9167px] w-[293.875px] flex items-center justify-center gap-3.5 ${
           interactive ? 'pointer-events-auto' : 'pointer-events-none'
         }`}
@@ -222,6 +267,12 @@ export default function HeroOverlay({
   exploded,
   hasSkins = false,
   activeSkinName,
+  spiritChoice = DEFAULT_SPIRIT_ID,
+  iceCubes = DEFAULT_ICE_CUBES,
+  spiritAudioMuted,
+  onChangeSpirit,
+  onChangeIce,
+  onToggleSpiritAudio,
   cartButtonRef,
   badgeRef,
   onSelectFlavor,
@@ -246,6 +297,7 @@ export default function HeroOverlay({
       momo: createCardCanThumbnailDataUrl('momo'),
       darjeelingFried: createCardCanThumbnailDataUrl('darjeelingFried'),
       darjeelingSteamed: createCardCanThumbnailDataUrl('darjeelingSteamed'),
+      spirit: createCardCanThumbnailDataUrl('spirit'),
     }),
     []
   );
@@ -610,10 +662,18 @@ export default function HeroOverlay({
   const handleShopNow = useCallback(() => {
     scheduleAutoplay();
     const targetFlavor = flavor;
+    const spiritOpts: OrderItemOptions | undefined =
+      targetFlavor === 'spirit' ? { spirit: spiritChoice, iceCubes } : undefined;
 
-    if (prefersReducedMotion() || !cartButtonRef.current) {
-      onAddToCart(targetFlavor);
-      triggerCartFeedback();
+    if (
+      prefersReducedMotion() ||
+      !cartButtonRef.current ||
+      (targetFlavor === 'spirit' && !hasLegalAgeConfirmed())
+    ) {
+      onAddToCart(targetFlavor, spiritOpts);
+      if (targetFlavor !== 'spirit' || hasLegalAgeConfirmed()) {
+        triggerCartFeedback();
+      }
       return;
     }
 
@@ -653,7 +713,7 @@ export default function HeroOverlay({
       const p = (now - startedAt) / FLIGHT_DURATION_MS;
       if (p >= 1) {
         setFlights((prev) => prev.filter((f) => f.id !== flightId));
-        onAddToCart(targetFlavor);
+        onAddToCart(targetFlavor, spiritOpts);
         triggerCartFeedback();
         return;
       }
@@ -666,7 +726,7 @@ export default function HeroOverlay({
     };
 
     requestAnimationFrame(animateFlight);
-  }, [flavor, thumbnails, cartButtonRef, onAddToCart, triggerCartFeedback, scheduleAutoplay]);
+  }, [flavor, spiritChoice, iceCubes, thumbnails, cartButtonRef, onAddToCart, triggerCartFeedback, scheduleAutoplay]);
 
   const outGhosts = transition.active && transition.outVisible
     ? computeTextGhostCopies(transition.outCopyStreak, GHOST_LAYERS)
@@ -720,6 +780,8 @@ export default function HeroOverlay({
           SECTION {String(currentIndex + 1).padStart(2, '0')} ·{' '}
           {FLAVORS[flavor].category === 'drinks'
             ? 'CRAFT BEVERAGE'
+            : FLAVORS[flavor].category === 'spirits'
+            ? 'CRAFT SPIRITS'
             : FLAVORS[flavor].category === 'momos'
             ? 'PAN FRIED MOMO'
             : 'SIGNATURE DUM'}
@@ -730,7 +792,11 @@ export default function HeroOverlay({
       <main className="relative z-30 h-screen w-full overflow-hidden pointer-events-none">
         <div
           data-testid="hero-copy"
-          className="fixed inset-x-0 bottom-[62px] max-md:bottom-[58px] flex items-end justify-center px-14 max-md:px-6"
+          className={`fixed inset-x-0 flex items-end justify-center px-14 max-md:px-6 ${
+            flavor === 'spirit'
+              ? 'bottom-[44px] max-md:bottom-[40px]'
+              : 'bottom-[62px] max-md:bottom-[58px]'
+          }`}
         >
           <div className="relative w-full max-w-[700px]">
             {/* Outgoing slide copy shooting sideways with GPU ghost streaks */}
@@ -795,6 +861,12 @@ export default function HeroOverlay({
                 hasStoryAction={Boolean(onOpenStory)}
                 hasSkinsAction={hasSkins && Boolean(onOpenSkins)}
                 activeSkinName={activeSkinName}
+                spiritChoice={spiritChoice}
+                iceCubes={iceCubes}
+                spiritAudioMuted={spiritAudioMuted}
+                onChangeSpirit={onChangeSpirit}
+                onChangeIce={onChangeIce}
+                onToggleSpiritAudio={onToggleSpiritAudio}
                 onShopNow={handleShopNow}
                 onLearnMore={onLearnMore}
                 onOpenStory={onOpenStory}

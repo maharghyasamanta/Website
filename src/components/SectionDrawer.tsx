@@ -14,6 +14,16 @@ import { getEffectivePrice } from '../dining/orders';
 import { computeCartSummary } from '../utils/sliderMotion';
 import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
 import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
+import {
+  ALCOHOL_HEALTH_WARNING,
+  DEFAULT_ICE_CUBES,
+  DEFAULT_SPIRIT_ID,
+  formatSpiritOptionsCaption,
+  getCartLineKey,
+  type OrderItemOptions,
+  type ShowcaseCartLine,
+  type SpiritId,
+} from '../data/spiritConfig';
 
 const SECTION_TABS: Array<{ id: Exclude<NavSectionId, 'home'>; label: string }> = [
   { id: 'ingredients', label: 'Ingredients' },
@@ -26,10 +36,12 @@ interface SectionDrawerProps {
   activeSection: NavSectionId;
   flavor: FlavorId;
   priceOverrides?: Partial<Record<FlavorId, number>>;
+  spiritChoice?: SpiritId;
+  iceCubes?: number;
   onClose: () => void;
   onSelectSection: (section: NavSectionId) => void;
   onSelectFlavor: (flavor: FlavorId, direction?: 1 | -1) => void;
-  onAddToCart: (flavor: FlavorId) => void;
+  onAddToCart: (flavor: FlavorId, options?: OrderItemOptions) => void;
   onOpenCart: () => void;
 }
 
@@ -37,6 +49,8 @@ export function SectionDrawer({
   activeSection,
   flavor,
   priceOverrides,
+  spiritChoice = DEFAULT_SPIRIT_ID,
+  iceCubes = DEFAULT_ICE_CUBES,
   onClose,
   onSelectSection,
   onSelectFlavor,
@@ -211,11 +225,19 @@ export function SectionDrawer({
         </div>
 
         <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs text-white/65">{current.notes[0]}</span>
+          <div className="space-y-0.5">
+            <span className="block text-xs text-white/65">{current.notes[0]}</span>
+            {flavor === 'spirit' && (
+              <span className="block text-[11px] text-amber-200/80">{ALCOHOL_HEALTH_WARNING}</span>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => {
-              onAddToCart(flavor);
+              onAddToCart(
+                flavor,
+                flavor === 'spirit' ? { spirit: spiritChoice, iceCubes } : undefined
+              );
               onClose();
               onOpenCart();
             }}
@@ -233,14 +255,17 @@ interface ShopModalProps {
   open: boolean;
   flavor: FlavorId;
   cart: Partial<Record<FlavorId, number>>;
+  cartLines?: ShowcaseCartLine[];
   priceOverrides?: Partial<Record<FlavorId, number>>;
   equippedSkins?: Partial<Record<FlavorId, string | null>>;
   skinPortraits?: Record<string, string>;
+  spiritChoice?: SpiritId;
+  iceCubes?: number;
   onClose: () => void;
   onSelectFlavor: (flavor: FlavorId) => void;
-  onAddToCart: (flavor: FlavorId) => void;
-  onUpdateCartQuantity: (flavor: FlavorId, delta: number) => void;
-  onRemoveFromCart: (flavor: FlavorId) => void;
+  onAddToCart: (flavor: FlavorId, options?: OrderItemOptions) => void;
+  onUpdateCartQuantity: (flavor: FlavorId, delta: number, lineKey?: string) => void;
+  onRemoveFromCart: (flavor: FlavorId, lineKey?: string) => void;
   onClearCart: () => void;
 }
 
@@ -248,9 +273,12 @@ export function ShopModal({
   open,
   flavor,
   cart,
+  cartLines,
   priceOverrides,
   equippedSkins,
   skinPortraits,
+  spiritChoice = DEFAULT_SPIRIT_ID,
+  iceCubes = DEFAULT_ICE_CUBES,
   onClose,
   onSelectFlavor,
   onAddToCart,
@@ -275,13 +303,22 @@ export function ShopModal({
       momo: createCardCanThumbnailDataUrl('momo'),
       darjeelingFried: createCardCanThumbnailDataUrl('darjeelingFried'),
       darjeelingSteamed: createCardCanThumbnailDataUrl('darjeelingSteamed'),
+      spirit: createCardCanThumbnailDataUrl('spirit'),
     }),
     []
   );
 
   if (!open) return null;
 
-  const lineItems = FLAVOR_ORDER.filter((id) => (cart[id] ?? 0) > 0);
+  const resolvedLines: ShowcaseCartLine[] =
+    cartLines && cartLines.length > 0
+      ? cartLines.filter((l) => l.qty > 0)
+      : FLAVOR_ORDER.filter((id) => (cart[id] ?? 0) > 0).map((id) => ({
+          key: getCartLineKey(id),
+          itemId: id,
+          qty: cart[id] ?? 0,
+        }));
+
   const priceLookup = (Object.keys(FLAVORS) as FlavorId[]).reduce(
     (acc, id) => {
       acc[id] = { price: getEffectivePrice(id, priceOverrides) };
@@ -289,7 +326,19 @@ export function ShopModal({
     },
     {} as Record<FlavorId, { price: number }>
   );
-  const summary = computeCartSummary(cart, priceLookup);
+  const summary =
+    resolvedLines.length > 0
+      ? resolvedLines.reduce(
+          (acc, line) => {
+            const unit = priceLookup[line.itemId]?.price ?? 0;
+            acc.totalItems += line.qty;
+            acc.totalAmount = Number((acc.totalAmount + unit * line.qty).toFixed(2));
+            return acc;
+          },
+          { totalItems: 0, totalAmount: 0 }
+        )
+      : computeCartSummary(cart, priceLookup);
+  const hasSpiritInCart = resolvedLines.some((line) => line.itemId === 'spirit');
 
   const handlePlaceOrder = () => {
     if (summary.totalItems === 0) return;
@@ -353,15 +402,18 @@ export function ShopModal({
         ) : (
           <div className="mt-4 flex-1 overflow-y-auto pr-1 space-y-5">
             {/* Active Cart Line Items */}
-            {lineItems.length > 0 ? (
+            {resolvedLines.length > 0 ? (
               <div className="space-y-2.5">
-                {lineItems.map((id) => {
+                {resolvedLines.map((line) => {
+                  const id = line.itemId;
                   const cfg = FLAVORS[id];
-                  const qty = cart[id] ?? 0;
+                  const qty = line.qty;
+                  const optionCaption =
+                    id === 'spirit' ? formatSpiritOptionsCaption(line.options) : null;
                   return (
                     <div
-                      key={id}
-                      data-testid={`cart-line-${id}`}
+                      key={line.key}
+                      data-testid={`cart-line-${line.key}`}
                       className="flex items-center justify-between gap-2 sm:gap-3 rounded-2xl bg-white/5 border border-white/10 px-2.5 sm:px-3.5 py-2.5"
                     >
                       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -386,6 +438,14 @@ export function ShopModal({
                           <div className="text-[13px] sm:text-sm font-semibold leading-tight text-white">
                             {cfg.name}
                           </div>
+                          {optionCaption && (
+                            <div
+                              data-testid={`cart-line-options-${line.key}`}
+                              className="text-[11px] font-medium text-[#e8be84] mt-0.5 truncate"
+                            >
+                              {optionCaption}
+                            </div>
+                          )}
                           <div className="text-[11px] sm:text-xs text-white/60 tabular-nums whitespace-nowrap mt-0.5">
                             {formatInr(getEffectivePrice(id, priceOverrides))} · {cfg.volumeLabel}
                           </div>
@@ -396,7 +456,7 @@ export function ShopModal({
                         <button
                           type="button"
                           aria-label={`Decrease ${cfg.name} quantity`}
-                          onClick={() => onUpdateCartQuantity(id, -1)}
+                          onClick={() => onUpdateCartQuantity(id, -1, line.key)}
                           className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 cursor-pointer"
                         >
                           <Minus className="w-3.5 h-3.5" />
@@ -407,7 +467,7 @@ export function ShopModal({
                         <button
                           type="button"
                           aria-label={`Increase ${cfg.name} quantity`}
-                          onClick={() => onUpdateCartQuantity(id, 1)}
+                          onClick={() => onUpdateCartQuantity(id, 1, line.key)}
                           className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
@@ -415,7 +475,7 @@ export function ShopModal({
                         <button
                           type="button"
                           aria-label={`Remove ${cfg.name}`}
-                          onClick={() => onRemoveFromCart(id)}
+                          onClick={() => onRemoveFromCart(id, line.key)}
                           className="sm:ml-1 flex h-7 w-7 items-center justify-center rounded-full bg-white/5 hover:bg-white/15 text-white/60 hover:text-white cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -434,7 +494,7 @@ export function ShopModal({
               </div>
             )}
 
-            {/* Quick-Add Menu (balanced 2x2 drinks + 2x1 biryanis grid) */}
+            {/* Quick-Add Menu */}
             <div>
               <span className="nocturne-kicker text-[10.5px]">Quick Add Collection</span>
               <div className="mt-2.5 space-y-2">
@@ -466,14 +526,19 @@ export function ShopModal({
                 <div className="grid grid-cols-2 gap-2">
                   {FLAVOR_ORDER.filter(
                     (id) =>
-                      FLAVORS[id].category === 'biryani' || FLAVORS[id].category === 'momos'
+                      FLAVORS[id].category === 'biryani' ||
+                      FLAVORS[id].category === 'momos' ||
+                      FLAVORS[id].category === 'spirits'
                   ).map((id) => (
                     <button
                       key={id}
                       type="button"
                       onClick={() => {
                         onSelectFlavor(id);
-                        onAddToCart(id);
+                        onAddToCart(
+                          id,
+                          id === 'spirit' ? { spirit: spiritChoice, iceCubes } : undefined
+                        );
                       }}
                       className={`rounded-2xl border px-3 py-2 text-left transition-colors cursor-pointer ${
                         flavor === id
@@ -483,7 +548,11 @@ export function ShopModal({
                     >
                       <div className="text-xs font-semibold truncate">{FLAVORS[id].name}</div>
                       <div className="mt-0.5 flex items-baseline justify-between gap-1 text-[11px] text-white/65">
-                        <span className="truncate">{FLAVORS[id].volumeLabel}</span>
+                        <span className="truncate">
+                          {id === 'spirit'
+                            ? formatSpiritOptionsCaption({ spirit: spiritChoice, iceCubes })
+                            : FLAVORS[id].volumeLabel}
+                        </span>
                         <span className="font-bold text-[#d9a86c] tabular-nums shrink-0">
                           +{formatInr(getEffectivePrice(id, priceOverrides))}
                         </span>
@@ -497,25 +566,35 @@ export function ShopModal({
         )}
 
         {!checkedOut && (
-          <div className="mt-5 pt-4 border-t border-white/10 flex items-center justify-between gap-4 shrink-0">
-            <div>
-              <div className="text-xs text-white/65">Total (Incl. taxes)</div>
-              <div
-                data-testid="cart-total"
-                className="text-2xl font-bold tabular-nums text-white"
+          <div className="mt-5 pt-4 border-t border-white/10 space-y-3 shrink-0">
+            {hasSpiritInCart && (
+              <p
+                data-testid="cart-alcohol-health-warning"
+                className="rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-2 text-[11.5px] text-amber-100/90"
               >
-                {formatInr(summary.totalAmount)}
+                {ALCOHOL_HEALTH_WARNING}
+              </p>
+            )}
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="text-xs text-white/65">Total (Incl. taxes)</div>
+                <div
+                  data-testid="cart-total"
+                  className="text-2xl font-bold tabular-nums text-white"
+                >
+                  {formatInr(summary.totalAmount)}
+                </div>
               </div>
+              <button
+                type="button"
+                disabled={summary.totalItems === 0}
+                onClick={handlePlaceOrder}
+                data-testid="place-order-btn"
+                className="nocturne-btn-fill rounded-full px-6 py-3 text-sm font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Place Order
+              </button>
             </div>
-            <button
-              type="button"
-              disabled={summary.totalItems === 0}
-              onClick={handlePlaceOrder}
-              data-testid="place-order-btn"
-              className="nocturne-btn-fill rounded-full px-6 py-3 text-sm font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              Place Order
-            </button>
           </div>
         )}
       </div>

@@ -4,6 +4,8 @@ import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
 import { formatInr } from '../three/sodaPhysics';
 import { getEffectivePrice } from '../dining/orders';
 import type { StorySceneControl } from './SodaSceneCanvas';
+import SpiritCustomizer from './SpiritCustomizer';
+import { DEFAULT_ICE_CUBES, DEFAULT_SPIRIT_ID, type SpiritId } from '../data/spiritConfig';
 
 type WorkspaceTab = 'ingredients' | 'taste' | 'specs';
 
@@ -12,6 +14,10 @@ interface DesktopStoryWorkspaceProps {
   cart: Partial<Record<FlavorId, number>>;
   priceOverrides?: Partial<Record<FlavorId, number>>;
   justAdded: Partial<Record<FlavorId, boolean>>;
+  spiritChoice?: SpiritId;
+  iceCubes?: number;
+  onChangeSpirit?: (spirit: SpiritId) => void;
+  onChangeIce?: (iceCubes: number) => void;
   storyControlRef: MutableRefObject<StorySceneControl>;
   storyWakeRef: MutableRefObject<((durationMs?: number) => void) | null>;
   onSelectFlavor: (id: FlavorId, dir?: 1 | -1) => void;
@@ -33,6 +39,7 @@ function getRailBadgeLabel(id: FlavorId): string {
   if (id === 'darjeelingFried') return 'PANFRIED';
   if (id === 'darjeelingSteamed') return 'STEAMED';
   if (id === 'coffee') return '75 MG';
+  if (id === 'spirit') return '60 ML';
   return 'ZERO';
 }
 
@@ -41,6 +48,10 @@ export default function DesktopStoryWorkspace({
   cart,
   priceOverrides,
   justAdded,
+  spiritChoice = DEFAULT_SPIRIT_ID,
+  iceCubes = DEFAULT_ICE_CUBES,
+  onChangeSpirit,
+  onChangeIce,
   storyControlRef,
   storyWakeRef,
   onSelectFlavor,
@@ -156,6 +167,8 @@ export default function DesktopStoryWorkspace({
                 ? 'FOOD'
                 : item.category === 'momos'
                 ? 'MOMOS'
+                : item.category === 'spirits'
+                ? 'SPIRITS'
                 : 'BEVERAGE'}{' '}
               · {item.shortNote}
             </p>
@@ -172,9 +185,21 @@ export default function DesktopStoryWorkspace({
               </span>
             </div>
 
-            <p className="font-editorial italic text-[17px] min-[1400px]:text-[18.5px] text-[#f5f4ef]/65 leading-snug mb-6">
+            <p className="font-editorial italic text-[17px] min-[1400px]:text-[18.5px] text-[#f5f4ef]/65 leading-snug mb-5">
               {item.tagline} · {item.volumeLabel}
             </p>
+
+            {activeFlavor === 'spirit' && onChangeSpirit && onChangeIce && (
+              <div className="mb-4">
+                <SpiritCustomizer
+                  spirit={spiritChoice}
+                  iceCubes={iceCubes}
+                  onChangeSpirit={onChangeSpirit}
+                  onChangeIce={onChangeIce}
+                  variant="story"
+                />
+              </div>
+            )}
 
             {/* Elevated Story Tabs Card */}
             <div className="rounded-2xl bg-[#161b26]/78 border border-[#f5f4ef]/12 p-5 min-[1400px]:p-6 shadow-[0_20px_44px_rgba(0,0,0,0.42)] flex flex-col gap-5">

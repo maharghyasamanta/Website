@@ -1,4 +1,8 @@
 import { FLAVORS, type FlavorId } from '../data/flavors';
+import {
+  isValidOrderItemOptions,
+  normalizeOrderOptions,
+} from '../data/spiritConfig';
 import { DINING_STORAGE_KEYS } from './config';
 import {
   createDefaultPreferences,
@@ -39,6 +43,9 @@ function isPositiveInt(value: unknown): value is number {
 
 function isValidLineSnapshot(value: unknown): value is OrderLineSnapshot {
   if (!isRecord(value)) return false;
+  if (value.options !== undefined && !isValidOrderItemOptions(value.options)) {
+    return false;
+  }
   return (
     typeof value.itemId === 'string' &&
     typeof value.name === 'string' &&
@@ -274,6 +281,9 @@ export function createEmptyDeviceState(deviceId: string = generateDeviceId()): D
 
 function isValidDraftLine(value: unknown): value is DraftLine {
   if (!isRecord(value)) return false;
+  if (value.options !== undefined && !isValidOrderItemOptions(value.options)) {
+    return false;
+  }
   return (
     typeof value.itemId === 'string' &&
     value.itemId in FLAVORS &&
@@ -322,11 +332,15 @@ export function loadDeviceState(
       guestName: typeof parsed.guestName === 'string' ? parsed.guestName : '',
       orderNote: typeof parsed.orderNote === 'string' ? parsed.orderNote : '',
       draft: Array.isArray(parsed.draft)
-        ? parsed.draft.filter(isValidDraftLine).map((d) => ({
-            itemId: d.itemId as FlavorId,
-            qty: d.qty,
-            note: d.note,
-          }))
+        ? parsed.draft.filter(isValidDraftLine).map((d) => {
+            const opts = normalizeOrderOptions(d.itemId, d.options);
+            return {
+              itemId: d.itemId as FlavorId,
+              qty: d.qty,
+              note: d.note,
+              ...(opts ? { options: opts } : {}),
+            };
+          })
         : [],
       lastOrderAt: typeof parsed.lastOrderAt === 'string' ? parsed.lastOrderAt : null,
       myOrderIdsByTable,

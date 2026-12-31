@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, Search, XCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { TABLES } from './config';
+import { formatSpiritOrderTag } from '../data/spiritConfig';
 import {
   findOrderByIdAndTable,
   formatClockTime,
@@ -105,11 +106,20 @@ function OrderProgressCard({
       )}
 
       <ul className="space-y-1 text-xs text-white/85 border-t border-white/10 pt-3">
-        {order.items.map((line) => (
-          <li key={`${order.id}-${line.itemId}-${line.note}`} className="flex justify-between gap-2">
+        {order.items.map((line, lineIdx) => (
+          <li
+            key={`${order.id}-${line.itemId}-${line.options?.spirit ?? ''}-${line.options?.iceCubes ?? ''}-${line.note}-${lineIdx}`}
+            className="flex justify-between gap-2"
+          >
             <span>
               <span className="text-[#f3cfa5] font-bold tabular-nums">{line.qty}×</span>{' '}
               {line.name}
+              {line.options && (
+                <span className="text-[#e8be84] font-medium">
+                  {' '}
+                  · {formatSpiritOrderTag(line.options)}
+                </span>
+              )}
               {line.note && <span className="text-white/60"> ({line.note})</span>}
             </span>
             <span className="tabular-nums text-white/75">{formatRupees(line.lineTotalInr)}</span>

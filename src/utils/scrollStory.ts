@@ -158,7 +158,8 @@ export function computeStoryViewportFraming(
     flavorId === 'momos' ||
     flavorId === 'momo' ||
     flavorId === 'darjeelingFried' ||
-    flavorId === 'darjeelingSteamed';
+    flavorId === 'darjeelingSteamed' ||
+    flavorId === 'spirit';
 
   if (viewportWidth < 640) {
     return {

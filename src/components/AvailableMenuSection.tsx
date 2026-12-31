@@ -8,18 +8,30 @@ import { getCatalogForItem } from '../skins/catalog';
 import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
 import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
 import VegMark from './VegMark';
+import SpiritCustomizer from './SpiritCustomizer';
+import {
+  DEFAULT_ICE_CUBES,
+  DEFAULT_SPIRIT_ID,
+  hasLegalAgeConfirmed,
+  type OrderItemOptions,
+  type SpiritId,
+} from '../data/spiritConfig';
 import type { HomeThemeMode } from './themeDotMath';
 
-type MenuCategory = 'all' | 'drinks' | 'biryani' | 'momos';
+type MenuCategory = 'all' | 'drinks' | 'biryani' | 'momos' | 'spirits';
 
 export interface AvailableMenuSectionProps {
   cart: Partial<Record<FlavorId, number>>;
   priceOverrides?: Partial<Record<FlavorId, number>>;
   theme?: HomeThemeMode;
+  spiritChoice?: SpiritId;
+  iceCubes?: number;
+  onChangeSpirit?: (spirit: SpiritId) => void;
+  onChangeIce?: (iceCubes: number) => void;
   onSelectItem: (id: FlavorId) => void;
-  onOpenCategory?: (category: 'drinks' | 'biryani' | 'momos') => void;
+  onOpenCategory?: (category: 'drinks' | 'biryani' | 'momos' | 'spirits') => void;
   onOpenStory?: () => void;
-  onAddToCart: (id: FlavorId) => void;
+  onAddToCart: (id: FlavorId, options?: OrderItemOptions) => void;
   onChooseTable?: () => void;
   idPrefix?: string;
   onCategoryChange?: (category: MenuCategory) => void;
@@ -29,6 +41,10 @@ export default function AvailableMenuSection({
   cart,
   priceOverrides,
   theme = 'dark',
+  spiritChoice: propSpiritChoice,
+  iceCubes: propIceCubes,
+  onChangeSpirit: propOnChangeSpirit,
+  onChangeIce: propOnChangeIce,
   onSelectItem,
   onOpenCategory,
   onOpenStory,
@@ -38,8 +54,15 @@ export default function AvailableMenuSection({
   onCategoryChange,
 }: AvailableMenuSectionProps) {
   const [activeCategory, setActiveCategory] = useState<MenuCategory>('all');
+  const [localSpirit, setLocalSpirit] = useState<SpiritId>(DEFAULT_SPIRIT_ID);
+  const [localIce, setLocalIce] = useState<number>(DEFAULT_ICE_CUBES);
   const [justAdded, setJustAdded] = useState<Partial<Record<FlavorId, boolean>>>({});
   const timersRef = useRef<Partial<Record<FlavorId, number>>>({});
+
+  const activeSpirit = propSpiritChoice ?? localSpirit;
+  const activeIce = propIceCubes ?? localIce;
+  const handleSpiritChange = propOnChangeSpirit ?? setLocalSpirit;
+  const handleIceChange = propOnChangeIce ?? setLocalIce;
 
   const thumbnails = useMemo<Record<FlavorId, string>>(
     () => ({
@@ -56,6 +79,7 @@ export default function AvailableMenuSection({
       momo: createCardCanThumbnailDataUrl('momo'),
       darjeelingFried: createCardCanThumbnailDataUrl('darjeelingFried'),
       darjeelingSteamed: createCardCanThumbnailDataUrl('darjeelingSteamed'),
+      spirit: createCardCanThumbnailDataUrl('spirit'),
     }),
     []
   );
@@ -72,6 +96,11 @@ export default function AvailableMenuSection({
 
   const momoIds = useMemo(
     () => filterFlavorIdsByCategory(FLAVOR_ORDER, FLAVORS, 'momos'),
+    []
+  );
+
+  const spiritIds = useMemo(
+    () => filterFlavorIdsByCategory(FLAVOR_ORDER, FLAVORS, 'spirits'),
     []
   );
 
@@ -96,7 +125,12 @@ export default function AvailableMenuSection({
   };
 
   const handleAdd = (id: FlavorId) => {
-    onAddToCart(id);
+    const opts: OrderItemOptions | undefined =
+      id === 'spirit' ? { spirit: activeSpirit, iceCubes: activeIce } : undefined;
+    onAddToCart(id, opts);
+    if (id === 'spirit' && !hasLegalAgeConfirmed()) {
+      return;
+    }
     setJustAdded((prev) => ({ ...prev, [id]: true }));
     const existing = timersRef.current[id];
     if (existing !== undefined) {
@@ -111,11 +145,13 @@ export default function AvailableMenuSection({
   const showBeverages = activeCategory === 'all' || activeCategory === 'drinks';
   const showFood = activeCategory === 'all' || activeCategory === 'biryani';
   const showMomos = activeCategory === 'all' || activeCategory === 'momos';
-  const totalCount = beverageIds.length + foodIds.length + momoIds.length;
+  const showSpirits = activeCategory === 'all' || activeCategory === 'spirits';
+  const totalCount = beverageIds.length + foodIds.length + momoIds.length + spiritIds.length;
   const headingId = `${idPrefix}-available-menu-heading`;
   const foodHeadingId = `${idPrefix}-food-heading`;
   const momosHeadingId = `${idPrefix}-momos-heading`;
   const beveragesHeadingId = `${idPrefix}-beverages-heading`;
+  const spiritsHeadingId = `${idPrefix}-spirits-heading`;
   const isLight = theme === 'light';
 
   return (
@@ -139,13 +175,14 @@ export default function AvailableMenuSection({
             Available Menu
           </h2>
 
-          <div role="tablist" aria-label="Filter menu" className="flex items-center gap-1.5">
+          <div role="tablist" aria-label="Filter menu" className="flex flex-wrap items-center gap-1.5">
             {(
               [
                 { id: 'all', label: `All (${totalCount})` },
                 { id: 'drinks', label: `Beverages (${beverageIds.length})` },
                 { id: 'biryani', label: `Food (${foodIds.length})` },
                 { id: 'momos', label: `Momos (${momoIds.length})` },
+                { id: 'spirits', label: `Spirits (${spiritIds.length})` },
               ] as const
             ).map((tab) => {
               const selected = activeCategory === tab.id;
@@ -650,6 +687,149 @@ export default function AvailableMenuSection({
                           <>
                             <Plus className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
                             <span>Add</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* SPIRITS Showcase */}
+        {showSpirits && spiritIds.length > 0 && (
+          <div data-testid={`${idPrefix}-spirits`} aria-labelledby={spiritsHeadingId}>
+            <div className="flex items-baseline justify-between gap-4 mb-4">
+              <button
+                type="button"
+                data-testid={`${idPrefix}-filter-spirits`}
+                aria-pressed={activeCategory === 'spirits'}
+                onClick={() =>
+                  onOpenCategory ? onOpenCategory('spirits') : handleSelectCategory('spirits')
+                }
+                className="group inline-flex items-center gap-1.5 text-left cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d0a473]"
+              >
+                <h3
+                  id={spiritsHeadingId}
+                  className={`font-manrope text-[15px] font-bold uppercase tracking-[0.06em] transition-colors ${
+                    isLight ? 'text-[#2b2620] group-hover:text-[#9e6728]' : 'text-white/90 group-hover:text-[#e8be84]'
+                  }`}
+                >
+                  Spirits · Bar Pour
+                </h3>
+                <ArrowUpRight
+                  className={`w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform ${
+                    isLight ? 'text-[#9e6728]/80' : 'text-[#e8be84]/80'
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+              <span className={`text-[12.5px] tabular-nums ${isLight ? 'text-[#6e675d]' : 'text-white/50'}`}>
+                {spiritIds.length} {spiritIds.length === 1 ? 'pour' : 'pours'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {spiritIds.map((id) => {
+                const item = FLAVORS[id];
+                const qty = cart[id] ?? 0;
+                const added = Boolean(justAdded[id]);
+
+                return (
+                  <article
+                    key={id}
+                    className={`flex flex-col justify-between rounded-2xl border p-5 transition-colors duration-300 motion-reduce:transition-none ${
+                      isLight
+                        ? 'bg-white border-[#181614]/[0.09] hover:border-[#b98240]/45 shadow-[0_12px_30px_rgba(24,18,12,0.06)]'
+                        : 'bg-[#121620] border-white/[0.08] hover:border-[#d0a473]/35'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      data-testid={`${idPrefix}-item-${id}`}
+                      onClick={() => onSelectItem(id)}
+                      aria-label={`Open ${item.name} in 3D`}
+                      className="group flex flex-col sm:flex-row sm:items-center gap-4 text-left w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d0a473]"
+                    >
+                      <div
+                        className={`relative w-full sm:w-44 h-40 sm:h-32 rounded-xl border overflow-hidden shrink-0 flex items-center justify-center p-2 ${
+                          isLight ? 'bg-[#f4f1ec] border-[#181614]/[0.08]' : 'bg-[#0e1118] border-white/[0.08]'
+                        }`}
+                      >
+                        <img
+                          src={thumbnails[id]}
+                          alt={item.name}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <h4
+                            className={`font-manrope text-[19px] font-bold leading-tight ${
+                              isLight ? 'text-[#181614]' : 'text-white'
+                            }`}
+                          >
+                            {item.name}
+                          </h4>
+                          <ArrowUpRight
+                            className={`w-4 h-4 shrink-0 mt-0.5 opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform ${
+                              isLight ? 'text-[#9e6728]' : 'text-[#e8be84]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </div>
+                        <p className={`mt-1.5 text-[13.5px] leading-[1.5] ${isLight ? 'text-[#4e4840]' : 'text-white/68'}`}>
+                          {item.tagline}
+                        </p>
+                        <div className={`mt-2.5 text-[12px] ${isLight ? 'text-[#6e675d]' : 'text-white/48'}`}>
+                          {item.volumeLabel} · {item.shortNote}
+                          {qty > 0 && (
+                            <span className={`ml-2 font-semibold tabular-nums ${isLight ? 'text-[#9e6728]' : 'text-[#e8be84]'}`}>
+                              {qty} in bag
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+
+                    <div className="mt-4">
+                      <SpiritCustomizer
+                        spirit={activeSpirit}
+                        iceCubes={activeIce}
+                        onChangeSpirit={handleSpiritChange}
+                        onChangeIce={handleIceChange}
+                        variant="card"
+                        theme={theme}
+                      />
+                    </div>
+
+                    <div
+                      className={`mt-4 pt-3.5 border-t flex items-center justify-between gap-3 ${
+                        isLight ? 'border-[#181614]/[0.08]' : 'border-white/[0.07]'
+                      }`}
+                    >
+                      <span className={`text-[19px] font-bold tabular-nums ${isLight ? 'text-[#181614]' : 'text-white'}`}>
+                        {formatInr(getEffectivePrice(id, priceOverrides))}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid={`${idPrefix}-add-${id}`}
+                        onClick={() => handleAdd(id)}
+                        aria-label={`Add ${item.name} to cart`}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-1.5 rounded-lg bg-[#d0a473] hover:bg-[#dbb283] text-[#14100a] text-[12.5px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#181614] motion-reduce:transition-none"
+                      >
+                        {added ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+                            <span>Added</span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+                            <span>Add to cart</span>
                           </>
                         )}
                       </button>

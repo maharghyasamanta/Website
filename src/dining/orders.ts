@@ -1,5 +1,10 @@
 import { FLAVORS, type FlavorConfig, type FlavorId } from '../data/flavors';
 import {
+  formatSpiritOrderTag,
+  normalizeOrderOptions,
+  type OrderItemOptions,
+} from '../data/spiritConfig';
+import {
   DINING_FLAGS,
   ORDER_LIMITS,
   TABLES,
@@ -22,6 +27,7 @@ export interface OrderLineInput {
   itemId: string;
   qty: number;
   note?: string;
+  options?: OrderItemOptions;
 }
 
 export interface OrderLineSnapshot {
@@ -31,6 +37,7 @@ export interface OrderLineSnapshot {
   qty: number;
   lineTotalInr: number;
   note: string;
+  options?: OrderItemOptions;
 }
 
 export interface OrderStatusEvent {
@@ -115,6 +122,7 @@ export interface DraftLine {
   itemId: FlavorId;
   qty: number;
   note: string;
+  options?: OrderItemOptions;
 }
 
 export interface DeviceDiningState {
@@ -408,7 +416,14 @@ export function formatRupees(amount: number): string {
 
 export function formatItemsSummary(items: readonly OrderLineSnapshot[]): string {
   if (items.length === 0) return '';
-  return items.map((line) => `${line.qty}× ${line.name}`).join(', ');
+  return items
+    .map((line) => {
+      if (line.itemId === 'spirit' || line.options) {
+        return `${line.qty}× ${line.name} (${formatSpiritOrderTag(line.options)})`;
+      }
+      return `${line.qty}× ${line.name}`;
+    })
+    .join(', ');
 }
 
 export function formatSeatLabel(seat: number | null): string {
@@ -576,6 +591,8 @@ export function placeOrder(
       totalUnits += line.qty;
       totalInr += lineTotalInr;
 
+      const normalizedOptions = normalizeOrderOptions(menuItem.id, line.options);
+
       itemSnapshots.push({
         itemId: menuItem.id,
         name: menuItem.name,
@@ -583,6 +600,7 @@ export function placeOrder(
         qty: line.qty,
         lineTotalInr,
         note: trimmedNote,
+        ...(normalizedOptions ? { options: normalizedOptions } : {}),
       });
     }
 

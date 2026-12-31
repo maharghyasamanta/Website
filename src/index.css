@@ -121,6 +121,12 @@ body.momo-theme {
   --bg-outer: #080303;
 }
 
+body.spirit-theme {
+  --bg-inner: #4d2c14;
+  --bg-mid: #1d1008;
+  --bg-outer: #070504;
+}
+
 .font-editorial {
   font-family: var(--font-editorial);
 }

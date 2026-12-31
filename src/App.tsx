@@ -18,6 +18,19 @@ import LandingView from './components/LandingView';
 import ScrollStoryView from './components/ScrollStoryView';
 import HeroOverlay from './components/HeroOverlay';
 import ControlsDock from './components/ControlsDock';
+import LegalAgeGateModal from './components/LegalAgeGateModal';
+import {
+  clampIceCubes,
+  confirmLegalAgeSession,
+  DEFAULT_ICE_CUBES,
+  DEFAULT_SPIRIT_ID,
+  getCartLineKey,
+  hasLegalAgeConfirmed,
+  normalizeOrderOptions,
+  type OrderItemOptions,
+  type ShowcaseCartLine,
+  type SpiritId,
+} from './data/spiritConfig';
 import IngredientCalloutOverlay, {
   type CalloutFrameUpdater,
 } from './components/IngredientCalloutOverlay';
@@ -140,6 +153,14 @@ function readInitialRoute(): ParsedRoute {
       dining: { role: 'customer', tableId: null },
     };
   }
+  if (lower === '#spirits' || lower === '#spirit') {
+    return {
+      viewMode: 'showcase',
+      category: 'spirits',
+      storyFlavor: null,
+      dining: { role: 'customer', tableId: null },
+    };
+  }
   if (lower === '#skin-turnaround') {
     return {
       viewMode: 'turnaround',
@@ -228,6 +249,9 @@ export default function App() {
     if (initialRoute.category === 'momos') {
       return 'momo';
     }
+    if (initialRoute.category === 'spirits') {
+      return 'spirit';
+    }
     if (initialRoute.category === 'biryani' || initialRoute.viewMode === 'dining') {
       return 'biriyani';
     }
@@ -258,6 +282,10 @@ export default function App() {
   const [shopOpen, setShopOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [skinsOpen, setSkinsOpen] = useState(false);
+  const [spiritChoice, setSpiritChoice] = useState<SpiritId>(DEFAULT_SPIRIT_ID);
+  const [iceCubes, setIceCubes] = useState<number>(DEFAULT_ICE_CUBES);
+  const [spiritAudioMuted, setSpiritAudioMuted] = useState<boolean>(true);
+  const [legalAgePendingAction, setLegalAgePendingAction] = useState<(() => void) | null>(null);
   const [skinCartPulseSignal, setSkinCartPulseSignal] = useState(0);
   const [skinPortraits, setSkinPortraits] = useState<Record<string, string>>({});
   const [skinPerfStats, setSkinPerfStats] = useState<SkinPerfSnapshot | null>(null);
@@ -369,7 +397,7 @@ export default function App() {
   const [momoApplyToken, setMomoApplyToken] = useState<number>(() =>
     equippedSkins[MOMO_FLAVOR_ID] === MOMO_CHILLI_OIL_CASCADE_SKIN_ID ? 1 : 0
   );
-  const [cart, setCart] = useState<Partial<Record<FlavorId, number>>>({});
+  const [cartLinesMap, setCartLinesMap] = useState<Record<string, ShowcaseCartLine>>({});
   const [sceneMounted, setSceneMounted] = useState(false);
 
   useEffect(() => {
@@ -429,6 +457,25 @@ export default function App() {
     () => filterFlavorIdsByCategory(FLAVOR_ORDER, FLAVORS, showcaseCategory),
     [showcaseCategory]
   );
+
+  const cartLines = useMemo<ShowcaseCartLine[]>(() => {
+    const entries = Object.values(cartLinesMap).filter((l) => l.qty > 0);
+    entries.sort((a, b) => {
+      const idxA = FLAVOR_ORDER.indexOf(a.itemId);
+      const idxB = FLAVOR_ORDER.indexOf(b.itemId);
+      if (idxA !== idxB) return idxA - idxB;
+      return a.key.localeCompare(b.key);
+    });
+    return entries;
+  }, [cartLinesMap]);
+
+  const cart = useMemo<Partial<Record<FlavorId, number>>>(() => {
+    const agg: Partial<Record<FlavorId, number>> = {};
+    cartLines.forEach((line) => {
+      agg[line.itemId] = (agg[line.itemId] ?? 0) + line.qty;
+    });
+    return agg;
+  }, [cartLines]);
 
   const effectiveMenu = useMemo(
     () => buildEffectiveMenu(dining.priceOverrides),
@@ -507,14 +554,15 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (skinsOpen) setSkinsOpen(false);
+      if (legalAgePendingAction) setLegalAgePendingAction(null);
+      else if (skinsOpen) setSkinsOpen(false);
       else if (shopOpen) setShopOpen(false);
       else if (contactOpen) setContactOpen(false);
       else if (activeSection !== 'home') setActiveSection('home');
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [skinsOpen, shopOpen, contactOpen, activeSection]);
+  }, [legalAgePendingAction, skinsOpen, shopOpen, contactOpen, activeSection]);
 
   const handleSelectFlavor = useCallback(
     (next: FlavorId, explicitDirection?: 1 | -1) => {
@@ -545,21 +593,39 @@ export default function App() {
     [flavor]
   );
 
-  const handleOpenCategoryShowcase = useCallback((category: 'drinks' | 'biryani' | 'momos') => {
-    const order = filterFlavorIdsByCategory(FLAVOR_ORDER, FLAVORS, category);
-    const firstItem =
-      order[0] ?? (category === 'momos' ? 'momo' : category === 'biryani' ? 'biriyani' : 'classic');
-    setShowcaseCategory(category);
-    setFlavor(firstItem);
-    setSlideDirection(1);
-    setActiveSection('home');
-    setExploded(false);
-    setShopOpen(false);
-    setContactOpen(false);
-    setEntranceSignal((n) => n + 1);
-    setViewMode('showcase');
-    updateUrlHash(category === 'drinks' ? '#beverages' : category === 'momos' ? '#momos' : '#food');
-  }, []);
+  const handleOpenCategoryShowcase = useCallback(
+    (category: 'drinks' | 'biryani' | 'momos' | 'spirits') => {
+      const order = filterFlavorIdsByCategory(FLAVOR_ORDER, FLAVORS, category);
+      const firstItem =
+        order[0] ??
+        (category === 'momos'
+          ? 'momo'
+          : category === 'biryani'
+          ? 'biriyani'
+          : category === 'spirits'
+          ? 'spirit'
+          : 'classic');
+      setShowcaseCategory(category);
+      setFlavor(firstItem);
+      setSlideDirection(1);
+      setActiveSection('home');
+      setExploded(false);
+      setShopOpen(false);
+      setContactOpen(false);
+      setEntranceSignal((n) => n + 1);
+      setViewMode('showcase');
+      updateUrlHash(
+        category === 'drinks'
+          ? '#beverages'
+          : category === 'momos'
+          ? '#momos'
+          : category === 'spirits'
+          ? '#spirits'
+          : '#food'
+      );
+    },
+    []
+  );
 
   const handleOpenDining = useCallback(
     (role: 'customer' | 'restaurant' = 'customer') => {
@@ -625,19 +691,47 @@ export default function App() {
     updateUrlHash('');
   }, []);
 
-  const handleAddToCart = useCallback((id: FlavorId) => {
-    setCart((prev) => ({
-      ...prev,
-      [id]: (prev[id] ?? 0) + 1,
-    }));
-    if (id === ZERO_LIME_FLAVOR_ID) {
-      setSkinCartPulseSignal((n) => n + 1);
-    }
-    if (id === 'campaColaCan') {
-      triggerHapticTap(reduceEffects);
-      if (audioFizzEnabled) playProceduralFizz(0.2);
-    }
-  }, [reduceEffects, audioFizzEnabled]);
+  const commitAddToCart = useCallback(
+    (id: FlavorId, resolvedOptions?: OrderItemOptions) => {
+      const lineKey = getCartLineKey(id, resolvedOptions);
+      setCartLinesMap((prev) => {
+        const existing = prev[lineKey];
+        const nextQty = Math.min(99, (existing?.qty ?? 0) + 1);
+        return {
+          ...prev,
+          [lineKey]: {
+            key: lineKey,
+            itemId: id,
+            qty: nextQty,
+            options: resolvedOptions,
+          },
+        };
+      });
+      if (id === ZERO_LIME_FLAVOR_ID) {
+        setSkinCartPulseSignal((n) => n + 1);
+      }
+      if (id === 'campaColaCan') {
+        triggerHapticTap(reduceEffects);
+        if (audioFizzEnabled) playProceduralFizz(0.2);
+      }
+    },
+    [reduceEffects, audioFizzEnabled]
+  );
+
+  const handleAddToCart = useCallback(
+    (id: FlavorId, explicitOptions?: OrderItemOptions) => {
+      const resolvedOptions =
+        id === 'spirit'
+          ? normalizeOrderOptions(id, explicitOptions ?? { spirit: spiritChoice, iceCubes })
+          : undefined;
+      if (id === 'spirit' && !hasLegalAgeConfirmed()) {
+        setLegalAgePendingAction(() => () => commitAddToCart(id, resolvedOptions));
+        return;
+      }
+      commitAddToCart(id, resolvedOptions);
+    },
+    [spiritChoice, iceCubes, commitAddToCart]
+  );
 
   const handleSelectSkin = useCallback((itemId: FlavorId, skinId: string | null) => {
     setEquippedSkins((prev) => {
@@ -717,28 +811,46 @@ export default function App() {
     [equippedSkins]
   );
 
-  const handleUpdateCartQuantity = useCallback((id: FlavorId, delta: number) => {
-    setCart((prev) => {
-      const nextQty = (prev[id] ?? 0) + delta;
-      if (nextQty <= 0) {
-        const clone = { ...prev };
-        delete clone[id];
-        return clone;
-      }
-      return { ...prev, [id]: Math.min(99, nextQty) };
-    });
-  }, []);
+  const handleUpdateCartQuantity = useCallback(
+    (id: FlavorId, delta: number, explicitLineKey?: string) => {
+      const targetKey = explicitLineKey ?? getCartLineKey(id);
+      setCartLinesMap((prev) => {
+        const existing = prev[targetKey];
+        const nextQty = (existing?.qty ?? 0) + delta;
+        if (nextQty <= 0) {
+          const clone = { ...prev };
+          delete clone[targetKey];
+          return clone;
+        }
+        return {
+          ...prev,
+          [targetKey]: {
+            key: targetKey,
+            itemId: id,
+            qty: Math.min(99, nextQty),
+            options: existing?.options,
+          },
+        };
+      });
+    },
+    []
+  );
 
-  const handleRemoveFromCart = useCallback((id: FlavorId) => {
-    setCart((prev) => {
+  const handleRemoveFromCart = useCallback((id: FlavorId, explicitLineKey?: string) => {
+    const targetKey = explicitLineKey ?? getCartLineKey(id);
+    setCartLinesMap((prev) => {
       const clone = { ...prev };
-      delete clone[id];
+      delete clone[targetKey];
       return clone;
     });
   }, []);
 
   const handleClearCart = useCallback(() => {
-    setCart({});
+    setCartLinesMap({});
+  }, []);
+
+  const handleChangeIce = useCallback((nextIce: number) => {
+    setIceCubes(clampIceCubes(nextIce));
   }, []);
 
   const overlayPaused =
@@ -749,7 +861,8 @@ export default function App() {
     activeSection !== 'home' ||
     shopOpen ||
     contactOpen ||
-    skinsOpen;
+    skinsOpen ||
+    Boolean(legalAgePendingAction);
 
   if (viewMode === 'turnaround') {
     return (
@@ -778,6 +891,9 @@ export default function App() {
             exploded={viewMode === 'dining' || viewMode === 'story' ? false : exploded}
             botanicalsEnabled={botanicalsEnabled}
             reduceEffects={reduceEffects}
+            spiritChoice={spiritChoice}
+            iceCubes={iceCubes}
+            spiritAudioMuted={spiritAudioMuted}
             activeSkins={equippedSkins}
             skinCartPulseSignal={skinCartPulseSignal}
             overlayOpen={overlayPaused}
@@ -938,6 +1054,10 @@ export default function App() {
           diningUnreadCount={dining.unreadCount}
           diningActiveOrders={dining.kpis.activeOrders}
           theme={homeTheme}
+          spiritChoice={spiritChoice}
+          iceCubes={iceCubes}
+          onChangeSpirit={setSpiritChoice}
+          onChangeIce={handleChangeIce}
           onSelectItem={handleOpenItemStory}
           onOpenCategory={handleOpenCategoryShowcase}
           onOpenStory={handleOpenStory}
@@ -951,6 +1071,10 @@ export default function App() {
           initialFlavor={flavor}
           cart={cart}
           priceOverrides={dining.priceOverrides}
+          spiritChoice={spiritChoice}
+          iceCubes={iceCubes}
+          onChangeSpirit={setSpiritChoice}
+          onChangeIce={handleChangeIce}
           storyControlRef={storyControlRef}
           storyWakeRef={storyWakeRef}
           onSelectFlavor={handleSelectFlavor}
@@ -965,6 +1089,11 @@ export default function App() {
           subRoute={diningRoute}
           dining={dining}
           siteCart={cart}
+          siteCartLines={cartLines}
+          spiritChoice={spiritChoice}
+          iceCubes={iceCubes}
+          onChangeSpirit={setSpiritChoice}
+          onChangeIce={handleChangeIce}
           onNavigateDining={handleNavigateDining}
           onExitDining={handleReturnToLanding}
           onSelectItem={handleOpenItemStory}
@@ -1052,6 +1181,12 @@ export default function App() {
             exploded={exploded}
             hasSkins={activeFlavorSkins.length > 0}
             activeSkinName={activeFlavorSkinName}
+            spiritChoice={spiritChoice}
+            iceCubes={iceCubes}
+            spiritAudioMuted={spiritAudioMuted}
+            onChangeSpirit={setSpiritChoice}
+            onChangeIce={handleChangeIce}
+            onToggleSpiritAudio={() => setSpiritAudioMuted((m) => !m)}
             cartButtonRef={cartButtonRef}
             badgeRef={badgeRef}
             onSelectFlavor={handleSelectFlavor}
@@ -1068,6 +1203,8 @@ export default function App() {
         activeSection={activeSection}
         flavor={flavor}
         priceOverrides={dining.priceOverrides}
+        spiritChoice={spiritChoice}
+        iceCubes={iceCubes}
         onClose={() => setActiveSection('home')}
         onSelectSection={setActiveSection}
         onSelectFlavor={handleSelectFlavor}
@@ -1533,15 +1670,29 @@ export default function App() {
         open={shopOpen}
         flavor={flavor}
         cart={cart}
+        cartLines={cartLines}
         priceOverrides={dining.priceOverrides}
         equippedSkins={equippedSkins}
         skinPortraits={skinPortraits}
+        spiritChoice={spiritChoice}
+        iceCubes={iceCubes}
         onClose={() => setShopOpen(false)}
         onSelectFlavor={handleSelectFlavor}
         onAddToCart={handleAddToCart}
         onUpdateCartQuantity={handleUpdateCartQuantity}
         onRemoveFromCart={handleRemoveFromCart}
         onClearCart={handleClearCart}
+      />
+
+      <LegalAgeGateModal
+        open={Boolean(legalAgePendingAction)}
+        onCancel={() => setLegalAgePendingAction(null)}
+        onConfirm={() => {
+          confirmLegalAgeSession();
+          const fn = legalAgePendingAction;
+          setLegalAgePendingAction(null);
+          fn?.();
+        }}
       />
 
       <ContactModal

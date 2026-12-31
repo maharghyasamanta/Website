@@ -231,7 +231,8 @@ export function computeTablePlacement(
     | 'momos'
     | 'momo'
     | 'darjeelingFried'
-    | 'darjeelingSteamed',
+    | 'darjeelingSteamed'
+    | 'spirit',
   tableTopY: number = -1.16,
   coasterThickness: number = 0.036
 ): TablePlacementResult {
@@ -242,7 +243,9 @@ export function computeTablePlacement(
     kind === 'campaColaCan' ||
     kind === 'campaOrange';
   const scale =
-    kind === 'darjeelingFried' || kind === 'darjeelingSteamed'
+    kind === 'spirit'
+      ? 0.82
+      : kind === 'darjeelingFried' || kind === 'darjeelingSteamed'
       ? 1.04
       : kind === 'momo'
       ? 1.18
@@ -258,7 +261,9 @@ export function computeTablePlacement(
       ? 0.86
       : 0.94;
   const baseOffsetLocal =
-    kind === 'darjeelingFried' || kind === 'darjeelingSteamed'
+    kind === 'spirit'
+      ? 0.0
+      : kind === 'darjeelingFried' || kind === 'darjeelingSteamed'
       ? 0.0
       : kind === 'momo'
       ? 0.14
@@ -274,7 +279,9 @@ export function computeTablePlacement(
       ? 1.42
       : 1.28;
   const coasterScale =
-    kind === 'darjeelingFried' || kind === 'darjeelingSteamed'
+    kind === 'spirit'
+      ? 1.65
+      : kind === 'darjeelingFried' || kind === 'darjeelingSteamed'
       ? 1.85
       : kind === 'momo'
       ? 1.72

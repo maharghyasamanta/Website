@@ -13,15 +13,16 @@ export type FlavorId =
   | 'momos'
   | 'momo'
   | 'darjeelingFried'
-  | 'darjeelingSteamed';
+  | 'darjeelingSteamed'
+  | 'spirit';
 
-export type FlavorCategory = 'all' | 'drinks' | 'biryani' | 'momos';
+export type FlavorCategory = 'all' | 'drinks' | 'biryani' | 'momos' | 'spirits';
 
 export type NavSectionId = 'home' | 'ingredients' | 'taste' | 'eco' | 'reviews';
 
 export interface FlavorConfig {
   id: FlavorId;
-  category: 'drinks' | 'biryani' | 'momos';
+  category: 'drinks' | 'biryani' | 'momos' | 'spirits';
   name: string;
   shortNote: string;
   tagline: string;
@@ -60,6 +61,7 @@ export const FLAVOR_ORDER: readonly FlavorId[] = [
   'momo',
   'darjeelingFried',
   'darjeelingSteamed',
+  'spirit',
 ] as const;
 
 export const FLAVORS: Record<FlavorId, FlavorConfig> = {
@@ -1221,6 +1223,95 @@ export const FLAVORS: Record<FlavorId, FlavorConfig> = {
         side: 'left',
         localAnchor: [-0.4, -1.04, 0.24],
         explodeLiftY: -0.34,
+      },
+    ],
+  },
+  spirit: {
+    id: 'spirit',
+    category: 'spirits',
+    name: 'Spirit of Your Choice',
+    shortNote: 'Pick your pour',
+    tagline: '60 ml Measure · Rum, Whisky, Vodka or Gin Over Hand-Cut Crystal Ice',
+    price: 180,
+    volumeLabel: '60 ml',
+    berryLabel: 'Rum · Whisky · Vodka · Gin · 0–8 Ice Cubes',
+    heroLines: ['Spirit of', 'Your Choice'],
+    heroDescription:
+      'Choose aged rum, single-malt whisky, crisp vodka, or botanical gin poured neat or over hand-cut crystal ice in a heavy-base rocks tumbler.',
+    sideLines: ['Crafted', 'Pour'],
+    packSizes: [1, 2, 4, 6],
+    bgInner: '#4c2c17',
+    bgMid: '#1c1008',
+    bgOuter: '#060403',
+    fogHex: 0x120a05,
+    canPrimaryHex: '#8a4510',
+    canSecondaryHex: '#2a1a10',
+    canAccentHex: '#d9a86c',
+    notes: [
+      '60 ml pour · Customise spirit & 0–8 hand-cut ice cubes',
+      'Gin served with fresh segmented lime wheel & juniper berries',
+      'Consumption of alcohol is injurious to health.',
+    ],
+    ingredients: [
+      {
+        name: 'Selected Distilled Spirit',
+        detail: '60 ml measured pour of Rum, Whisky, Vodka, or Botanical Gin',
+        amount: '60 ml',
+      },
+      {
+        name: 'Hand-Cut Crystal Ice',
+        detail: '0 to 8 dense slow-melt 24 mm clear ice cubes with natural air inclusions',
+        amount: '0–8 cubes',
+      },
+      {
+        name: 'Heavy-Base Rocks Tumbler',
+        detail: 'Thick-bottomed crystal glass chilled with micro-condensation',
+        amount: '95 mm',
+      },
+      {
+        name: 'Gin Botanical Garnish',
+        detail: 'Fresh segmented lime wheel & whole dark-blue juniper berries (Gin)',
+        amount: 'Garnish',
+      },
+    ],
+    tasteProfile: [
+      { label: 'Body & Warmth', score: 94 },
+      { label: 'Chill & Dilution', score: 92 },
+      { label: 'Aromatic Finish', score: 95 },
+      { label: 'Glass Clarity', score: 98 },
+    ],
+    anatomyCallouts: [
+      {
+        id: 'bottle-neck',
+        label: 'Ribbed Seal & Neck',
+        detail: 'Matte black cap & tamper ring',
+        side: 'right',
+        localAnchor: [-0.95, 1.38, -0.35],
+        explodeLiftY: 0.72,
+      },
+      {
+        id: 'paper-label',
+        label: 'Textured Paper Label',
+        detail: 'Cream cotton stock & gold foil',
+        side: 'left',
+        localAnchor: [-0.95, 0.12, -0.05],
+        explodeLiftY: 0.12,
+      },
+      {
+        id: 'crystal-tumbler',
+        label: 'Heavy-Base Tumbler',
+        detail: '15 mm optical crystal base',
+        side: 'right',
+        localAnchor: [0.56, -0.18, 0.25],
+        explodeLiftY: 0.05,
+      },
+      {
+        id: 'crystal-ice',
+        label: 'Hand-Cut Crystal Ice',
+        detail: 'Displaced 60 ml measure',
+        side: 'left',
+        localAnchor: [0.35, -0.42, 0.28],
+        explodeLiftY: 0.42,
       },
     ],
   },

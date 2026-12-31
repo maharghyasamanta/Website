@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 
-export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum' | 'bamboo' | 'dynasty' | 'glacial' | 'emerald' | 'momoPlate' | 'darjeelingStudio';
+export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum' | 'bamboo' | 'dynasty' | 'glacial' | 'emerald' | 'momoPlate' | 'darjeelingStudio' | 'spirit';
 
 export interface BackdropEnvHandle {
   texture: THREE.Texture;
@@ -203,6 +203,24 @@ export function createBackdropPMREM(
     addPanel(6.4, 2.8, [2.8, 3.6, -6.8], [0, -0.2, 0], 0xf0aa72, 0.94);
     // Dark painted plank tabletop bounce below
     addPanel(18, 18, [0, -4.4, 0], [0, 0, 0], 0x181412, 0.34);
+  } else if (kind === 'spirit') {
+    // 'spirit' — Moody warm cocktail bar studio: crisp softbox strips for crystal glass & ice reflections,
+    // warm amber rear bar glow through spirit liquid, cool subtle rim strip for bevel definition.
+    envScene.background = new THREE.Color('#0c0704');
+    // Dark mahogany back bar wall
+    addPanel(22, 12, [0, 2.8, -9.5], [0, 0, 0], 0x1d1109, 0.55);
+    // Large soft warm overhead-left key softbox for glass facets & bottle shoulder sheen
+    addPanel(3.4, 9.2, [-5.8, 3.4, 3.4], [0, 0.2, 0], 0xffe8c6, 3.4);
+    // Thin vertical front-left specular kicker strip for razor-crisp tumbler rim & vertical flute glints
+    addPanel(0.8, 7.2, [-2.8, 1.6, 5.4], [0, 0.1, 0], 0xfff5e4, 2.4);
+    // Warm amber back-bar orb right behind liquid axis so amber spirits glow & clear spirits shimmer
+    addOrb(2.2, [0.4, 0.2, -6.2], 0xffae4d, 2.85);
+    // Crisp cool-silver right rim strip so crystal silhouettes & ice cube bevels pop cleanly
+    addPanel(2.0, 8.2, [5.6, 2.6, -2.4], [0, 0.2, 0], 0xd4e6ff, 2.35);
+    // Soft overhead fill
+    addPanel(6.5, 4.5, [0, 7.8, 1.4], [0, 0, 0], 0xffe6cc, 1.1);
+    // Oiled walnut counter bounce underneath
+    addPanel(16, 16, [0, -4.2, 0], [0, 0, 0], 0x2c1a0e, 0.52);
   } else {
     // 'cafe' — Starry sea-facing night window: deep indigo sky, silver moon upper-right, warm lamp left, cool teal & rose neon accents
     envScene.background = new THREE.Color('#040814');

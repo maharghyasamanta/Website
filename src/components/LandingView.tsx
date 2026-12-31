@@ -3,8 +3,9 @@ import { ArrowRight, ChefHat, UtensilsCrossed } from 'lucide-react';
 import type { FlavorId } from '../data/flavors';
 import AvailableMenuSection from './AvailableMenuSection';
 import type { HomeThemeMode } from './themeDotMath';
+import type { OrderItemOptions, SpiritId } from '../data/spiritConfig';
 
-type LandingCategory = 'all' | 'drinks' | 'biryani' | 'momos';
+type LandingCategory = 'all' | 'drinks' | 'biryani' | 'momos' | 'spirits';
 
 interface LandingViewProps {
   cart: Partial<Record<FlavorId, number>>;
@@ -12,11 +13,15 @@ interface LandingViewProps {
   diningUnreadCount?: number;
   diningActiveOrders?: number;
   theme?: HomeThemeMode;
+  spiritChoice?: SpiritId;
+  iceCubes?: number;
+  onChangeSpirit?: (spirit: SpiritId) => void;
+  onChangeIce?: (iceCubes: number) => void;
   onSelectItem: (id: FlavorId) => void;
-  onOpenCategory?: (category: 'drinks' | 'biryani' | 'momos') => void;
+  onOpenCategory?: (category: 'drinks' | 'biryani' | 'momos' | 'spirits') => void;
   onOpenStory?: () => void;
   onOpenDining?: (role?: 'customer' | 'restaurant') => void;
-  onAddToCart: (id: FlavorId) => void;
+  onAddToCart: (id: FlavorId, options?: OrderItemOptions) => void;
 }
 
 function formatLiveTimestamp(date: Date): string {
@@ -36,6 +41,10 @@ export default function LandingView({
   diningUnreadCount = 0,
   diningActiveOrders = 0,
   theme = 'dark',
+  spiritChoice,
+  iceCubes,
+  onChangeSpirit,
+  onChangeIce,
   onSelectItem,
   onOpenCategory,
   onOpenStory,
@@ -293,6 +302,10 @@ export default function LandingView({
           cart={cart}
           priceOverrides={priceOverrides}
           theme={theme}
+          spiritChoice={spiritChoice}
+          iceCubes={iceCubes}
+          onChangeSpirit={onChangeSpirit}
+          onChangeIce={onChangeIce}
           idPrefix="landing"
           onSelectItem={onSelectItem}
           onOpenCategory={onOpenCategory}

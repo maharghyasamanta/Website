@@ -116,6 +116,12 @@ import {
 } from '../three/proceduralModels';
 import { createMomoPlateTexturePack } from '../three/momoPlateTextures';
 import {
+  DEFAULT_ICE_CUBES,
+  DEFAULT_SPIRIT_ID,
+  type SpiritId,
+} from '../data/spiritConfig';
+import { createSpiritRig } from '../three/spirit/spiritRig';
+import {
   createDarjeelingPlankTable,
   createDarjeelingFriedRig,
   createDarjeelingSteamedRig,
@@ -239,6 +245,9 @@ export interface SodaSceneProps {
   momoControllerRef?: MutableRefObject<MomoCascadeController | null>;
   onMomoUiAlpha?: (alpha: number) => void;
   onMomoStatus?: (status: MomoCascadeStatusSnapshot | null) => void;
+  spiritChoice?: SpiritId;
+  iceCubes?: number;
+  spiritAudioMuted?: boolean;
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
 }
 
@@ -412,6 +421,9 @@ export default function SodaSceneCanvas({
   momoControllerRef,
   onMomoUiAlpha,
   onMomoStatus,
+  spiritChoice = DEFAULT_SPIRIT_ID,
+  iceCubes = DEFAULT_ICE_CUBES,
+  spiritAudioMuted = true,
   onCanvasReady,
 }: SodaSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -494,6 +506,9 @@ export default function SodaSceneCanvas({
     glacialApplyToken,
     emeraldApplyToken,
     momoApplyToken,
+    spiritChoice,
+    iceCubes,
+    spiritAudioMuted,
     overlayOpen,
     isSwitching: false,
     switchSpinDeg: 0,
@@ -516,6 +531,9 @@ export default function SodaSceneCanvas({
   stateRef.current.glacialApplyToken = glacialApplyToken;
   stateRef.current.emeraldApplyToken = emeraldApplyToken;
   stateRef.current.momoApplyToken = momoApplyToken;
+  stateRef.current.spiritChoice = spiritChoice;
+  stateRef.current.iceCubes = iceCubes;
+  stateRef.current.spiritAudioMuted = spiritAudioMuted;
   stateRef.current.overlayOpen = overlayOpen;
   stateRef.current.slideDirection = slideDirection;
 
@@ -528,6 +546,7 @@ export default function SodaSceneCanvas({
     ) => void;
     setTableView: (nextTable: boolean) => void;
     setExplodedFraming: (nextExploded: boolean) => void;
+    setSpiritOptions: (nextSpirit: SpiritId, nextIce: number, nextMuted: boolean) => void;
     resetCamera: () => void;
     wakeRender: (durationMs?: number) => void;
     pulseActiveSkin: (anim: 'cartPulse' | 'selectPulse') => void;
@@ -579,6 +598,13 @@ export default function SodaSceneCanvas({
     renderer.localClippingEnabled = true;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height, false);
+    const rendererWithTransScale = renderer as THREE.WebGLRenderer & {
+      transmissionResolutionScale?: number;
+    };
+    rendererWithTransScale.transmissionResolutionScale =
+      isSoftwareGl || (typeof window !== 'undefined' ? window.innerWidth : width) < 768
+        ? 0.5
+        : 1.0;
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
@@ -1654,6 +1680,16 @@ export default function SodaSceneCanvas({
       isSoftwareGl,
       darjeelingCompact
     );
+    const spiritRig = createSpiritRig({
+      maxAniso,
+      isSoftwareGl,
+      compact: darjeelingCompact,
+    });
+    spiritRig.setOptions(
+      stateRef.current.spiritChoice,
+      stateRef.current.iceCubes,
+      stateRef.current.spiritAudioMuted
+    );
 
     biriyaniRig.setTableModeAmount(initialIsTable ? 1 : 0);
     bengaliRig.setTableModeAmount(initialIsTable ? 1 : 0);
@@ -1661,6 +1697,7 @@ export default function SodaSceneCanvas({
     momoRig.setTableModeAmount(initialIsTable ? 1 : 0);
     darjeelingFriedRig.setTableModeAmount(initialIsTable ? 1 : 0);
     darjeelingSteamedRig.setTableModeAmount(initialIsTable ? 1 : 0);
+    spiritRig.setTableModeAmount(initialIsTable ? 1 : 0);
 
     // Skin 1 (COMMON: Slate Classic) & Skin 2 (RARE: Tawa Sizzle) lazy handle for Chicken Pan Fried Momo
     let momoTierSkinHandle: BuiltSkinHandle<THREE.Group, THREE.PerspectiveCamera> | null = null;
@@ -1733,6 +1770,7 @@ export default function SodaSceneCanvas({
     let prevMomoCascadeActiveNow = false;
     let prevMomoLookActive = false;
     let prevDarjeelingLookActive = false;
+    let prevSpiritLookActive = false;
     const isMomoCascadeEquipped = () =>
       stateRef.current.flavor === MOMO_FLAVOR_ID &&
       stateRef.current.activeSkins[MOMO_FLAVOR_ID] === MOMO_CHILLI_OIL_CASCADE_SKIN_ID;
@@ -1796,7 +1834,11 @@ export default function SodaSceneCanvas({
 
     const getStudioSpecs = (id: FlavorId) => ({
       rotZ:
-        id === 'momos' || id === 'momo' || id === 'darjeelingFried' || id === 'darjeelingSteamed'
+        id === 'momos' ||
+        id === 'momo' ||
+        id === 'darjeelingFried' ||
+        id === 'darjeelingSteamed' ||
+        id === 'spirit'
           ? 0
           : id === 'bengali'
           ? -0.06
@@ -1811,7 +1853,9 @@ export default function SodaSceneCanvas({
           ? -0.28
           : -0.32,
       scale:
-        id === 'darjeelingFried' || id === 'darjeelingSteamed'
+        id === 'spirit'
+          ? 0.8
+          : id === 'darjeelingFried' || id === 'darjeelingSteamed'
           ? 1.02
           : id === 'momo'
           ? 1.08
@@ -1845,6 +1889,7 @@ export default function SodaSceneCanvas({
       momo: momoRig.root,
       darjeelingFried: darjeelingFriedRig.root,
       darjeelingSteamed: darjeelingSteamedRig.root,
+      spirit: spiritRig.root,
     };
 
     const itemPivots: Record<FlavorId, THREE.Group> = {
@@ -1861,6 +1906,7 @@ export default function SodaSceneCanvas({
       momo: new THREE.Group(),
       darjeelingFried: new THREE.Group(),
       darjeelingSteamed: new THREE.Group(),
+      spirit: new THREE.Group(),
     };
 
     (Object.keys(itemPivots) as FlavorId[]).forEach((id) => {
@@ -3131,7 +3177,8 @@ export default function SodaSceneCanvas({
         'momos-theme',
         'momo-theme',
         'darjeelingFried-theme',
-        'darjeelingSteamed-theme'
+        'darjeelingSteamed-theme',
+        'spirit-theme'
       );
       if (nextFlavor === 'blue') body.classList.add('blue-theme');
       else if (nextFlavor === 'biriyani') body.classList.add('biriyani-theme');
@@ -3145,6 +3192,7 @@ export default function SodaSceneCanvas({
       else if (nextFlavor === 'momo') body.classList.add('momo-theme');
       else if (nextFlavor === 'darjeelingFried') body.classList.add('darjeelingFried-theme');
       else if (nextFlavor === 'darjeelingSteamed') body.classList.add('darjeelingSteamed-theme');
+      else if (nextFlavor === 'spirit') body.classList.add('spirit-theme');
     };
 
     const setShowcaseOrder = (
@@ -3536,6 +3584,8 @@ export default function SodaSceneCanvas({
       const isDarjeelingView =
         stateRef.current.flavor === 'darjeelingFried' ||
         stateRef.current.flavor === 'darjeelingSteamed';
+      const isSpiritView = stateRef.current.flavor === 'spirit';
+      const isNarrowViewport = viewW < 768;
       const nextPos = isMomoView
         ? isTable
           ? new THREE.Vector3(0.14, 4.45, 4.42)
@@ -3544,6 +3594,10 @@ export default function SodaSceneCanvas({
         ? isTable
           ? new THREE.Vector3(0.16, 4.12, 4.02)
           : new THREE.Vector3(0.16, 3.45, 3.92)
+        : isSpiritView
+        ? isTable
+          ? new THREE.Vector3(0.24, 0.72, isNarrowViewport ? 12.8 : 10.6)
+          : new THREE.Vector3(0.24, 0.36, isNarrowViewport ? 12.6 : 10.4)
         : getCamPos(asp, isTable);
       const nextTarget = isMomoView
         ? isTable
@@ -3553,15 +3607,23 @@ export default function SodaSceneCanvas({
         ? isTable
           ? new THREE.Vector3(0.0, -1.24, 0.10)
           : new THREE.Vector3(0.0, -0.58, 0.05)
+        : isSpiritView
+        ? isTable
+          ? new THREE.Vector3(-0.12, -1.26, -0.05)
+          : new THREE.Vector3(-0.12, -1.10, -0.05)
         : getCamTarget(isTable);
       if (isExploded) {
-        nextPos.z += isTable ? 1.15 : 0.9;
-        nextPos.y += 0.14;
-        nextTarget.y += 0.24;
+        nextPos.z += isSpiritView ? 1.55 : isTable ? 1.15 : 0.9;
+        nextPos.y += isSpiritView ? 0.24 : 0.14;
+        nextTarget.y += isSpiritView ? 0.32 : 0.24;
       }
       controls.minPolarAngle =
         isMomoView || isDarjeelingView
           ? Math.PI * 0.14
+          : isSpiritView
+          ? isTable
+            ? Math.PI * 0.22
+            : Math.PI * 0.26
           : isTable
           ? Math.PI * 0.22
           : Math.PI * 0.28;
@@ -3583,7 +3645,20 @@ export default function SodaSceneCanvas({
         ease: 'power2.inOut',
       });
       gsap.to(camera, {
-        fov: isMomoView || isDarjeelingView ? 30 : isTable ? 36 : 32,
+        fov:
+          isMomoView || isDarjeelingView
+            ? 30
+            : isSpiritView
+            ? isTable
+              ? isNarrowViewport
+                ? 37
+                : 35
+              : isNarrowViewport
+              ? 36
+              : 33
+            : isTable
+            ? 36
+            : 32,
         duration,
         ease: 'power2.inOut',
         onUpdate: () => camera.updateProjectionMatrix(),
@@ -3701,6 +3776,10 @@ export default function SodaSceneCanvas({
       setExplodedFraming: (nextExploded: boolean) => {
         transitionCameraMode(stateRef.current.tableView, 0.72, nextExploded);
         wakeRender(1600);
+      },
+      setSpiritOptions: (nextSpirit: SpiritId, nextIce: number, nextMuted: boolean) => {
+        spiritRig.setOptions(nextSpirit, nextIce, nextMuted);
+        wakeRender(2400);
       },
       resetCamera: () => {
         resetCamera();
@@ -3843,6 +3922,11 @@ export default function SodaSceneCanvas({
         (activeHero === 'darjeelingSteamed' ? tilt.pitchRad * 0.35 : 0) +
         THREE.MathUtils.lerp(0.16, 0.0, st.tableBlend);
       darjeelingSteamedRig.setTableModeAmount(st.tableBlend);
+      spiritRig.root.rotation.y =
+        activeHero === 'spirit' ? tilt.yawRad * 0.45 * studioWeight : 0;
+      spiritRig.root.rotation.x =
+        activeHero === 'spirit' ? tilt.pitchRad * 0.25 * studioWeight : 0;
+      spiritRig.setTableModeAmount(st.tableBlend);
 
       // Smooth exploded-view separation + rising dum steam + inertial cola slosh from table rotation
       const winW = typeof window !== 'undefined' ? window.innerWidth : viewW;
@@ -3873,6 +3957,7 @@ export default function SodaSceneCanvas({
       darjeelingSteamedRig.setExplodedAmount(
         activeHero === 'darjeelingSteamed' ? st.explodedValue : 0
       );
+      spiritRig.setExplodedAmount(activeHero === 'spirit' ? st.explodedValue : 0);
 
       const studioPosY = -0.08 + Math.sin(elapsed * 1.05) * 0.05;
 
@@ -4119,6 +4204,9 @@ export default function SodaSceneCanvas({
       if (itemPivots.darjeelingSteamed.visible) {
         darjeelingSteamedRig.updateSteam(elapsed, camera.quaternion);
       }
+      if (itemPivots.spirit.visible) {
+        spiritRig.update(elapsed, isSoftwareGl ? rawDtSec : dt);
+      }
 
       // Update volumetric poster god-rays & giant background wordmark cross-fade / parallax
       bgUniforms.uTime.value = elapsed;
@@ -4193,7 +4281,8 @@ export default function SodaSceneCanvas({
         (st.flavor === 'momos' ||
         st.flavor === 'momo' ||
         st.flavor === 'darjeelingFried' ||
-        st.flavor === 'darjeelingSteamed'
+        st.flavor === 'darjeelingSteamed' ||
+        st.flavor === 'spirit'
           ? 0.0
           : st.flavor === 'biriyani' || st.flavor === 'bengali' || st.flavor === 'coffee'
           ? 0.2
@@ -4285,7 +4374,8 @@ export default function SodaSceneCanvas({
         showStudioLayers &&
         st.flavor !== 'campa' &&
         st.flavor !== 'campaColaCan' &&
-        st.flavor !== 'coffee';
+        st.flavor !== 'coffee' &&
+        st.flavor !== 'spirit';
       bubblesInstanced.visible = showStudioLayers;
 
       if (showStudioLayers) {
@@ -5576,6 +5666,19 @@ export default function SodaSceneCanvas({
         !emeraldActiveNow &&
         !momoCascadeActiveNow &&
         (st.flavor === 'darjeelingFried' || st.flavor === 'darjeelingSteamed');
+      const spiritShowcaseEnvNow =
+        !studioActiveNow &&
+        !nagpurActiveNow &&
+        !orchardActiveNow &&
+        !roastActiveNow &&
+        !cafeActiveNow &&
+        !dumActiveNow &&
+        !bambooActiveNow &&
+        !dynastyActiveNow &&
+        !glacialActiveNow &&
+        !emeraldActiveNow &&
+        !momoCascadeActiveNow &&
+        st.flavor === 'spirit';
       if (biriyaniShowcaseEnvNow) {
         const dumEnv = getBackdropEnvTex('dum');
         if (scene.environment !== dumEnv) scene.environment = dumEnv;
@@ -5638,6 +5741,37 @@ export default function SodaSceneCanvas({
           controls.update();
           prevDarjeelingLookActive = true;
         }
+      } else if (spiritShowcaseEnvNow) {
+        const spiritEnv = getBackdropEnvTex('spirit');
+        if (scene.environment !== spiritEnv) scene.environment = spiritEnv;
+        renderer.toneMappingExposure = 1.08;
+        keyLight.position.set(-4.6, 6.2, 4.2);
+        keyLight.color.setHex(0xffe6c4);
+        keyLight.intensity = 2.05;
+        hemiLight.color.setHex(0xf4e8d8);
+        hemiLight.groundColor.setHex(0x20120a);
+        hemiLight.intensity = 0.58;
+        rimLight.position.set(4.8, 3.6, -4.4);
+        rimLight.color.setHex(0xd8e8ff);
+        rimLight.intensity = 1.65;
+        pinkAccentLight.color.setHex(0xffaa4d);
+        pinkAccentLight.position.set(0.6, -0.4, -3.6);
+        pinkAccentLight.intensity = 0.85;
+        if (!prevSpiritLookActive) {
+          const isNarrow = viewW < 768;
+          camera.fov = st.tableView ? (isNarrow ? 37 : 35) : isNarrow ? 36 : 33;
+          camera.updateProjectionMatrix();
+          controls.minPolarAngle = st.tableView ? Math.PI * 0.22 : Math.PI * 0.26;
+          if (st.tableView) {
+            camera.position.set(0.24, 0.72, isNarrow ? 12.8 : 10.6);
+            controls.target.set(-0.12, -1.26, -0.05);
+          } else {
+            camera.position.set(0.24, 0.36, isNarrow ? 12.6 : 10.4);
+            controls.target.set(-0.12, -1.10, -0.05);
+          }
+          controls.update();
+          prevSpiritLookActive = true;
+        }
       } else if (
         !studioActiveNow &&
         !nagpurActiveNow &&
@@ -5656,17 +5790,22 @@ export default function SodaSceneCanvas({
       }
       const exitedMomoOrDarjeeling =
         (!momoShowcaseEnvNow && prevMomoLookActive) ||
-        (!darjeelingShowcaseEnvNow && prevDarjeelingLookActive);
+        (!darjeelingShowcaseEnvNow && prevDarjeelingLookActive) ||
+        (!spiritShowcaseEnvNow && prevSpiritLookActive);
       if (!momoShowcaseEnvNow && prevMomoLookActive) {
         prevMomoLookActive = false;
       }
       if (!darjeelingShowcaseEnvNow && prevDarjeelingLookActive) {
         prevDarjeelingLookActive = false;
       }
+      if (!spiritShowcaseEnvNow && prevSpiritLookActive) {
+        prevSpiritLookActive = false;
+      }
       if (
         exitedMomoOrDarjeeling &&
         !momoShowcaseEnvNow &&
         !darjeelingShowcaseEnvNow &&
+        !spiritShowcaseEnvNow &&
         !studioActiveNow &&
         !nagpurActiveNow &&
         !orchardActiveNow &&
@@ -5689,6 +5828,8 @@ export default function SodaSceneCanvas({
         rimLight.position.set(-5.5, 3, -4.5);
         rimLight.color.setHex(0xa5f3fc);
         rimLight.intensity = baseLightIntensities[3];
+        pinkAccentLight.color.setHex(0xfde8f2);
+        pinkAccentLight.position.set(-2.5, -2.2, 4.2);
         pinkAccentLight.intensity = baseLightIntensities[4];
         controls.minPolarAngle = st.tableView ? Math.PI * 0.22 : Math.PI * 0.28;
         camera.fov = st.tableView ? 36 : 32;
@@ -5889,6 +6030,7 @@ export default function SodaSceneCanvas({
       darjeelingSteamedRig.dispose();
       darjeelingTexPack.dispose();
       darjeelingPlankTable.dispose();
+      spiritRig.dispose();
       tableRig.dispose();
       sharedBerryRes.dispose();
       classicTex.dispose();
@@ -6004,8 +6146,12 @@ export default function SodaSceneCanvas({
   }, [exploded]);
 
   useEffect(() => {
+    sceneHooksRef.current?.setSpiritOptions(spiritChoice, iceCubes, spiritAudioMuted);
+  }, [spiritChoice, iceCubes, spiritAudioMuted]);
+
+  useEffect(() => {
     sceneHooksRef.current?.wakeRender(1600);
-  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode, activeSkins, orchardApplyToken, roastApplyToken, cafeApplyToken, dumApplyToken, bambooApplyToken, dynastyApplyToken, glacialApplyToken, emeraldApplyToken]);
+  }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode, activeSkins, orchardApplyToken, roastApplyToken, cafeApplyToken, dumApplyToken, bambooApplyToken, dynastyApplyToken, glacialApplyToken, emeraldApplyToken, spiritChoice, iceCubes]);
 
   useEffect(() => {
     if (skinCartPulseSignal !== lastSkinCartPulseRef.current) {

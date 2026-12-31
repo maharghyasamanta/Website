@@ -12,6 +12,18 @@ import {
   type OrderStatus,
 } from './orders';
 import AvailableMenuSection from '../components/AvailableMenuSection';
+import LegalAgeGateModal from '../components/LegalAgeGateModal';
+import {
+  confirmLegalAgeSession,
+  DEFAULT_ICE_CUBES,
+  DEFAULT_SPIRIT_ID,
+  getCartLineKey,
+  hasLegalAgeConfirmed,
+  normalizeOrderOptions,
+  type OrderItemOptions,
+  type ShowcaseCartLine,
+  type SpiritId,
+} from '../data/spiritConfig';
 import TablePicker from './TablePicker';
 import TableScanView from './TableScanView';
 import MenuBrowser from './MenuBrowser';
@@ -25,8 +37,13 @@ interface CustomerViewProps {
   device: DeviceDiningState;
   tableStates: DerivedTableState[];
   siteCart: Partial<Record<FlavorId, number>>;
+  siteCartLines?: ShowcaseCartLine[];
+  spiritChoice?: SpiritId;
+  iceCubes?: number;
   priceOverrides?: Partial<Record<FlavorId, number>>;
   now: Date;
+  onChangeSpirit?: (spirit: SpiritId) => void;
+  onChangeIce?: (iceCubes: number) => void;
   onSelectTableRoute: (tableId: string | null) => void;
   onUpdateDevice: (updater: (prev: DeviceDiningState) => DeviceDiningState) => void;
   onUpdateDraft: (updater: (prev: DraftLine[]) => DraftLine[]) => void;
@@ -36,7 +53,7 @@ interface CustomerViewProps {
     guestName?: string;
     tableCode?: string;
     orderNote?: string;
-    items: Array<{ itemId: string; qty: number; note?: string }>;
+    items: Array<{ itemId: string; qty: number; note?: string; options?: OrderItemOptions }>;
   }) => { ok: true; value: { order: { id: string } } } | { ok: false; error: string; fieldErrors?: FieldErrors };
   onChangeOrderStatus: (
     orderId: string,
@@ -44,9 +61,9 @@ interface CustomerViewProps {
     actor: 'customer'
   ) => { ok: true } | { ok: false; error: string };
   onSelectItem?: (id: FlavorId) => void;
-  onOpenCategory?: (category: 'drinks' | 'biryani' | 'momos') => void;
+  onOpenCategory?: (category: 'drinks' | 'biryani' | 'momos' | 'spirits') => void;
   onOpenStory?: () => void;
-  onAddToCart?: (id: FlavorId) => void;
+  onAddToCart?: (id: FlavorId, options?: OrderItemOptions) => void;
 }
 
 export default function CustomerView({
@@ -55,8 +72,13 @@ export default function CustomerView({
   device,
   tableStates,
   siteCart,
+  siteCartLines,
+  spiritChoice: propSpiritChoice,
+  iceCubes: propIceCubes,
   priceOverrides,
   now,
+  onChangeSpirit: propOnChangeSpirit,
+  onChangeIce: propOnChangeIce,
   onSelectTableRoute,
   onUpdateDevice,
   onUpdateDraft,
@@ -82,6 +104,14 @@ export default function CustomerView({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [justPlacedOrderId, setJustPlacedOrderId] = useState<string | null>(null);
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+  const [localSpirit, setLocalSpirit] = useState<SpiritId>(DEFAULT_SPIRIT_ID);
+  const [localIce, setLocalIce] = useState<number>(DEFAULT_ICE_CUBES);
+  const [pendingAgeAction, setPendingAgeAction] = useState<(() => void) | null>(null);
+
+  const activeSpirit = propSpiritChoice ?? localSpirit;
+  const activeIce = propIceCubes ?? localIce;
+  const handleSpiritChange = propOnChangeSpirit ?? setLocalSpirit;
+  const handleIceChange = propOnChangeIce ?? setLocalIce;
 
   useEffect(() => {
     if (preselectedTableId && TABLES.some((t) => t.id === preselectedTableId)) {
@@ -164,41 +194,97 @@ export default function CustomerView({
     [device.selectedTableId]
   );
 
-  const handleSetQty = (itemId: FlavorId, qty: number) => {
+  const applySetQty = (
+    itemId: FlavorId,
+    qty: number,
+    options?: OrderItemOptions,
+    explicitLineKey?: string
+  ) => {
+    const normalizedOpts = normalizeOrderOptions(itemId, options);
+    const targetKey = explicitLineKey ?? getCartLineKey(itemId, normalizedOpts);
     onUpdateDraft((prev) => {
       if (qty <= 0) {
-        return prev.filter((l) => l.itemId !== itemId);
+        return prev.filter((l) => getCartLineKey(l.itemId, l.options) !== targetKey);
       }
-      const existing = prev.find((l) => l.itemId === itemId);
+      const existing = prev.find((l) => getCartLineKey(l.itemId, l.options) === targetKey);
       if (existing) {
-        return prev.map((l) => (l.itemId === itemId ? { ...l, qty } : l));
+        return prev.map((l) =>
+          getCartLineKey(l.itemId, l.options) === targetKey ? { ...l, qty } : l
+        );
       }
-      return [...prev, { itemId, qty, note: '' }];
+      return [...prev, { itemId, qty, note: '', options: normalizedOpts }];
     });
   };
 
-  const handleSetNote = (itemId: FlavorId, note: string) => {
+  const handleSetQty = (
+    itemId: FlavorId,
+    qty: number,
+    options?: OrderItemOptions,
+    explicitLineKey?: string
+  ) => {
+    if (itemId === 'spirit' && qty > 0 && !hasLegalAgeConfirmed()) {
+      setPendingAgeAction(() => () => applySetQty(itemId, qty, options, explicitLineKey));
+      return;
+    }
+    applySetQty(itemId, qty, options, explicitLineKey);
+  };
+
+  const handleSetNote = (itemId: FlavorId, note: string, explicitLineKey?: string) => {
+    const targetKey = explicitLineKey ?? getCartLineKey(itemId);
     onUpdateDraft((prev) =>
-      prev.map((l) => (l.itemId === itemId ? { ...l, note } : l))
+      prev.map((l) => (getCartLineKey(l.itemId, l.options) === targetKey ? { ...l, note } : l))
     );
   };
 
   const handleImportSiteCart = () => {
-    onUpdateDraft((prev) => {
-      const map = new Map<FlavorId, DraftLine>(prev.map((l) => [l.itemId, { ...l }]));
-      (Object.keys(siteCart) as FlavorId[]).forEach((id) => {
-        const qty = siteCart[id] ?? 0;
-        if (qty <= 0 || !(id in FLAVORS)) return;
-        const existing = map.get(id);
-        if (existing) {
-          existing.qty = Math.min(20, existing.qty + qty);
+    const doImport = () => {
+      onUpdateDraft((prev) => {
+        const map = new Map<string, DraftLine>(
+          prev.map((l) => [getCartLineKey(l.itemId, l.options), { ...l }])
+        );
+        if (siteCartLines && siteCartLines.length > 0) {
+          siteCartLines.forEach((line) => {
+            if (line.qty <= 0 || !(line.itemId in FLAVORS)) return;
+            const normalizedOpts = normalizeOrderOptions(line.itemId, line.options);
+            const key = getCartLineKey(line.itemId, normalizedOpts);
+            const existing = map.get(key);
+            if (existing) {
+              existing.qty = Math.min(20, existing.qty + line.qty);
+            } else {
+              map.set(key, {
+                itemId: line.itemId,
+                qty: Math.min(20, line.qty),
+                note: '',
+                options: normalizedOpts,
+              });
+            }
+          });
         } else {
-          map.set(id, { itemId: id, qty: Math.min(20, qty), note: '' });
+          (Object.keys(siteCart) as FlavorId[]).forEach((id) => {
+            const qty = siteCart[id] ?? 0;
+            if (qty <= 0 || !(id in FLAVORS)) return;
+            const key = getCartLineKey(id);
+            const existing = map.get(key);
+            if (existing) {
+              existing.qty = Math.min(20, existing.qty + qty);
+            } else {
+              map.set(key, { itemId: id, qty: Math.min(20, qty), note: '' });
+            }
+          });
         }
+        return Array.from(map.values());
       });
-      return Array.from(map.values());
-    });
-    setStatusFeedback('Copied items from your showcase cart into this table order.');
+      setStatusFeedback('Copied items from your showcase cart into this table order.');
+    };
+
+    const hasSpirit =
+      (siteCartLines?.some((l) => l.itemId === 'spirit' && l.qty > 0) ?? false) ||
+      (siteCart.spirit ?? 0) > 0;
+    if (hasSpirit && !hasLegalAgeConfirmed()) {
+      setPendingAgeAction(() => doImport);
+      return;
+    }
+    doImport();
   };
 
   const handlePlaceOrder = (): boolean => {
@@ -217,6 +303,7 @@ export default function CustomerView({
         itemId: l.itemId,
         qty: l.qty,
         note: l.note,
+        options: l.options,
       })),
     });
 
@@ -488,11 +575,15 @@ export default function CustomerView({
             <AvailableMenuSection
               cart={siteCart}
               priceOverrides={priceOverrides}
+              spiritChoice={activeSpirit}
+              iceCubes={activeIce}
+              onChangeSpirit={handleSpiritChange}
+              onChangeIce={handleIceChange}
               idPrefix="customer-menu"
               onSelectItem={(id) => onSelectItem?.(id)}
               onOpenCategory={onOpenCategory}
               onOpenStory={onOpenStory}
-              onAddToCart={(id) => onAddToCart?.(id)}
+              onAddToCart={(id, opts) => onAddToCart?.(id, opts)}
               onChooseTable={() => setActiveOption('table')}
             />
           </div>
@@ -562,6 +653,10 @@ export default function CustomerView({
             draft={device.draft}
             priceOverrides={priceOverrides}
             itemNoteErrors={fieldErrors.itemNotes}
+            spiritChoice={activeSpirit}
+            iceCubes={activeIce}
+            onChangeSpirit={handleSpiritChange}
+            onChangeIce={handleIceChange}
             onSetQty={handleSetQty}
             onSetNote={handleSetNote}
           />
@@ -597,12 +692,30 @@ export default function CustomerView({
           onOrderNoteChange={(orderNote) =>
             onUpdateDevice((prev) => ({ ...prev, orderNote }))
           }
-          onRemoveLine={(itemId) => handleSetQty(itemId, 0)}
+          onRemoveLine={(lineKey) => {
+            const match = device.draft.find(
+              (l) => getCartLineKey(l.itemId, l.options) === lineKey || l.itemId === lineKey
+            );
+            if (match) {
+              handleSetQty(match.itemId, 0, match.options, lineKey);
+            }
+          }}
           onClearDraft={() => onUpdateDraft(() => [])}
           onImportSiteCart={handleImportSiteCart}
           onPlaceOrder={handlePlaceOrder}
         />
       </div>
+
+      <LegalAgeGateModal
+        open={Boolean(pendingAgeAction)}
+        onCancel={() => setPendingAgeAction(null)}
+        onConfirm={() => {
+          confirmLegalAgeSession();
+          const fn = pendingAgeAction;
+          setPendingAgeAction(null);
+          fn?.();
+        }}
+      />
     </div>
   );
 }

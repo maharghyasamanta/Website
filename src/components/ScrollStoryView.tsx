@@ -18,6 +18,14 @@ import type { StorySceneControl } from './SodaSceneCanvas';
 import DesktopStoryWorkspace from './DesktopStoryWorkspace';
 import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
 import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';
+import SpiritCustomizer from './SpiritCustomizer';
+import {
+  DEFAULT_ICE_CUBES,
+  DEFAULT_SPIRIT_ID,
+  hasLegalAgeConfirmed,
+  type OrderItemOptions,
+  type SpiritId,
+} from '../data/spiritConfig';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -25,10 +33,14 @@ interface ScrollStoryViewProps {
   initialFlavor?: FlavorId;
   cart: Partial<Record<FlavorId, number>>;
   priceOverrides?: Partial<Record<FlavorId, number>>;
+  spiritChoice?: SpiritId;
+  iceCubes?: number;
+  onChangeSpirit?: (spirit: SpiritId) => void;
+  onChangeIce?: (iceCubes: number) => void;
   storyControlRef: MutableRefObject<StorySceneControl>;
   storyWakeRef: MutableRefObject<((durationMs?: number) => void) | null>;
   onSelectFlavor: (id: FlavorId, dir?: 1 | -1) => void;
-  onAddToCart: (id: FlavorId) => void;
+  onAddToCart: (id: FlavorId, options?: OrderItemOptions) => void;
   onOpenInShowcase: (id: FlavorId) => void;
   onBackToLanding: () => void;
 }
@@ -43,6 +55,10 @@ export default function ScrollStoryView({
   initialFlavor = FLAVOR_ORDER[0],
   cart,
   priceOverrides,
+  spiritChoice = DEFAULT_SPIRIT_ID,
+  iceCubes = DEFAULT_ICE_CUBES,
+  onChangeSpirit,
+  onChangeIce,
   storyControlRef,
   storyWakeRef,
   onSelectFlavor,
@@ -116,6 +132,7 @@ export default function ScrollStoryView({
       momo: createCardCanThumbnailDataUrl('momo'),
       darjeelingFried: createCardCanThumbnailDataUrl('darjeelingFried'),
       darjeelingSteamed: createCardCanThumbnailDataUrl('darjeelingSteamed'),
+      spirit: createCardCanThumbnailDataUrl('spirit'),
     }),
     []
   );
@@ -132,7 +149,8 @@ export default function ScrollStoryView({
   }, []);
 
   const handleAdd = (id: FlavorId) => {
-    onAddToCart(id);
+    onAddToCart(id, id === 'spirit' ? { spirit: spiritChoice, iceCubes } : undefined);
+    if (id === 'spirit' && !hasLegalAgeConfirmed()) return;
     setJustAdded((prev) => ({ ...prev, [id]: true }));
     const existing = addedTimersRef.current[id];
     if (existing !== undefined) window.clearTimeout(existing);
@@ -409,6 +427,10 @@ export default function ScrollStoryView({
         cart={cart}
         priceOverrides={priceOverrides}
         justAdded={justAdded}
+        spiritChoice={spiritChoice}
+        iceCubes={iceCubes}
+        onChangeSpirit={onChangeSpirit}
+        onChangeIce={onChangeIce}
         storyControlRef={storyControlRef}
         storyWakeRef={storyWakeRef}
         onSelectFlavor={onSelectFlavor}
@@ -668,6 +690,8 @@ export default function ScrollStoryView({
                       ? 'FOOD'
                       : activeItem.category === 'momos'
                       ? 'MOMOS'
+                      : activeItem.category === 'spirits'
+                      ? 'SPIRITS'
                       : 'BEVERAGE'}{' '}
                     · {activeItem.shortNote}
                   </p>
@@ -691,6 +715,18 @@ export default function ScrollStoryView({
                     {activeItem.tagline}
                   </p>
                 </div>
+
+                {activeId === 'spirit' && onChangeSpirit && onChangeIce && (
+                  <div className="w-full max-w-[360px]">
+                    <SpiritCustomizer
+                      spirit={spiritChoice}
+                      iceCubes={iceCubes}
+                      onChangeSpirit={onChangeSpirit}
+                      onChangeIce={onChangeIce}
+                      variant="story"
+                    />
+                  </div>
+                )}
 
                 {/* Locked action bar: Ingredients | + Add to cart | 3D ↗ */}
                 <div
@@ -857,7 +893,7 @@ export default function ScrollStoryView({
                     </div>
 
                     <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.15em] text-[#e8be84]">
-                      {isFood ? 'Food' : 'Beverage'} · {item.shortNote}
+                      {item.category === 'spirits' ? 'Spirits' : isFood ? 'Food' : 'Beverage'} · {item.shortNote}
                     </p>
                     <h3 className="mt-1 font-manrope text-[18px] font-bold text-white leading-tight">
                       {item.name}

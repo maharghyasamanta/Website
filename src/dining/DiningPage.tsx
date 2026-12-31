@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import type { FlavorId } from '../data/flavors';
+import type { OrderItemOptions, ShowcaseCartLine, SpiritId } from '../data/spiritConfig';
 import type { useDining } from './useDining';
 import CustomerView from './CustomerView';
 import RestaurantView from './RestaurantView';
@@ -14,18 +15,28 @@ interface DiningPageProps {
   subRoute: DiningSubRoute;
   dining: ReturnType<typeof useDining>;
   siteCart: Partial<Record<FlavorId, number>>;
+  siteCartLines?: ShowcaseCartLine[];
+  spiritChoice?: SpiritId;
+  iceCubes?: number;
+  onChangeSpirit?: (spirit: SpiritId) => void;
+  onChangeIce?: (iceCubes: number) => void;
   onNavigateDining: (next: DiningSubRoute) => void;
   onExitDining: () => void;
   onSelectItem: (id: FlavorId) => void;
-  onOpenCategory: (category: 'drinks' | 'biryani' | 'momos') => void;
+  onOpenCategory: (category: 'drinks' | 'biryani' | 'momos' | 'spirits') => void;
   onOpenStory: () => void;
-  onAddToCart: (id: FlavorId) => void;
+  onAddToCart: (id: FlavorId, options?: OrderItemOptions) => void;
 }
 
 export default function DiningPage({
   subRoute,
   dining,
   siteCart,
+  siteCartLines,
+  spiritChoice,
+  iceCubes,
+  onChangeSpirit,
+  onChangeIce,
   onNavigateDining,
   onExitDining,
   onSelectItem,
@@ -84,8 +95,13 @@ export default function DiningPage({
             device={dining.device}
             tableStates={dining.tableStates}
             siteCart={siteCart}
+            siteCartLines={siteCartLines}
+            spiritChoice={spiritChoice}
+            iceCubes={iceCubes}
             priceOverrides={dining.priceOverrides}
             now={dining.now}
+            onChangeSpirit={onChangeSpirit}
+            onChangeIce={onChangeIce}
             onSelectTableRoute={(tableId) =>
               onNavigateDining({ role: 'customer', tableId })
             }

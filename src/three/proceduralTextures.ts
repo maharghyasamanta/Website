@@ -3979,6 +3979,131 @@ export function createCardCanThumbnailDataUrl(flavor: FlavorId): string {
     return canvas.toDataURL('image/png');
   }
 
+  if (flavor === 'spirit') {
+    // Ground walnut bar shadow
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    ctx.beginPath();
+    ctx.ellipse(cx - 18, 236, 36, 7.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + 30, 238, 34, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Behind-left craft spirit bottle
+    const bx = cx - 28;
+    // Matte black ribbed screw cap + collar
+    ctx.fillStyle = '#18181b';
+    ctx.beginPath();
+    ctx.roundRect(bx - 10, 24, 20, 22, [3, 3, 1, 1]);
+    ctx.fill();
+    ctx.fillStyle = '#27272a';
+    ctx.fillRect(bx - 11, 47, 22, 4);
+
+    // Bottle glass body + sloped shoulder
+    const bottleGlass = ctx.createLinearGradient(bx - 26, 0, bx + 26, 0);
+    bottleGlass.addColorStop(0, '#361a08');
+    bottleGlass.addColorStop(0.32, '#8b4714');
+    bottleGlass.addColorStop(0.68, '#5e2b09');
+    bottleGlass.addColorStop(1, '#261104');
+    ctx.fillStyle = bottleGlass;
+    ctx.beginPath();
+    ctx.moveTo(bx - 9, 51);
+    ctx.lineTo(bx + 9, 51);
+    ctx.lineTo(bx + 10, 74);
+    ctx.quadraticCurveTo(bx + 26, 86, bx + 27, 108);
+    ctx.lineTo(bx + 27, 224);
+    ctx.quadraticCurveTo(bx + 27, 234, bx + 18, 234);
+    ctx.lineTo(bx - 18, 234);
+    ctx.quadraticCurveTo(bx - 27, 234, bx - 27, 224);
+    ctx.lineTo(bx - 27, 108);
+    ctx.quadraticCurveTo(bx - 26, 86, bx - 10, 74);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 228, 196, 0.35)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Cream cotton bottle label with gold rule border
+    ctx.fillStyle = '#f3ebd8';
+    ctx.beginPath();
+    ctx.roundRect(bx - 22, 118, 44, 58, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#c59b43';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(bx - 19, 121, 38, 52);
+    ctx.fillStyle = '#1c150f';
+    ctx.font = '700 10px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SPIRIT', bx, 145);
+    ctx.fillStyle = '#735e47';
+    ctx.font = '600 5.5px Georgia, serif';
+    ctx.fillText('60 ML', bx, 159);
+
+    // Foreground-right heavy-base rocks tumbler
+    const gx = cx + 28;
+    const gTop = 148;
+    const gBot = 236;
+    const gTopHalf = 30;
+    const gBotHalf = 25;
+
+    // Amber spirit liquid inside tumbler
+    const liqGrad = ctx.createLinearGradient(gx - 26, 174, gx + 26, 222);
+    liqGrad.addColorStop(0, '#c2701c');
+    liqGrad.addColorStop(0.55, '#964910');
+    liqGrad.addColorStop(1, '#5d2907');
+    ctx.fillStyle = liqGrad;
+    ctx.beginPath();
+    ctx.moveTo(gx - 27, 176);
+    ctx.lineTo(gx + 27, 176);
+    ctx.lineTo(gx + 23, 220);
+    ctx.lineTo(gx - 23, 220);
+    ctx.closePath();
+    ctx.fill();
+
+    // Two crystal ice cubes inside
+    ctx.fillStyle = 'rgba(232, 245, 255, 0.56)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.lineWidth = 1;
+    ctx.save();
+    ctx.translate(gx - 9, 186);
+    ctx.rotate(-0.18);
+    ctx.fillRect(-9, -9, 18, 18);
+    ctx.strokeRect(-9, -9, 18, 18);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(gx + 10, 182);
+    ctx.rotate(0.22);
+    ctx.fillRect(-9, -9, 18, 18);
+    ctx.strokeRect(-9, -9, 18, 18);
+    ctx.restore();
+
+    // Thick glass shell & heavy optical base
+    ctx.strokeStyle = 'rgba(232, 245, 250, 0.78)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(gx - gTopHalf, gTop);
+    ctx.lineTo(gx - gBotHalf, gBot);
+    ctx.lineTo(gx + gBotHalf, gBot);
+    ctx.lineTo(gx + gTopHalf, gTop);
+    ctx.stroke();
+
+    // Heavy 15mm optical glass base block
+    ctx.fillStyle = 'rgba(220, 238, 245, 0.36)';
+    ctx.beginPath();
+    ctx.roundRect(gx - 24, 220, 48, 15, 3);
+    ctx.fill();
+
+    // Elliptical glass rim highlight
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(gx, gTop, gTopHalf, 6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+    return canvas.toDataURL('image/png');
+  }
+
   // Diet Classic & Zero Lime 350ml brushed aluminum cans (fully visible top-to-bottom)
   const isBlue = flavor === 'blue';
   const bodyW = 92;
