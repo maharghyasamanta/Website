@@ -1,8 +1,7 @@
-import { useState, type RefObject } from 'react';
+import type { RefObject } from 'react';
 import { ArrowLeft, ShoppingBag, UtensilsCrossed } from 'lucide-react';
 import type { NavSectionId } from '../data/flavors';
 import ThemeDotToggle from './ThemeDotToggle';
-import ScrambleText from './ScrambleText';
 import type { HomeThemeMode, ThemeWipeOrigin } from './themeDotMath';
 
 interface HeaderProps {
@@ -57,7 +56,6 @@ export default function Header({
 
   const isBarMode = viewMode === 'story' || viewMode === 'landing' || viewMode === 'dining';
   const isLightHome = viewMode === 'landing' && homeTheme === 'light';
-  const [wordmarkTrigger, setWordmarkTrigger] = useState(0);
 
   return (
     <header
@@ -75,10 +73,8 @@ export default function Header({
           href="#home"
           aria-label="レストラン Resutoran Home"
           data-testid="brand-wordmark"
-          onMouseEnter={() => setWordmarkTrigger((n) => n + 1)}
           onClick={(e) => {
             e.preventDefault();
-            setWordmarkTrigger((n) => n + 1);
             onSelectSection('home');
             onBackToLanding?.();
           }}
@@ -91,14 +87,13 @@ export default function Header({
           >
             レストラン
           </span>
-          <ScrambleText
-            text="Resutoran"
-            isLight={isLightHome}
-            triggerSignal={wordmarkTrigger}
+          <span
             className={`font-editorial text-[24px] sm:text-[27px] md:text-[30px] font-bold tracking-[-0.02em] leading-none transition-colors duration-300 ${
               isLightHome ? 'text-[#181614]' : 'text-[#f5f4ef]'
             }`}
-          />
+          >
+            Resutoran
+          </span>
         </a>
 
         {(viewMode === 'showcase' || viewMode === 'story') && onBackToLanding && (

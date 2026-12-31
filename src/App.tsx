@@ -88,6 +88,7 @@ import { exportCanvasPhoto, playProceduralFizz, triggerHapticTap } from './studi
 import type { CampaStudioController, StudioStatusSnapshot } from './studio/StudioController';
 import SakuraPetalOverlay from './skins/SakuraPetalOverlay';
 import SkinsPanel from './skins/SkinsPanel';
+import AppLoader from './components/AppLoader';
 import { lazyWithRetry } from './utils/lazyRetry';
 
 const SodaSceneCanvas = lazyWithRetry(() => import('./components/SodaSceneCanvas'));
@@ -474,6 +475,7 @@ export default function App() {
   );
   const [cartLinesMap, setCartLinesMap] = useState<Record<string, ShowcaseCartLine>>({});
   const [sceneMounted, setSceneMounted] = useState(false);
+  const [bootLoading, setBootLoading] = useState(true);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -941,20 +943,36 @@ export default function App() {
 
   if (viewMode === 'turnaround') {
     return (
-      <Suspense fallback={null}>
-        <SkinTurnaroundView
-          initialSkinId={equippedSkins[ZERO_LIME_FLAVOR_ID] ?? 'zero-lime-sakura-bonsai'}
-          onExit={handleReturnToLanding}
-          onEquipInShowcase={handleEquipFromTurnaround}
-        />
-      </Suspense>
+      <>
+        {bootLoading && (
+          <AppLoader
+            variant="boot"
+            theme={homeTheme}
+            onComplete={() => setBootLoading(false)}
+          />
+        )}
+        <Suspense fallback={<AppLoader variant="suspense" theme={homeTheme} />}>
+          <SkinTurnaroundView
+            initialSkinId={equippedSkins[ZERO_LIME_FLAVOR_ID] ?? 'zero-lime-sakura-bonsai'}
+            onExit={handleReturnToLanding}
+            onEquipInShowcase={handleEquipFromTurnaround}
+          />
+        </Suspense>
+      </>
     );
   }
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#090b10]">
+      {bootLoading && (
+        <AppLoader
+          variant="boot"
+          theme={homeTheme}
+          onComplete={() => setBootLoading(false)}
+        />
+      )}
       {sceneMounted && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<AppLoader variant="suspense" theme={homeTheme} />}>
           <SodaSceneCanvas
             flavor={viewMode === 'dining' ? 'biriyani' : flavor}
             viewMode={viewMode}
