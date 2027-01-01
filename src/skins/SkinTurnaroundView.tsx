@@ -258,7 +258,7 @@ export default function SkinTurnaroundView({
             type="button"
             onClick={onExit}
             data-testid="turnaround-back-btn"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-black/15 bg-white hover:bg-black/5 px-2.5 py-1.5 text-xs font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-black/15 bg-white hover:bg-black/5 px-3 py-1.5 text-xs font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Back</span>
@@ -277,7 +277,7 @@ export default function SkinTurnaroundView({
           <button
             type="button"
             onClick={() => setSelectedSkinId(null)}
-            className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+            className={`min-h-[36px] rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8] ${
               selectedSkinId === null
                 ? 'border-[#1d4ed8] bg-[#1d4ed8] text-white'
                 : 'border-black/15 bg-white text-black/75 hover:bg-black/5'
@@ -291,7 +291,7 @@ export default function SkinTurnaroundView({
               type="button"
               onClick={() => setSelectedSkinId(s.id)}
               data-testid={`turnaround-skin-${s.id}`}
-              className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+              className={`min-h-[36px] rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8] ${
                 selectedSkinId === s.id
                   ? 'border-[#1d4ed8] bg-[#1d4ed8] text-white'
                   : 'border-black/15 bg-white text-black/75 hover:bg-black/5'
@@ -304,7 +304,7 @@ export default function SkinTurnaroundView({
             type="button"
             aria-pressed={showSafeZone}
             onClick={() => setShowSafeZone((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+            className={`inline-flex min-h-[36px] items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
               showSafeZone
                 ? 'border-emerald-700 bg-emerald-700 text-white'
                 : 'border-black/15 bg-white text-black/75 hover:bg-black/5'
@@ -317,7 +317,7 @@ export default function SkinTurnaroundView({
             <button
               type="button"
               onClick={() => onEquipInShowcase(selectedSkinId)}
-              className="rounded-lg border border-black/80 bg-[#14171f] hover:bg-black text-white px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+              className="min-h-[36px] rounded-lg border border-black/80 bg-[#14171f] hover:bg-black text-white px-2.5 py-1 text-[11px] font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8]"
             >
               Open in Showcase
             </button>

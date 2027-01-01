@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import {
   CAN_EXPLODE_OFFSETS,
@@ -829,3 +832,69 @@ test('Sakura Bonsai reveal ring rises smoothly in 1.2s and crown stays below top
     );
   }
 });
+
+// ---------------------------------------------------------------------------
+// 13. Catalog Isolation, Tier Ladder & 50-Cycle Rapid Equip Leak Check
+// ---------------------------------------------------------------------------
+test('catalog.ts stays free of Three.js imports, all 15 skins obey metadata invariants, and 50 rapid equips leak zero resources', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const catalogSrc = readFileSync(resolve(here, 'catalog.ts'), 'utf8');
+  assert.equal(/\bfrom\s+['"]three(\/[^'"]*)?['"]/.test(catalogSrc), false, 'catalog.ts must not import Three.js');
+  assert.equal(/\bimport\s+['"]three(\/[^'"]*)?['"]/.test(catalogSrc), false, 'catalog.ts must not import Three.js');
+
+  const ids = getCatalogIds();
+  assert.equal(ids.length, 15);
+  assert.equal(new Set(ids).size, 15);
+  for (const id of ids) {
+    const entry = getCatalogById(id);
+    assert.ok(entry, `Missing catalog entry for ${id}`);
+    assert.ok(FLAVOR_ORDER.includes(entry.targetItemId as (typeof FLAVOR_ORDER)[number]));
+    assert.ok(entry.version >= 1);
+    assert.ok(['COMMON', 'RARE', 'HOLO'].includes(entry.tier));
+    assert.equal(entry.previewSwatch.length, 3);
+  }
+
+  // Upgraded skins must have bumped versions (invalidates portrait cache)
+  assert.ok((getCatalogById('zero-lime-classic-foil')?.version ?? 0) >= 2);
+  assert.ok((getCatalogById('momo-slate-classic')?.version ?? 0) >= 2);
+  assert.ok((getCatalogById('momo-tawa-sizzle')?.version ?? 0) >= 2);
+
+  // Strict TIER_FEATURES hierarchy: COMMON < RARE < HOLO
+  const common = getTierFeatures('COMMON');
+  const rare = getTierFeatures('RARE');
+  const holo = getTierFeatures('HOLO');
+  assert.equal(common.customGeometry, false);
+  assert.equal(common.animatedShader, false);
+  assert.equal(common.particles, false);
+  assert.equal(common.physicsStrands, false);
+  assert.equal(rare.customGeometry, true);
+  assert.equal(rare.animatedShader, true);
+  assert.equal(rare.particles, false);
+  assert.equal(rare.physicsStrands, false);
+  assert.equal(holo.particles, true);
+  assert.equal(holo.physicsStrands, true);
+  assert.equal(holo.introSequence, true);
+
+  // 50 rapid equip/unequip cycles leak zero GPU handles/geometries/materials/textures
+  const defs = new Map<string, SkinDefinition>([
+    ['sA', makeMockDef({ id: 'sA', tier: 'COMMON', build: () => makeMockHandle({ geometries: 2, materials: 1, textures: 2 }) })],
+    ['sB', makeMockDef({ id: 'sB', tier: 'RARE', build: () => makeMockHandle({ geometries: 6, materials: 4, textures: 3 }) })],
+    ['sC', makeMockDef({ id: 'sC', tier: 'HOLO', build: () => makeMockHandle({ geometries: 12, materials: 8, textures: 5 }) })],
+  ]);
+  const ctrl = new SkinLifecycleController((id) => defs.get(id) ?? null);
+  const seq = ['sA', 'sB', 'sC', null] as const;
+  for (let i = 0; i < 50; i++) {
+    ctrl.equip(seq[i % seq.length], i % 2 === 0 ? 'high' : 'low', false, true);
+    ctrl.step(0.08, false);
+  }
+  ctrl.equip(null, 'high', false, false);
+  ctrl.step(1.0, false);
+  ctrl.advanceIdleClock(11.0);
+  const c = ctrl.getCounters();
+  assert.equal(c.liveHandles, 0);
+  assert.equal(c.liveGeometries, 0);
+  assert.equal(c.liveMaterials, 0);
+  assert.equal(c.liveTextures, 0);
+  assert.equal(c.builds, c.disposals);
+});
+

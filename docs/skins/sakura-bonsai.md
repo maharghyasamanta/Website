@@ -97,3 +97,14 @@ Matched to client reference photograph (`public/assets/aistudio/image_6118b6b5.p
   - `LOD 0` (desktop hero / turnaround): full blossom instance count + 3 Verlet strands + up to 120 falling petals
   - `LOD 1` (mobile / far / low quality): −60% blossom instances, 0 hanging strands, 40 falling petals
 - **Photosensitivity:** Horizontal scan band sweeps once every `6.0 s` (≈ `0.17 Hz`), twinkle phase ≤ `2.0 Hz`, zero full-screen flashes.
+
+---
+
+## 6. Zero Lime Tier Ladder (`blue`)
+
+| Tier | Skin ID | Version | Features | Budget |
+| --- | --- | ---: | --- | --- |
+| BASE | `null` | — | Original chilled Zero Lime can | 0 skin draw calls |
+| COMMON | `zero-lime-classic-foil` | v2 | Shared brushed-foil gradient + micro-scratch roughness (`0.22–0.44`) + yaw sweep + spring pulse; zero custom geometry/particles | 2 draw calls, 2 proc textures |
+| HOLO | `zero-lime-sakura-bonsai` | v1 | Spiral bark trunk, blossom canopy, 3 Verlet strands, falling sakura petals (curl-noise wind), starry sky intro, step-down 0–4 | ≤ 8 draw calls, ≤ 25k tris |
+

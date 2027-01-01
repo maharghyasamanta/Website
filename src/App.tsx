@@ -14,6 +14,7 @@ import { buildEffectiveMenu } from './dining/orders';
 import type { DiningSubRoute } from './dining/DiningPage';
 import { TABLES } from './dining/config';
 import type { StorySceneControl } from './components/SodaSceneCanvas';
+import { readRenderQualityMode, type RenderQualityMode } from './perf';
 import Header from './components/Header';
 import LandingView from './components/LandingView';
 import ScrollStoryView from './components/ScrollStoryView';
@@ -286,6 +287,7 @@ export default function App() {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   });
+  const [qualityMode, setQualityMode] = useState<RenderQualityMode>(() => readRenderQualityMode());
   const [resetSignal, setResetSignal] = useState(0);
   const [shopOpen, setShopOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
@@ -994,6 +996,7 @@ export default function App() {
             exploded={viewMode === 'dining' || viewMode === 'story' ? false : exploded}
             botanicalsEnabled={botanicalsEnabled}
             reduceEffects={reduceEffects}
+            qualityMode={qualityMode}
             spiritChoice={spiritChoice}
             iceCubes={iceCubes}
             spiritAudioMuted={spiritAudioMuted}
@@ -1757,6 +1760,9 @@ export default function App() {
             onSelectSkin={(skinId) => handleSelectSkin(flavor, skinId)}
             onClose={() => setSkinsOpen(false)}
             onOpenTurnaround={handleOpenTurnaround}
+            qualityMode={qualityMode}
+            onQualityModeChange={setQualityMode}
+            reduceEffects={reduceEffects}
           />
         </Suspense>
       )}

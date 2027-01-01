@@ -7,6 +7,13 @@ import {
   ZERO_LIME_FLAVOR_ID,
   getCatalogForItem,
 } from './catalog';
+import {
+  ULTRA_POWER_NOTE,
+  checkUltraEligibility,
+  readRenderQualityMode,
+  writeRenderQualityMode,
+  type RenderQualityMode,
+} from '../perf';
 import type { SkinTier } from './types';
 
 interface SkinsPanelProps {
@@ -18,6 +25,11 @@ interface SkinsPanelProps {
   onSelectSkin: (skinId: string | null) => void;
   onClose: () => void;
   onOpenTurnaround?: () => void;
+  qualityMode?: RenderQualityMode;
+  onQualityModeChange?: (mode: RenderQualityMode) => void;
+  reduceEffects?: boolean;
+  isSoftwareGl?: boolean;
+  buildError?: string | null;
 }
 
 function tierBadgeClass(tier: SkinTier): string {
@@ -40,8 +52,37 @@ export default function SkinsPanel({
   onSelectSkin,
   onClose,
   onOpenTurnaround,
+  qualityMode,
+  onQualityModeChange,
+  reduceEffects = false,
+  isSoftwareGl = false,
+  buildError = null,
 }: SkinsPanelProps) {
   const [liveMessage, setLiveMessage] = useState('');
+  const [localQualityMode, setLocalQualityMode] = useState<RenderQualityMode>(() =>
+    readRenderQualityMode()
+  );
+  const effectiveQualityMode = qualityMode ?? localQualityMode;
+  const isCompactViewport =
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false;
+  const ultraEligibility = checkUltraEligibility({
+    isCompactViewport,
+    reduceEffects,
+    isSoftwareGl,
+  });
+
+  const handleQualityChange = (next: RenderQualityMode) => {
+    if (next === 'ultra' && !ultraEligibility.supported) return;
+    writeRenderQualityMode(next);
+    setLocalQualityMode(next);
+    onQualityModeChange?.(next);
+    setLiveMessage(
+      next === 'ultra'
+        ? `Quality set to Ultra 4K. ${ULTRA_POWER_NOTE}.`
+        : 'Quality set to Balanced.'
+    );
+  };
+
   const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const skins = getCatalogForItem(flavor);
   const itemName = FLAVORS[flavor].name;
@@ -135,11 +176,20 @@ export default function SkinsPanel({
             onClick={onClose}
             aria-label={`Close ${SKIN_UI_LABEL}`}
             data-testid="skins-panel-close"
-            className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84]"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
+
+        {buildError && (
+          <div
+            role="alert"
+            className="mt-3 rounded-xl border border-red-400/40 bg-red-950/60 px-3 py-2 text-xs text-red-100"
+          >
+            Could not load skin preview: {buildError}. Showing the original item safely.
+          </div>
+        )}
 
         {/* Polite aria-live announcement for screen readers */}
         <div role="status" aria-live="polite" className="sr-only">
@@ -317,19 +367,65 @@ export default function SkinsPanel({
           )}
         </div>
 
-        {/* Footer */}
-        <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 shrink-0 text-[11px] text-white/55">
-          <span>Saved locally per item · Switch off anytime</span>
-          {onOpenTurnaround && flavor === ZERO_LIME_FLAVOR_ID && skins.length > 0 && (
-            <button
-              type="button"
-              onClick={onOpenTurnaround}
-              data-testid="open-turnaround-btn"
-              className="text-[#e8be84] hover:text-white underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84]"
+        {/* Footer with Quality: Balanced / Ultra control */}
+        <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0 text-[11px] text-white/65">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-white/80">Quality</span>
+            <div
+              role="group"
+              aria-label="Render quality mode"
+              className="inline-flex rounded-full border border-white/15 bg-black/40 p-0.5"
             >
-              Inspect Turnaround Sheet
-            </button>
-          )}
+              <button
+                type="button"
+                aria-pressed={effectiveQualityMode === 'balanced'}
+                data-testid="quality-mode-balanced"
+                onClick={() => handleQualityChange('balanced')}
+                className={`min-h-[36px] sm:min-h-[32px] rounded-full px-3 text-[11px] font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84] ${
+                  effectiveQualityMode === 'balanced'
+                    ? 'bg-[#e8be84] text-[#15100a]'
+                    : 'text-white/75 hover:text-white'
+                }`}
+              >
+                Balanced
+              </button>
+              <button
+                type="button"
+                aria-pressed={effectiveQualityMode === 'ultra'}
+                aria-disabled={!ultraEligibility.supported}
+                disabled={!ultraEligibility.supported}
+                data-testid="quality-mode-ultra"
+                title={ultraEligibility.reason ?? ULTRA_POWER_NOTE}
+                onClick={() => handleQualityChange('ultra')}
+                className={`min-h-[36px] sm:min-h-[32px] rounded-full px-3 text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84] ${
+                  !ultraEligibility.supported
+                    ? 'text-white/35 cursor-not-allowed'
+                    : effectiveQualityMode === 'ultra'
+                    ? 'bg-gradient-to-r from-[#e8be84] to-[#f4b6c8] text-[#15100a] cursor-pointer'
+                    : 'text-white/75 hover:text-white cursor-pointer'
+                }`}
+              >
+                Ultra 4K
+              </button>
+            </div>
+            <span className="text-[10.5px] text-white/50">
+              {ultraEligibility.supported ? ULTRA_POWER_NOTE : ultraEligibility.reason}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <span className="hidden sm:inline text-white/50">Saved locally per item</span>
+            {onOpenTurnaround && flavor === ZERO_LIME_FLAVOR_ID && skins.length > 0 && (
+              <button
+                type="button"
+                onClick={onOpenTurnaround}
+                data-testid="open-turnaround-btn"
+                className="min-h-[36px] text-[#e8be84] hover:text-white underline underline-offset-4 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8be84]"
+              >
+                Inspect Turnaround Sheet
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

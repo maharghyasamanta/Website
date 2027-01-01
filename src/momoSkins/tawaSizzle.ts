@@ -17,6 +17,11 @@
 import * as THREE from 'three';
 import { MOMO_PLATE } from '../skins/config';
 import { createSeededRng } from '../skins/particles';
+import {
+  createSpringPulseState,
+  stepSpringPulse,
+  triggerSpringPulse,
+} from '../skins/kit';
 import type {
   BuiltSkinHandle,
   SkinAnimationName,
@@ -410,8 +415,7 @@ export function buildTawaSizzleSkin(
   }
 
   let dissolve = 1.0;
-  let pulseKind: Exclude<SkinAnimationName, 'idle'> | null = null;
-  let pulseT = 0;
+  const pulse = createSpringPulseState();
   let introT = 0.8; // lobbyIntro runs when triggered
   let introActive = false;
   let handleAngle = 0;
@@ -431,14 +435,16 @@ export function buildTawaSizzleSkin(
   };
 
   const triggerPulse = (anim: Exclude<SkinAnimationName, 'idle'>) => {
-    pulseKind = anim;
-    pulseT = 0;
+    triggerSpringPulse(pulse, anim);
     if (anim === 'lobbyIntro') {
       introT = 0;
       introActive = true;
     } else if (anim === 'cartPulse') {
-      // Impulse nudge on handle spring (~3 deg peak)
       handleVel += 0.95;
+    } else if (anim === 'recall') {
+      handleVel -= 0.75;
+    } else if (anim === 'selectPulse') {
+      handleVel += 0.42;
     }
   };
 
@@ -446,7 +452,7 @@ export function buildTawaSizzleSkin(
     if (disposed) return;
     const dt = Math.min(frame.dt, 0.05);
 
-    // Handle damped spring nudge (target 0, settles cleanly after 3 deg peak)
+    // Handle damped spring nudge (target 0, settles cleanly after ~3 deg peak)
     const k = 110;
     const d = 14;
     handleVel += (-k * handleAngle - d * handleVel) * dt;
@@ -468,16 +474,8 @@ export function buildTawaSizzleSkin(
       introActive = false;
     }
 
-    // selectPulse sizzle flare (0.6 s)
-    let flare = 0;
-    if (pulseKind === 'selectPulse') {
-      pulseT += dt;
-      if (pulseT >= 0.6) {
-        pulseKind = null;
-      } else {
-        flare = Math.sin((pulseT / 0.6) * Math.PI);
-      }
-    }
+    // Shared dt-independent spring flare (identical envelope at 60/120/240 Hz)
+    const flare = Math.max(0, Math.min(1.2, stepSpringPulse(pulse, dt, frame.reduceEffects)));
 
     const eff = frame.dissolve * dissolve;
     const solidDepth = eff > 0.5;

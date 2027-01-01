@@ -38,7 +38,7 @@ import type { SkinMetadata } from './types';
 export const SKIN_CATALOG: readonly SkinMetadata[] = [
   {
     id: 'zero-lime-classic-foil',
-    version: 1,
+    version: 2,
     name: 'Classic Foil',
     subtitle: 'Brushed silver-cobalt collar & punt trim',
     targetItemId: ZERO_LIME_FLAVOR_ID,
@@ -158,7 +158,7 @@ export const SKIN_CATALOG: readonly SkinMetadata[] = [
   },
   {
     id: MOMO_SLATE_CLASSIC_SKIN_ID,
-    version: 1,
+    version: 2,
     name: 'Slate Classic',
     subtitle: 'Deep blue-black slate, warmer chilli glaze, richer teal dip bowl & brushed gold foil rim',
     targetItemId: MOMO_FLAVOR_ID,
@@ -168,7 +168,7 @@ export const SKIN_CATALOG: readonly SkinMetadata[] = [
   },
   {
     id: MOMO_TAWA_SIZZLE_SKIN_ID,
-    version: 1,
+    version: 2,
     name: 'Tawa Sizzle',
     subtitle: 'Seasoned cast-iron tawa, riveted walnut handle, oil sheen drift, heat haze & glaze sweep',
     targetItemId: MOMO_FLAVOR_ID,

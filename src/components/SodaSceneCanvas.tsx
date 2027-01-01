@@ -1,4 +1,18 @@
-import { type MutableRefObject, useEffect, useRef } from 'react';
+import { type MutableRefObject, useEffect, useRef, useState } from 'react';
+import {
+  RollingFrameStats,
+  checkUltraEligibility,
+  computeTargetPixelRatio,
+  createDynamicResState,
+  detectDisplayRefreshRate,
+  frameBudgetMs,
+  getUltraPolicy,
+  isPerfOverlayRequested,
+  readRenderQualityMode,
+  stepDynamicResolution,
+  type RenderQualityMode,
+} from '../perf';
+import PerfOverlay, { type LivePerfOverlayData } from '../perf/PerfOverlay';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import gsap from 'gsap';
@@ -64,7 +78,11 @@ import type { RoastController } from '../roast/RoastController';
 import type { CafeController } from '../cafe/CafeController';
 import type { RoastCanAnchor } from '../roast/simulation';
 import { createBackdropPMREM, type BackdropEnvHandle, type SkinBackdropEnvKind } from '../three/skinEnvMaps';
-import { bakeGlslSurfaceMaps, type BakedGlslSurfaceMaps } from '../three/glslTextureBake';
+import {
+  bakeMaterial,
+  disposeMaterialLabCache,
+  type BakedMaterialSet,
+} from '../three/materialLab';
 import { importWithRetry } from '../utils/lazyRetry';
 import type { CalloutFrameUpdater } from './IngredientCalloutOverlay';
 import {
@@ -248,6 +266,7 @@ export interface SodaSceneProps {
   spiritChoice?: SpiritId;
   iceCubes?: number;
   spiritAudioMuted?: boolean;
+  qualityMode?: RenderQualityMode;
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
 }
 
@@ -424,8 +443,12 @@ export default function SodaSceneCanvas({
   spiritChoice = DEFAULT_SPIRIT_ID,
   iceCubes = DEFAULT_ICE_CUBES,
   spiritAudioMuted = true,
+  qualityMode,
   onCanvasReady,
 }: SodaSceneProps) {
+  const showPerfOverlay = isPerfOverlayRequested();
+  const [perfOverlayData, setPerfOverlayData] = useState<LivePerfOverlayData | null>(null);
+  const resolvedQualityMode: RenderQualityMode = qualityMode ?? readRenderQualityMode();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const initialOrderKeyRef = useRef<string>(itemOrder.join('|'));
   const lastEntranceSignalRef = useRef<number>(entranceSignal);
@@ -510,6 +533,7 @@ export default function SodaSceneCanvas({
     iceCubes,
     spiritAudioMuted,
     overlayOpen,
+    qualityMode: resolvedQualityMode,
     isSwitching: false,
     switchSpinDeg: 0,
     slideOffsetX: 0,
@@ -536,6 +560,7 @@ export default function SodaSceneCanvas({
   stateRef.current.spiritAudioMuted = spiritAudioMuted;
   stateRef.current.overlayOpen = overlayOpen;
   stateRef.current.slideDirection = slideDirection;
+  stateRef.current.qualityMode = resolvedQualityMode;
 
   const sceneHooksRef = useRef<{
     triggerFlavorSwitch: (nextFlavor: FlavorId, dir: 1 | -1) => void;
@@ -550,6 +575,7 @@ export default function SodaSceneCanvas({
     resetCamera: () => void;
     wakeRender: (durationMs?: number) => void;
     pulseActiveSkin: (anim: 'cartPulse' | 'selectPulse') => void;
+    applyQualityMode: () => void;
   } | null>(null);
 
   const onSwitchingRef = useRef(onSwitchingChange);
@@ -581,10 +607,22 @@ export default function SodaSceneCanvas({
     const width = Math.max(1, Math.round(rectInit.width) || container.clientWidth || window.innerWidth);
     const height = Math.max(1, Math.round(rectInit.height) || container.clientHeight || window.innerHeight);
 
+    const initialCompactViewport = (typeof window !== 'undefined' ? window.innerWidth : width) < 768;
+    const initialEligibility = checkUltraEligibility({
+      isCompactViewport: initialCompactViewport,
+      reduceEffects: stateRef.current.reduceEffects,
+      isSoftwareGl,
+    });
+    const effectiveInitialMode: RenderQualityMode =
+      stateRef.current.qualityMode === 'ultra' && initialEligibility.supported
+        ? 'ultra'
+        : 'balanced';
+    const initialUltraPolicy = getUltraPolicy(effectiveInitialMode);
+
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
+        antialias: isSoftwareGl ? false : initialUltraPolicy.antialias,
         alpha: false,
         preserveDrawingBuffer: isSoftwareGl,
         powerPreference: 'high-performance',
@@ -596,15 +634,58 @@ export default function SodaSceneCanvas({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.04;
     renderer.localClippingEnabled = true;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(width, height, false);
-    const rendererWithTransScale = renderer as THREE.WebGLRenderer & {
-      transmissionResolutionScale?: number;
+
+    const frameStats = new RollingFrameStats(120);
+    const dynResState = createDynamicResState(1.0, 0);
+    let detectedRefreshHz = 60;
+    let lastPerfOverlayEmitMs = 0;
+
+    const getEffectiveMode = (): RenderQualityMode => {
+      const vw = typeof window !== 'undefined' ? window.innerWidth : width;
+      const elig = checkUltraEligibility({
+        isCompactViewport: vw < 768,
+        reduceEffects: stateRef.current.reduceEffects,
+        isSoftwareGl,
+      });
+      return stateRef.current.qualityMode === 'ultra' && elig.supported ? 'ultra' : 'balanced';
     };
-    rendererWithTransScale.transmissionResolutionScale =
-      isSoftwareGl || (typeof window !== 'undefined' ? window.innerWidth : width) < 768
-        ? 0.5
-        : 1.0;
+
+    const applyResolutionAndQuality = (w: number, h: number) => {
+      const mode = getEffectiveMode();
+      const vw = typeof window !== 'undefined' ? window.innerWidth : w;
+      const isCompact = vw < 768;
+      const safeDpr = computeTargetPixelRatio({
+        mode,
+        cssWidth: w,
+        cssHeight: h,
+        devicePixelRatio: window.devicePixelRatio || 1,
+        isCompactViewport: isCompact,
+        isSoftwareGl,
+        renderScale: dynResState.renderScale,
+      });
+      renderer.setPixelRatio(safeDpr);
+      renderer.setSize(w, h, false);
+      const rTrans = renderer as THREE.WebGLRenderer & {
+        transmissionResolutionScale?: number;
+      };
+      rTrans.transmissionResolutionScale =
+        isSoftwareGl || isCompact ? 0.5 : getUltraPolicy(mode).transmissionResolutionScale;
+      if (typeof document !== 'undefined') {
+        document.body.dataset.qualityMode = mode;
+        document.body.dataset.renderScale = dynResState.renderScale.toFixed(2);
+        document.body.dataset.refreshHz = String(detectedRefreshHz);
+      }
+      return safeDpr;
+    };
+
+    const cancelRefreshDetect = detectDisplayRefreshRate((hz) => {
+      detectedRefreshHz = hz;
+      if (typeof document !== 'undefined') {
+        document.body.dataset.refreshHz = String(hz);
+      }
+    }, 1000);
+
+    applyResolutionAndQuality(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
@@ -1031,23 +1112,44 @@ export default function SodaSceneCanvas({
     const cardamomMaps = createCardamomHuskMaps(maxAniso);
     const walnutMaps = createWalnutTableMaps(maxAniso);
     const coasterMaps = createWovenCoasterMaps(maxAniso);
-    const bakedHammeredMaps: BakedGlslSurfaceMaps | null = bakeGlslSurfaceMaps(renderer, 'hammered', {
-      compact: width < 768,
+    const bakedCopperMat: BakedMaterialSet | null = bakeMaterial(renderer, 'copperHammered', {
+      seed: 101,
+      compactOrLow: width < 768,
       isSoftwareGl,
       maxAniso,
     });
-    if (bakedHammeredMaps) {
-      copperMaps.normalMap?.dispose();
-      copperMaps.normalMap = bakedHammeredMaps.normalMap;
-    }
-    const bakedWeaveMaps: BakedGlslSurfaceMaps | null = bakeGlslSurfaceMaps(renderer, 'weave', {
-      compact: width < 768,
+    const copperPbrMaps = bakedCopperMat
+      ? {
+          ...copperMaps,
+          normalMap: bakedCopperMat.normalMap,
+          roughnessMap: bakedCopperMat.roughnessMap,
+        }
+      : copperMaps;
+    const bakedBurlapMat: BakedMaterialSet | null = bakeMaterial(renderer, 'burlapWeave', {
+      seed: 203,
+      compactOrLow: width < 768,
       isSoftwareGl,
       maxAniso,
     });
-    const coasterPbrMaps = bakedWeaveMaps
-      ? { ...coasterMaps, normalMap: bakedWeaveMaps.normalMap }
+    const coasterPbrMaps = bakedBurlapMat
+      ? {
+          ...coasterMaps,
+          normalMap: bakedBurlapMat.normalMap,
+          roughnessMap: bakedBurlapMat.roughnessMap,
+        }
       : coasterMaps;
+    const bakedWalnutMat: BakedMaterialSet | null = bakeMaterial(renderer, 'woodPlanks', {
+      seed: 307,
+      compactOrLow: width < 768,
+      isSoftwareGl,
+      maxAniso,
+    });
+    const walnutPbrMaps = bakedWalnutMat
+      ? {
+          ...walnutMaps,
+          roughnessMap: bakedWalnutMat.roughnessMap,
+        }
+      : walnutMaps;
     const contactShadowTex = createContactShadowTexture();
     const iceMaps = createIceCrystalMaps();
     const chickenMaps = createChickenDrumstickMaps(maxAniso);
@@ -1660,7 +1762,7 @@ export default function SodaSceneCanvas({
     );
     const biriyaniRig = createBiriyaniHandiRig(
       riceMaps,
-      copperMaps,
+      copperPbrMaps,
       steamPuffTex,
       isSoftwareGl,
       mintMaps,
@@ -2033,9 +2135,9 @@ export default function SodaSceneCanvas({
     });
 
     const tableRig = createTableEnvironmentRig(
-      walnutMaps,
+      walnutPbrMaps,
       coasterPbrMaps,
-      copperMaps,
+      copperPbrMaps,
       contactShadowTex,
       sharedBerryRes,
       isSoftwareGl
@@ -2888,9 +2990,7 @@ export default function SodaSceneCanvas({
         camera.position.z = getCamZ(asp, stateRef.current.tableView);
       }
       camera.updateProjectionMatrix();
-      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(viewW, viewH, false);
-      const safeDpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+      const safeDpr = applyResolutionAndQuality(viewW, viewH);
       campaStudio?.resize(viewW, viewH, safeDpr);
       nagpurCtrl?.resize(viewW, viewH, safeDpr);
       orchardCtrl?.resize(viewW, viewH, safeDpr);
@@ -3807,6 +3907,24 @@ export default function SodaSceneCanvas({
         }
         wakeRender(1100);
       },
+      applyQualityMode: () => {
+        dynResState.renderScale = 1.0;
+        dynResState.stepDownLevel = 0;
+        dynResState.overBudgetFrames = 0;
+        dynResState.underBudgetFrames = 0;
+        const safeDpr = applyResolutionAndQuality(viewW, viewH);
+        campaStudio?.resize(viewW, viewH, safeDpr);
+        nagpurCtrl?.resize(viewW, viewH, safeDpr);
+        orchardCtrl?.resize(viewW, viewH, safeDpr);
+        cafeCtrl?.resize(viewW, viewH, safeDpr);
+        dumCtrl?.resize(viewW, viewH, safeDpr);
+        bambooCtrl?.resize(viewW, viewH, safeDpr);
+        dynastyCtrl?.resize(viewW, viewH, safeDpr);
+        glacialCtrl?.resize(viewW, viewH, safeDpr);
+        emeraldCtrl?.resize(viewW, viewH, safeDpr);
+        momoCascadeCtrl?.resize(viewW, viewH, safeDpr);
+        wakeRender(600);
+      },
     };
 
     const handleControlsChange = () => wakeRender(400);
@@ -4152,6 +4270,7 @@ export default function SodaSceneCanvas({
             canYawRad: blueCanRig.root.rotation.y,
             pageHidden,
             stageVisible: isStageVisible,
+            stepDownFloor: dynResState.stepDownLevel,
           });
         }
         syncSkinDataset();
@@ -5888,6 +6007,50 @@ export default function SodaSceneCanvas({
         renderer.render(scene, camera);
       }
 
+      // Dynamic resolution scaling + ?perf=1 diagnostic overlay (4 Hz throttled)
+      const frameMs = rawDtSec * 1000;
+      if (frameMs > 0 && frameMs < 250) {
+        frameStats.record(frameMs);
+      }
+      const snapNow = frameStats.getSnapshot();
+      if (!isSoftwareGl && snapNow.sampleCount >= 24) {
+        const modeNow = getEffectiveMode();
+        const budget = frameBudgetMs(modeNow === 'ultra' ? detectedRefreshHz : 60);
+        const changed = stepDynamicResolution(dynResState, snapNow.avgMs, snapNow.p95Ms, {
+          budgetMs: budget,
+          minScale: 0.5,
+          maxScale: 1.0,
+          step: 0.05,
+        });
+        if (changed) {
+          applyResolutionAndQuality(viewW, viewH);
+        }
+      }
+      if (showPerfOverlay && now - lastPerfOverlayEmitMs >= 250) {
+        lastPerfOverlayEmitMs = now;
+        const activeSkinIdNow = st.activeSkins[turnState.toFlavor] ?? null;
+        const bluePerf = activeHero === ZERO_LIME_FLAVOR_ID && blueSkinManager
+          ? blueSkinManager.getPerfSnapshot()
+          : null;
+        setPerfOverlayData({
+          skinId: activeSkinIdNow,
+          qualityMode: getEffectiveMode(),
+          fps: snapNow.fps,
+          avgMs: snapNow.avgMs,
+          p95Ms: snapNow.p95Ms,
+          p99Ms: snapNow.p99Ms,
+          refreshHz: detectedRefreshHz,
+          renderScale: dynResState.renderScale,
+          bufferWidth: renderer.domElement.width,
+          bufferHeight: renderer.domElement.height,
+          drawCalls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          skinUpdateMs: bluePerf?.updateCostMs ?? 0,
+          gpuMs: null,
+          stepDownLevel: dynResState.stepDownLevel,
+        });
+      }
+
       // Project live 3D anatomy callout anchors directly to SVG overlay refs (zero 60Hz setState)
       if (calloutUpdaterRef?.current) {
         const switchFade = turnState.active
@@ -5968,6 +6131,7 @@ export default function SodaSceneCanvas({
 
     return () => {
       disposed = true;
+      cancelRefreshDetect();
       if (storyWakeRef) {
         storyWakeRef.current = null;
       }
@@ -6093,12 +6257,11 @@ export default function SodaSceneCanvas({
       riceMaps.map.dispose();
       riceMaps.bumpMap.dispose();
       riceMaps.roughnessMap.dispose();
-      bakedHammeredMaps?.dispose();
-      bakedWeaveMaps?.dispose();
       copperMaps.map.dispose();
       copperMaps.bumpMap.dispose();
       copperMaps.roughnessMap.dispose();
       copperMaps.normalMap?.dispose();
+      disposeMaterialLabCache();
       steamPuffTex.dispose();
       mintMaps.map.dispose();
       mintMaps.bumpMap.dispose();
@@ -6188,6 +6351,10 @@ export default function SodaSceneCanvas({
   }, [autoSpin, exploded, botanicalsEnabled, reduceEffects, viewMode, activeSkins, orchardApplyToken, roastApplyToken, cafeApplyToken, dumApplyToken, bambooApplyToken, dynastyApplyToken, glacialApplyToken, emeraldApplyToken, spiritChoice, iceCubes]);
 
   useEffect(() => {
+    sceneHooksRef.current?.applyQualityMode();
+  }, [resolvedQualityMode, reduceEffects]);
+
+  useEffect(() => {
     if (skinCartPulseSignal !== lastSkinCartPulseRef.current) {
       lastSkinCartPulseRef.current = skinCartPulseSignal;
       sceneHooksRef.current?.pulseActiveSkin('cartPulse');
@@ -6195,14 +6362,17 @@ export default function SodaSceneCanvas({
   }, [skinCartPulseSignal]);
 
   return (
-    <div
-      ref={mountRef}
-      data-testid="soda-3d-canvas"
-      className={
-        containerClassName ??
-        'fixed inset-0 w-full h-full overflow-hidden z-10 pointer-events-auto'
-      }
-      aria-label="Interactive 3D レストラン Resutoran Showcase"
-    />
+    <>
+      <div
+        ref={mountRef}
+        data-testid="soda-3d-canvas"
+        className={
+          containerClassName ??
+          'fixed inset-0 w-full h-full overflow-hidden z-10 pointer-events-auto'
+        }
+        aria-label="Interactive 3D レストラン Resutoran Showcase"
+      />
+      {showPerfOverlay && <PerfOverlay visible={showPerfOverlay} data={perfOverlayData} />}
+    </>
   );
 }

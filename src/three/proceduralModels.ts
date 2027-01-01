@@ -4862,53 +4862,20 @@ export function createMomoPlateRig(
   burlapMesh.receiveShadow = !isSoftwareGl;
   disposables.push(burlapGeo, burlapMat);
 
-  // 7. Subtle warm camera-facing steam wisps
-  const steamGroup = new THREE.Group();
-  const steamMat = new THREE.MeshBasicMaterial({
-    map: steamPuffTex,
-    color: new THREE.Color('#ffdcb8'),
-    transparent: true,
-    opacity: 0.10,
-    depthWrite: false,
-    blending: THREE.NormalBlending,
-  });
-  const steamGeo = new THREE.PlaneGeometry(0.95, 0.95);
-  const steamPlanes: Array<{ mesh: THREE.Mesh; baseX: number; baseZ: number; phase: number; speed: number }> = [];
-  const steamCount = isSoftwareGl ? 3 : 6;
-  for (let i = 0; i < steamCount; i++) {
-    const sp = new THREE.Mesh(steamGeo, steamMat.clone());
-    const px = 0.08 + (rng() - 0.5) * 0.95;
-    const pz = (rng() - 0.5) * 0.78;
-    sp.position.set(px, 0.35, pz);
-    steamGroup.add(sp);
-    steamPlanes.push({
-      mesh: sp,
-      baseX: px,
-      baseZ: pz,
-      phase: i / steamCount,
-      speed: 0.16 + rng() * 0.08,
-    });
-    disposables.push(sp.material as THREE.Material);
-  }
-  disposables.push(steamGeo, steamMat);
+  // 7. Subtle warm camera-facing noise-eroded steam wisps (S4: 54 HW / 28 SW particles, zero quad edges)
+  const { mesh: steamGroup, updateSteam: updateSteamSystem } = createBiryaniSteamSystem(
+    steamPuffTex,
+    isSoftwareGl,
+    0.26,
+    1.15,
+    0.92,
+    0.13,
+    disposables
+  );
+  steamGroup.position.set(0.08, 0, 0);
 
-  const updateSteam = (elapsedSec: number, cameraQuat?: THREE.Quaternion) => {
-    for (let i = 0; i < steamPlanes.length; i++) {
-      const s = steamPlanes[i];
-      const u = (elapsedSec * s.speed + s.phase) % 1;
-      s.mesh.position.set(
-        s.baseX + Math.sin(elapsedSec * 0.75 + i * 1.4) * 0.10,
-        0.28 + u * 1.05,
-        s.baseZ + Math.cos(elapsedSec * 0.55 + i * 1.9) * 0.07
-      );
-      const sc = 0.62 + u * 0.95;
-      s.mesh.scale.set(sc, sc, sc);
-      if (cameraQuat) {
-        s.mesh.quaternion.copy(cameraQuat);
-      }
-      const fade = Math.sin(u * Math.PI);
-      (s.mesh.material as THREE.MeshBasicMaterial).opacity = fade * 0.11;
-    }
+  const updateSteam = (elapsedSec: number, _cameraQuat?: THREE.Quaternion) => {
+    updateSteamSystem(elapsedSec);
   };
 
   stageGroup.add(burlapMesh, plateGroup, momosGroup, garnishGroup, bowlGroup, chopstickGroup, steamGroup);

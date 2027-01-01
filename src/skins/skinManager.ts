@@ -27,6 +27,7 @@ export interface SkinManagerStepInput {
   canYawRad: number;
   pageHidden: boolean;
   stageVisible?: boolean;
+  stepDownFloor?: SkinStepDownLevel;
 }
 
 export class ItemSkinManager {
@@ -102,12 +103,17 @@ export class ItemSkinManager {
       this.lastStepDownLevel = 4;
       this.lastFrameQuality = 'low';
     } else if (!input.reduceEffects) {
-      this.lastStepDownLevel = this.qualityMonitor.recordFrameMsWithLevel(clampedDt * 1000);
-      this.lastFrameQuality = this.qualityMonitor.getQuality();
+      const monitored = this.qualityMonitor.recordFrameMsWithLevel(clampedDt * 1000);
+      this.lastStepDownLevel =
+        input.stepDownFloor !== undefined && input.stepDownFloor > monitored
+          ? input.stepDownFloor
+          : monitored;
+      this.lastFrameQuality =
+        this.lastStepDownLevel >= 3 ? 'low' : this.qualityMonitor.getQuality();
     } else {
       // Full material & blossom quality retained under Reduce effects on desktop
-      this.lastStepDownLevel = 0;
-      this.lastFrameQuality = 'high';
+      this.lastStepDownLevel = input.stepDownFloor ?? 0;
+      this.lastFrameQuality = this.lastStepDownLevel >= 3 ? 'low' : 'high';
     }
 
     this.controller.step(clampedDt, input.reduceEffects);
