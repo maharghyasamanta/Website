@@ -11,7 +11,7 @@ import { filterFlavorIdsByCategory } from './three/sodaPhysics';
 import { computeCartSummary, computeDashDirection } from './utils/sliderMotion';
 import { useDining } from './dining/useDining';
 import { buildEffectiveMenu } from './dining/orders';
-import DiningPage, { type DiningSubRoute } from './dining/DiningPage';
+import type { DiningSubRoute } from './dining/DiningPage';
 import { TABLES } from './dining/config';
 import type { StorySceneControl } from './components/SodaSceneCanvas';
 import Header from './components/Header';
@@ -76,7 +76,7 @@ import {
   type ThemeWipeOrigin,
 } from './components/themeDotMath';
 import { createDefaultCanAnchor, type RoastCanAnchor } from './roast/simulation';
-import { createCardCanThumbnailDataUrl } from './three/proceduralTextures';
+import { createCardCanThumbnailDataUrl } from './utils/cardThumbnails';
 
 import {
   readStoredBotanicals,
@@ -92,6 +92,7 @@ import AppLoader from './components/AppLoader';
 import { lazyWithRetry } from './utils/lazyRetry';
 
 const SodaSceneCanvas = lazyWithRetry(() => import('./components/SodaSceneCanvas'));
+const DiningPage = lazyWithRetry(() => import('./dining/DiningPage'));
 const RoastVortexOverlay = lazyWithRetry(() => import('./roast/RoastVortexOverlay'));
 const CafeGlassOverlay = lazyWithRetry(() => import('./cafe/CafeGlassOverlay'));
 const SkinTurnaroundView = lazyWithRetry(() => import('./skins/SkinTurnaroundView'));
@@ -241,6 +242,7 @@ function updateUrlHash(nextHash: string) {
 export default function App() {
   const initialRoute = useMemo(() => readInitialRoute(), []);
   const [viewMode, setViewMode] = useState<ViewMode>(initialRoute.viewMode);
+  const [cartAnnouncement, setCartAnnouncement] = useState('');
   const [diningRoute, setDiningRoute] = useState<DiningSubRoute>(initialRoute.dining);
   const [showcaseCategory, setShowcaseCategory] = useState<FlavorCategory>(initialRoute.category);
   const [flavor, setFlavor] = useState<FlavorId>(() => {
@@ -784,6 +786,7 @@ export default function App() {
           },
         };
       });
+      setCartAnnouncement(`Added ${FLAVORS[id].name} to cart.`);
       if (id === ZERO_LIME_FLAVOR_ID) {
         setSkinCartPulseSignal((n) => n + 1);
       }
@@ -909,6 +912,11 @@ export default function App() {
           },
         };
       });
+      setCartAnnouncement(
+        delta > 0
+          ? `Increased ${FLAVORS[id].name} quantity.`
+          : `Decreased ${FLAVORS[id].name} quantity.`
+      );
     },
     []
   );
@@ -920,10 +928,12 @@ export default function App() {
       delete clone[targetKey];
       return clone;
     });
+    setCartAnnouncement(`Removed ${FLAVORS[id].name} from cart.`);
   }, []);
 
   const handleClearCart = useCallback(() => {
     setCartLinesMap({});
+    setCartAnnouncement('Cart cleared.');
   }, []);
 
   const handleChangeIce = useCallback((nextIce: number) => {
@@ -1178,22 +1188,24 @@ export default function App() {
       )}
 
       {viewMode === 'dining' && (
-        <DiningPage
-          subRoute={diningRoute}
-          dining={dining}
-          siteCart={cart}
-          siteCartLines={cartLines}
-          spiritChoice={spiritChoice}
-          iceCubes={iceCubes}
-          onChangeSpirit={setSpiritChoice}
-          onChangeIce={handleChangeIce}
-          onNavigateDining={handleNavigateDining}
-          onExitDining={handleReturnToLanding}
-          onSelectItem={handleOpenItemStory}
-          onOpenCategory={handleOpenCategoryShowcase}
-          onOpenStory={handleOpenStory}
-          onAddToCart={handleAddToCart}
-        />
+        <Suspense fallback={<div className="min-h-screen bg-[#090b10]" aria-busy="true" />}>
+          <DiningPage
+            subRoute={diningRoute}
+            dining={dining}
+            siteCart={cart}
+            siteCartLines={cartLines}
+            spiritChoice={spiritChoice}
+            iceCubes={iceCubes}
+            onChangeSpirit={setSpiritChoice}
+            onChangeIce={handleChangeIce}
+            onNavigateDining={handleNavigateDining}
+            onExitDining={handleReturnToLanding}
+            onSelectItem={handleOpenItemStory}
+            onOpenCategory={handleOpenCategoryShowcase}
+            onOpenStory={handleOpenStory}
+            onAddToCart={handleAddToCart}
+          />
+        </Suspense>
       )}
 
       {viewMode === 'showcase' && (
@@ -1833,6 +1845,9 @@ export default function App() {
           />
         </Suspense>
       )}
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {cartAnnouncement}
+      </div>
     </div>
   );
 }

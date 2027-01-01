@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { motion } from 'motion/react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
-import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
+import { createCardCanThumbnailDataUrl } from '../utils/cardThumbnails';
 import { ORDER_LIMITS } from './config';
 import { formatRupees, getEffectivePrice, type DraftLine } from './orders';
 import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';

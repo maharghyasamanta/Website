@@ -102,7 +102,7 @@ export default function RoomOverview({
       </div>
 
       {/* State Legend */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-white/80">
+      <div className="inline-flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-white/12 bg-[#0e0805]/90 px-4 py-2 text-xs text-white/88">
         <span className="inline-flex items-center gap-2">
           <span className="h-3.5 w-3.5 rounded-full bg-[#0f2419] border-2 border-emerald-400" />
           Available
@@ -112,7 +112,7 @@ export default function RoomOverview({
           Occupied
         </span>
         <span className="inline-flex items-center gap-2">
-          <span className="h-3.5 w-3.5 rounded-full bg-[#B91C1C] ring-2 ring-[#d0a473]" />
+          <span className="h-3.5 w-3.5 rounded-full bg-[#B91C1C] ring-2 ring-[var(--accent-caramel)]" />
           Order active
         </span>
         <span className="inline-flex items-center gap-2">

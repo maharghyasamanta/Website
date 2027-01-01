@@ -299,9 +299,9 @@ export function createLettuceCluster(
   });
 
   const configs = [
-    { x: -0.08, y: 0.025, z: -0.10, rx: -0.24, ry: 0.42, rz: -0.18, sx: 0.88, sz: 0.78, seed: 101 },
-    { x: 0.10, y: 0.048, z: -0.02, rx: -0.14, ry: -0.35, rz: 0.12, sx: 0.80, sz: 0.72, seed: 202 },
-    { x: -0.18, y: 0.058, z: 0.10, rx: 0.08, ry: 1.05, rz: -0.24, sx: 0.74, sz: 0.66, seed: 303 },
+    { x: -0.08, y: 0.018, z: -0.10, rx: -0.20, ry: 0.42, rz: -0.14, sx: 0.84, sz: 0.74, seed: 101 },
+    { x: 0.10, y: 0.032, z: -0.02, rx: -0.12, ry: -0.35, rz: 0.10, sx: 0.78, sz: 0.70, seed: 202 },
+    { x: -0.18, y: 0.038, z: 0.10, rx: 0.06, ry: 1.05, rz: -0.20, sx: 0.72, sz: 0.64, seed: 303 },
   ];
 
   const segs = isSoftwareGl ? 10 : 18;
@@ -365,30 +365,30 @@ export function createSpringOnionStalks(
   const specs = [
     {
       pts: [
-        new THREE.Vector3(-1.32, 0.028, -0.34),
-        new THREE.Vector3(-0.72, 0.032, -0.44),
-        new THREE.Vector3(-0.08, 0.026, -0.46),
-        new THREE.Vector3(0.56, 0.024, -0.38),
+        new THREE.Vector3(-1.26, 0.024, -0.32),
+        new THREE.Vector3(-0.68, 0.028, -0.45),
+        new THREE.Vector3(-0.04, 0.022, -0.49),
+        new THREE.Vector3(0.48, 0.020, -0.35),
       ],
-      radius: 0.024,
+      radius: 0.022,
     },
     {
       pts: [
-        new THREE.Vector3(-1.18, 0.044, -0.26),
-        new THREE.Vector3(-0.58, 0.042, -0.36),
-        new THREE.Vector3(0.12, 0.032, -0.42),
-        new THREE.Vector3(0.76, 0.024, -0.49),
-      ],
-      radius: 0.021,
-    },
-    {
-      pts: [
-        new THREE.Vector3(-0.98, 0.026, -0.48),
-        new THREE.Vector3(-0.34, 0.034, -0.52),
-        new THREE.Vector3(0.28, 0.028, -0.50),
-        new THREE.Vector3(0.88, 0.022, -0.42),
+        new THREE.Vector3(-1.05, 0.038, -0.22),
+        new THREE.Vector3(-0.46, 0.034, -0.33),
+        new THREE.Vector3(0.18, 0.024, -0.39),
+        new THREE.Vector3(0.84, 0.020, -0.52),
       ],
       radius: 0.019,
+    },
+    {
+      pts: [
+        new THREE.Vector3(-0.88, 0.022, -0.46),
+        new THREE.Vector3(-0.28, 0.028, -0.55),
+        new THREE.Vector3(0.24, 0.022, -0.47),
+        new THREE.Vector3(0.62, 0.019, -0.32),
+      ],
+      radius: 0.017,
     },
   ];
 
@@ -398,7 +398,6 @@ export function createSpringOnionStalks(
   for (const sp of specs) {
     const curve = new THREE.CatmullRomCurve3(sp.pts);
     const tubeGeo = new THREE.TubeGeometry(curve, tubularSegs, sp.radius, radialSegs, false);
-    // Slightly taper tip end & gently flatten resting bottom
     const pos = tubeGeo.attributes.position as THREE.BufferAttribute;
     const uv = tubeGeo.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
@@ -416,7 +415,6 @@ export function createSpringOnionStalks(
     mesh.receiveShadow = !isSoftwareGl;
     group.add(mesh);
 
-    // Subtle open hollow cut ring at tip so cut edge reads unmistakably as hollow spring onion
     const endPos = sp.pts[sp.pts.length - 1];
     const endTan = curve.getTangentAt(1);
     const tipGeo = new THREE.RingGeometry(sp.radius * 0.34, sp.radius * 0.56, 12);
@@ -428,7 +426,23 @@ export function createSpringOnionStalks(
     disposables.push(tubeGeo, tipGeo);
   }
 
-  disposables.push(stalkMat, lumenMat);
+  // Scattered diagonal cut green onion rings beside the stalks for authentic kitchen prep detail
+  const cutRingGeo = new THREE.CylinderGeometry(0.021, 0.021, 0.026, 12, 1, true);
+  const cutRings: ReadonlyArray<{ x: number; z: number; rx: number; ry: number; rz: number }> = [
+    { x: 0.66, z: -0.26, rx: 0.38, ry: 0.4, rz: 1.42 },
+    { x: 0.78, z: -0.21, rx: -0.32, ry: 1.1, rz: 1.38 },
+    { x: 0.54, z: -0.18, rx: 0.52, ry: -0.6, rz: 1.46 },
+    { x: 0.90, z: -0.34, rx: -0.45, ry: 0.85, rz: 1.44 },
+  ];
+  for (const cr of cutRings) {
+    const ring = new THREE.Mesh(cutRingGeo, lumenMat);
+    ring.position.set(cr.x, 0.020, cr.z);
+    ring.rotation.set(cr.rx, cr.ry, cr.rz);
+    ring.castShadow = !isSoftwareGl;
+    group.add(ring);
+  }
+
+  disposables.push(stalkMat, lumenMat, cutRingGeo);
   return group;
 }
 

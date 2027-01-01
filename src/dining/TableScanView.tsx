@@ -267,13 +267,13 @@ export default function TableScanView({
         </div>
 
         {/* Center crisp white rounded QR card */}
-        <div className="px-5 pt-7 pb-2 flex flex-col items-center">
+        <div className="px-4 pt-5 pb-1.5 flex flex-col items-center">
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-[310px] rounded-[26px] bg-white text-[#17120c] px-4 pt-9 pb-4 shadow-[0_20px_50px_rgba(0,0,0,0.22)] flex flex-col items-center text-center cursor-default"
+            className="relative w-full max-w-[300px] rounded-[24px] bg-white text-[#17120c] px-4 pt-8 pb-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.22)] flex flex-col items-center text-center cursor-default"
           >
             {/* Overlapping circular dish emblem */}
-            <div className="absolute -top-8 left-1/2 -translate-x-1/2 h-[60px] w-[60px] rounded-full ring-4 ring-white shadow-md overflow-hidden bg-[#14100a]">
+            <div className="absolute -top-7 left-1/2 -translate-x-1/2 h-[52px] w-[52px] rounded-full ring-4 ring-white shadow-md overflow-hidden bg-[#14100a]">
               <img
                 src={chickenBiriyaniPhoto}
                 alt="Resutoran signature biryani"
@@ -386,28 +386,28 @@ export default function TableScanView({
                 </form>
               </div>
             ) : (
-              <div className="mt-2.5 flex flex-col items-center">
+              <div className="mt-2 flex flex-col items-center">
                 <div
                   ref={qrWrapRef}
-                  className="rounded-2xl bg-white p-2 border border-neutral-200 shadow-inner"
+                  className="rounded-2xl bg-white p-1.5 border border-neutral-200 shadow-inner"
                 >
                   <QRCodeSVG
                     value={qrValue}
-                    size={140}
+                    size={124}
                     level="M"
                     marginSize={1}
                     fgColor="#120f0a"
                     bgColor="#ffffff"
                   />
                 </div>
-                <p className="mt-2 text-[11px] leading-snug text-neutral-500 max-w-[215px]">
+                <p className="mt-1.5 text-[11px] leading-snug text-neutral-600 max-w-[215px]">
                   Scan this QR code at your table or select your seat manually below
                 </p>
-                <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-bold text-[#17120c]">
+                <div className="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-[#17120c]">
                   <span className="inline-block h-2 w-2 rounded-full bg-[#d0a473]" />
                   <span>レストラン Resutoran</span>
                   {previewState?.tableCodeId && (
-                    <span className="ml-1 font-mono text-[10px] font-semibold text-neutral-400">
+                    <span className="ml-1 font-mono text-[10px] font-semibold text-neutral-500">
                       · {previewTable.tableCode}
                     </span>
                   )}
@@ -419,7 +419,7 @@ export default function TableScanView({
           <button
             type="button"
             onClick={handleCycleTheme}
-            className="mt-2.5 mb-1.5 text-[11px] font-medium text-white/90 hover:text-white cursor-pointer drop-shadow-sm"
+            className="mt-2 mb-1 text-[11px] font-medium text-white/95 hover:text-white cursor-pointer drop-shadow-sm"
           >
             Tap background to change color
           </button>
@@ -433,9 +433,9 @@ export default function TableScanView({
         {/* Bottom docked white action sheet (matches reference 2nd SS) */}
         <div
           onClick={(e) => e.stopPropagation()}
-          className="rounded-t-[24px] bg-white text-[#17120c] px-4 pt-3 pb-4 shadow-[0_-12px_32px_rgba(0,0,0,0.16)] cursor-default"
+          className="rounded-t-[22px] bg-white text-[#17120c] px-4 pt-2.5 pb-3.5 shadow-[0_-12px_32px_rgba(0,0,0,0.16)] cursor-default"
         >
-          <div className="flex items-center justify-between mb-2.5">
+          <div className="flex items-center justify-between mb-2">
             <span className="text-[12px] font-bold text-neutral-800">
               Choose how to continue
             </span>

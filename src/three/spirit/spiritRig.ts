@@ -349,7 +349,7 @@ export function createSpiritRig(opts: {
   const wetRingMat = new THREE.MeshBasicMaterial({
     map: texPack.wetRingMap,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.46,
     depthWrite: false,
   });
   const wetRingMesh = new THREE.Mesh(wetRingGeo, wetRingMat);
@@ -372,9 +372,9 @@ export function createSpiritRig(opts: {
   disposables.push(wetRingGeo, wetRingMat, causticGeo, causticMat);
 
   // Heavy optical bottom crystal prism insert inside the 15 mm glass base
-  const baseCrystalGeo = new THREE.CylinderGeometry(0.284, 0.275, 0.132, 36);
+  const baseCrystalGeo = new THREE.CylinderGeometry(0.268, 0.260, 0.118, 36);
   const baseCrystalMesh = new THREE.Mesh(baseCrystalGeo, heavyBaseMat);
-  baseCrystalMesh.position.y = 0.074;
+  baseCrystalMesh.position.y = 0.066;
   baseCrystalMesh.renderOrder = 1;
   tumblerGroup.add(baseCrystalMesh);
   disposables.push(baseCrystalGeo);
@@ -458,8 +458,8 @@ export function createSpiritRig(opts: {
     color: 0xf4faff,
     map: texPack.iceFrostCoreMap,
     transparent: true,
-    opacity: 0.44,
-    roughness: 0.42,
+    opacity: 0.28,
+    roughness: 0.44,
     metalness: 0.0,
     depthWrite: false,
   });
@@ -467,7 +467,7 @@ export function createSpiritRig(opts: {
   const fractureMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.14,
     side: THREE.DoubleSide,
     depthWrite: false,
   });

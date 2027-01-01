@@ -1236,14 +1236,17 @@ export function createCondensationMaps(): {
 
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = '#4a4a4a';
+  rCtx.fillStyle = '#404040';
   rCtx.fillRect(0, 0, size, size);
 
-  for (let y = 0; y < size; y += 2) {
-    const v = 122 + ((y * 17) % 16);
-    bCtx.fillStyle = `rgb(${v},${v},${v})`;
-    bCtx.fillRect(0, y, size, 1);
-  }
+  // Subtle chill mist band across mid-body so droplets read cleanly without harsh dots
+  const mistGrad = rCtx.createLinearGradient(0, 0, 0, size);
+  mistGrad.addColorStop(0, 'rgba(72,72,72,0.55)');
+  mistGrad.addColorStop(0.28, 'rgba(116,116,116,0.68)');
+  mistGrad.addColorStop(0.78, 'rgba(128,128,128,0.64)');
+  mistGrad.addColorStop(1, 'rgba(70,70,70,0.55)');
+  rCtx.fillStyle = mistGrad;
+  rCtx.fillRect(0, 0, size, size);
 
   let seed = 42;
   const rand = () => {
@@ -1251,40 +1254,57 @@ export function createCondensationMaps(): {
     return seed / 4294967296;
   };
 
-  // Seamless micro-mist & primary condensation beads
-  for (let i = 0; i < 360; i++) {
+  // Soft hemispherical micro-mist & primary condensation beads (smooth dome falloff, zero square artifacts)
+  for (let i = 0; i < 420; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const r = i < 240 ? 1.0 + rand() * 2.5 : 2.8 + rand() * 5.2;
+    const isLarge = i >= 290;
+    const r = isLarge ? 3.2 + rand() * 5.6 : 1.1 + rand() * 2.2;
+    const stretchY = isLarge ? 1.18 + rand() * 0.25 : 1.04;
 
     drawSeamless(size, x, y, (dx, dy) => {
-      const bg = bCtx.createRadialGradient(dx, dy, 0, dx, dy, r);
-      bg.addColorStop(0, '#ffffff');
-      bg.addColorStop(0.68, '#b8b8b8');
+      bCtx.save();
+      bCtx.translate(dx, dy);
+      bCtx.scale(1, stretchY);
+      const bg = bCtx.createRadialGradient(0, -r * 0.14, 0, 0, 0, r);
+      bg.addColorStop(0, 'rgba(244,244,244,0.92)');
+      bg.addColorStop(0.58, 'rgba(184,184,184,0.75)');
+      bg.addColorStop(0.88, 'rgba(136,136,136,0.28)');
       bg.addColorStop(1, 'rgba(128,128,128,0)');
       bCtx.fillStyle = bg;
       bCtx.beginPath();
-      bCtx.arc(dx, dy, r, 0, Math.PI * 2);
+      bCtx.arc(0, 0, r, 0, Math.PI * 2);
       bCtx.fill();
+      bCtx.restore();
 
-      rCtx.fillStyle = '#080808';
+      rCtx.save();
+      rCtx.translate(dx, dy);
+      rCtx.scale(1, stretchY);
+      const rg = rCtx.createRadialGradient(0, 0, 0, 0, 0, r * 0.96);
+      rg.addColorStop(0, 'rgba(8,8,8,0.92)');
+      rg.addColorStop(0.76, 'rgba(18,18,18,0.62)');
+      rg.addColorStop(1, 'rgba(80,80,80,0)');
+      rCtx.fillStyle = rg;
       rCtx.beginPath();
-      rCtx.arc(dx, dy, r * 0.9, 0, Math.PI * 2);
+      rCtx.arc(0, 0, r * 0.96, 0, Math.PI * 2);
       rCtx.fill();
+      rCtx.restore();
     });
   }
 
-  // Subtle vertical condensation drip streaks
-  for (let i = 0; i < 16; i++) {
+  // Soft vertical condensation drip trails
+  for (let i = 0; i < 18; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const len = 28 + rand() * 56;
+    const len = 34 + rand() * 68;
     drawSeamless(size, x, y, (dx, dy) => {
       const sg = rCtx.createLinearGradient(dx, dy, dx, dy + len);
-      sg.addColorStop(0, 'rgba(10,10,10,0.9)');
-      sg.addColorStop(1, 'rgba(74,74,74,0)');
+      sg.addColorStop(0, 'rgba(12,12,12,0.82)');
+      sg.addColorStop(0.75, 'rgba(24,24,24,0.45)');
+      sg.addColorStop(1, 'rgba(90,90,90,0)');
       rCtx.strokeStyle = sg;
-      rCtx.lineWidth = 2.2;
+      rCtx.lineCap = 'round';
+      rCtx.lineWidth = 2.4;
       rCtx.beginPath();
       rCtx.moveTo(dx, dy);
       rCtx.lineTo(dx + (rand() - 0.5) * 4, dy + len);
@@ -1937,7 +1957,7 @@ export function createCopperHammeredMaps(maxAnisotropy: number = 4): {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
-  normalMap: THREE.DataTexture;
+  normalMap: THREE.Texture;
 } {
   const w = 512;
   const h = 256;
@@ -1962,16 +1982,16 @@ export function createCopperHammeredMaps(maxAnisotropy: number = 4): {
     return seed / 4294967296;
   };
 
-  // Overlapping shallow hand-struck planished hammer facets (fine, organic, zero honeycomb)
+  // Overlapping fine hand-struck planished hammer facets (caldera/05_hammered density, zero lumpiness)
   const heights = new Float32Array(w * h);
   const wear = new Float32Array(w * h);
-  const dentCount = 1900;
+  const dentCount = 2600;
   for (let i = 0; i < dentCount; i++) {
     const cx = rand() * w;
     const cy = rand() * h;
-    const rx = 4.2 + rand() * 5.6;
-    const ry = rx * (0.72 + rand() * 0.48);
-    const depth = 0.08 + rand() * 0.14;
+    const rx = 3.2 + rand() * 4.4;
+    const ry = rx * (0.76 + rand() * 0.42);
+    const depth = 0.06 + rand() * 0.11;
     const rot = rand() * Math.PI;
     const cosR = Math.cos(rot);
     const sinR = Math.sin(rot);
@@ -2055,11 +2075,11 @@ export function createCopperHammeredMaps(maxAnisotropy: number = 4): {
         Math.cos(u * Math.PI * 2 * 7.0 - vFromBottom * 12.0) * 0.35 +
         Math.sin(vFromBottom * 18.0 + u * Math.PI * 2 * 2.0) * 0.15;
 
-      // Slightly desaturated warm antique copper (#b87333 base)
-      const heatTone = 0.94 + d * 0.08 + smudge * 0.04;
-      const baseR = (184 * (1 - tarnish) + 92 * tarnish) * heatTone;
-      const baseG = (116 * (1 - tarnish) + 60 * tarnish) * heatTone;
-      const baseB = (62 * (1 - tarnish) + 38 * tarnish) * heatTone;
+      // Desaturated antique planished copper (#b87333 base) with subtle warm crevice patina
+      const heatTone = 0.94 + d * 0.06 + smudge * 0.035;
+      const baseR = (182 * (1 - tarnish) + 84 * tarnish) * heatTone;
+      const baseG = (120 * (1 - tarnish) + 58 * tarnish) * heatTone;
+      const baseB = (74 * (1 - tarnish) + 42 * tarnish) * heatTone;
 
       aImg.data[off] = Math.max(0, Math.min(255, Math.round(baseR + (rand() - 0.5) * 3)));
       aImg.data[off + 1] = Math.max(0, Math.min(255, Math.round(baseG + (rand() - 0.5) * 2)));
@@ -2308,15 +2328,15 @@ export function createWalnutTableMaps(maxAnisotropy: number = 4): {
     rCtx.stroke();
   }
 
-  // Organic weathered wood knots with concentric bark rings
-  for (let k = 0; k < 3; k++) {
-    const kx = 160 + rand() * (size - 320);
-    const ky = 120 + rand() * (size - 240);
-    const rx = 20 + rand() * 24;
-    const ry = 46 + rand() * 54;
+  // Subtle organic wood knots with gentle concentric bark rings (no harsh black blotches)
+  for (let k = 0; k < 2; k++) {
+    const kx = 180 + rand() * (size - 360);
+    const ky = 140 + rand() * (size - 280);
+    const rx = 18 + rand() * 18;
+    const ry = 48 + rand() * 52;
 
     for (let ring = 4; ring >= 0; ring--) {
-      const scale = 1 + ring * 0.42;
+      const scale = 1 + ring * 0.44;
       ctx.save();
       ctx.translate(kx, ky);
       ctx.scale(1, ry / rx);
@@ -2324,12 +2344,12 @@ export function createWalnutTableMaps(maxAnisotropy: number = 4): {
       ctx.arc(0, 0, rx * scale, 0, Math.PI * 2);
       ctx.strokeStyle =
         ring === 0
-          ? 'rgba(18, 12, 8, 0.72)'
-          : `rgba(34, 24, 16, ${0.32 - ring * 0.05})`;
-      ctx.lineWidth = ring === 0 ? 5 : 2.5;
+          ? 'rgba(32, 22, 14, 0.34)'
+          : `rgba(44, 32, 22, ${0.18 - ring * 0.03})`;
+      ctx.lineWidth = ring === 0 ? 3.5 : 2.0;
       ctx.stroke();
       if (ring === 0) {
-        ctx.fillStyle = 'rgba(26, 18, 12, 0.65)';
+        ctx.fillStyle = 'rgba(38, 27, 18, 0.24)';
         ctx.fill();
       }
       ctx.restore();
@@ -2339,8 +2359,8 @@ export function createWalnutTableMaps(maxAnisotropy: number = 4): {
       bCtx.scale(1, ry / rx);
       bCtx.beginPath();
       bCtx.arc(0, 0, rx * scale, 0, Math.PI * 2);
-      bCtx.strokeStyle = ring === 0 ? 'rgba(15,15,15,0.8)' : 'rgba(55,55,55,0.45)';
-      bCtx.lineWidth = 3;
+      bCtx.strokeStyle = ring === 0 ? 'rgba(36,36,36,0.45)' : 'rgba(65,65,65,0.28)';
+      bCtx.lineWidth = 2.4;
       bCtx.stroke();
       bCtx.restore();
     }
@@ -2434,7 +2454,7 @@ export function createWalnutTableMaps(maxAnisotropy: number = 4): {
 }
 
 /**
- * Generates woven slate-cork coaster & brass-trim trivet textures.
+ * Generates interlaced warp/weft woven felt-burlap coaster textures (10_weave style).
  */
 export function createWovenCoasterMaps(maxAnisotropy: number = 4): {
   map: THREE.CanvasTexture;
@@ -2445,39 +2465,61 @@ export function createWovenCoasterMaps(maxAnisotropy: number = 4): {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
+  const aImg = ctx.createImageData(size, size);
 
   const bumpCanvas = document.createElement('canvas');
   bumpCanvas.width = size;
   bumpCanvas.height = size;
   const bCtx = bumpCanvas.getContext('2d')!;
+  const bImg = bCtx.createImageData(size, size);
 
-  ctx.fillStyle = '#332b24';
-  ctx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = '#707070';
-  bCtx.fillRect(0, 0, size, size);
+  const cells = 24;
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+      const gx = u * cells;
+      const gy = v * cells;
+      const cx = Math.floor(gx);
+      const cy = Math.floor(gy);
+      const fx = gx - cx;
+      const fy = gy - cy;
+      const checker = (cx + cy) & 1;
 
-  const step = 8;
-  for (let y = 0; y < size; y += step) {
-    for (let x = 0; x < size; x += step) {
-      const horiz = ((x / step + y / step) | 0) % 2 === 0;
-      ctx.fillStyle = horiz ? '#4b3f35' : '#28211c';
-      ctx.fillRect(x + 1, y + 1, step - 2, step - 2);
-      bCtx.fillStyle = horiz ? '#bcbcbc' : '#4a4a4a';
-      bCtx.fillRect(x + 1, y + 1, step - 2, step - 2);
+      const warpArch = Math.sin(fy * Math.PI) * Math.max(0, 1 - Math.abs(fx - 0.5) * 1.48);
+      const weftArch = Math.sin(fx * Math.PI) * Math.max(0, 1 - Math.abs(fy - 0.5) * 1.48);
+      const strand = checker === 0 ? warpArch : weftArch;
+      const fiber = Math.sin((checker === 0 ? fx : fy) * 18.0 + (cx * 7 + cy * 13)) * 0.08;
+      const weaveShade = Math.max(0, Math.min(1, strand * 0.85 + 0.15 + fiber));
+
+      const off = (py * size + px) * 4;
+      const warmShift = checker === 0 ? 1.04 : 0.92;
+      aImg.data[off] = Math.round(Math.min(255, (34 + weaveShade * 44) * warmShift));
+      aImg.data[off + 1] = Math.round(Math.min(255, (28 + weaveShade * 36) * warmShift));
+      aImg.data[off + 2] = Math.round(Math.min(255, (23 + weaveShade * 28) * warmShift));
+      aImg.data[off + 3] = 255;
+
+      const bumpByte = Math.round(Math.min(255, Math.max(0, 46 + weaveShade * 176)));
+      bImg.data[off] = bumpByte;
+      bImg.data[off + 1] = bumpByte;
+      bImg.data[off + 2] = bumpByte;
+      bImg.data[off + 3] = 255;
     }
   }
+  ctx.putImageData(aImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
 
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(4, 4);
+  map.repeat.set(3, 3);
   map.anisotropy = maxAnisotropy;
 
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(4, 4);
+  bumpMap.repeat.set(3, 3);
   bumpMap.anisotropy = maxAnisotropy;
 
   return { map, bumpMap };

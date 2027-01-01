@@ -84,15 +84,15 @@ function createBottleLabelCanvas(
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle organic cotton paper fibers
-  for (let i = 0; i < 1800; i++) {
+  // Subtle delicate cotton paper fibers (soft low-contrast grain so serif label stays crisp)
+  for (let i = 0; i < 420; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const len = 3 + rand() * 14;
+    const len = 4 + rand() * 14;
     const ang = rand() * Math.PI;
     ctx.strokeStyle =
-      rand() > 0.45 ? 'rgba(138, 118, 86, 0.08)' : 'rgba(255, 252, 244, 0.28)';
-    ctx.lineWidth = 0.8 + rand() * 0.9;
+      rand() > 0.45 ? 'rgba(138, 118, 86, 0.032)' : 'rgba(255, 252, 244, 0.14)';
+    ctx.lineWidth = 0.7 + rand() * 0.6;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
@@ -474,12 +474,12 @@ function createWetRingTexture(size: number, maxAniso: number): THREE.CanvasTextu
   const cx = size * 0.5;
   const cy = size * 0.5;
 
-  // Glossy annular wet spot + soft outer condensation stain
+  // Subtle glossy annular condensation ring without stark white rim halo
   const ring = ctx.createRadialGradient(cx, cy, size * 0.25, cx, cy, size * 0.46);
-  ring.addColorStop(0, 'rgba(210, 224, 238, 0.04)');
-  ring.addColorStop(0.62, 'rgba(220, 232, 245, 0.22)');
-  ring.addColorStop(0.76, 'rgba(245, 248, 255, 0.34)');
-  ring.addColorStop(0.88, 'rgba(180, 195, 210, 0.10)');
+  ring.addColorStop(0, 'rgba(210, 224, 238, 0.02)');
+  ring.addColorStop(0.62, 'rgba(220, 232, 245, 0.10)');
+  ring.addColorStop(0.76, 'rgba(235, 242, 250, 0.16)');
+  ring.addColorStop(0.88, 'rgba(180, 195, 210, 0.05)');
   ring.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = ring;
   ctx.fillRect(0, 0, size, size);

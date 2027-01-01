@@ -110,6 +110,16 @@ export default function IngredientCalloutOverlay({
 
   return (
     <>
+      {/* Subtle side scrims keep desktop callout typography readable over bright wood planks or props */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-20 pointer-events-none hidden md:block"
+        style={{
+          background:
+            'linear-gradient(90deg, rgba(6,9,14,0.62) 0%, rgba(6,9,14,0.22) 19%, rgba(6,9,14,0) 32%, rgba(6,9,14,0) 68%, rgba(6,9,14,0.22) 81%, rgba(6,9,14,0.62) 100%)',
+        }}
+      />
+
       {/* Desktop / Tablet: Live 3D-tracked architectural elbow leader lines with Newsreader italic labels */}
       <svg
         ref={svgRef}
@@ -122,7 +132,7 @@ export default function IngredientCalloutOverlay({
       >
         <defs>
           <filter id="callout-text-shadow" x="-15%" y="-15%" width="130%" height="130%">
-            <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000000" floodOpacity="0.85" />
+            <feDropShadow dx="0" dy="2" stdDeviation="3.5" floodColor="#000000" floodOpacity="0.95" />
           </filter>
         </defs>
         {specs.map((item, idx) => (

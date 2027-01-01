@@ -1,7 +1,6 @@
 import { type MutableRefObject, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import gsap from 'gsap';
 import { FLAVOR_ORDER, FLAVORS, type FlavorId } from '../data/flavors';
 import { computeResponsiveCamZ, computeStoryViewportFraming } from '../utils/scrollStory';
@@ -65,6 +64,7 @@ import type { RoastController } from '../roast/RoastController';
 import type { CafeController } from '../cafe/CafeController';
 import type { RoastCanAnchor } from '../roast/simulation';
 import { createBackdropPMREM, type BackdropEnvHandle, type SkinBackdropEnvKind } from '../three/skinEnvMaps';
+import { bakeGlslSurfaceMaps, type BakedGlslSurfaceMaps } from '../three/glslTextureBake';
 import { importWithRetry } from '../utils/lazyRetry';
 import type { CalloutFrameUpdater } from './IngredientCalloutOverlay';
 import {
@@ -962,13 +962,7 @@ export default function SodaSceneCanvas({
     controls.maxPolarAngle = initialIsTable ? Math.PI * 0.46 : Math.PI * 0.72;
     controls.update();
 
-    // 2. Studio Environment Map via RoomEnvironment + PMREMGenerator
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    const baseEnvMap = envTarget.texture;
-    scene.environment = baseEnvMap;
-    pmremGenerator.dispose();
-
+    // 2. Studio Softbox Environment Map via custom PMREM studio preset
     const backdropEnvCache: Partial<Record<SkinBackdropEnvKind, BackdropEnvHandle>> = {};
     const getBackdropEnvTex = (kind: SkinBackdropEnvKind): THREE.Texture => {
       if (!backdropEnvCache[kind]) {
@@ -976,6 +970,8 @@ export default function SodaSceneCanvas({
       }
       return backdropEnvCache[kind]!.texture;
     };
+    const baseEnvMap = getBackdropEnvTex('beverageStudio');
+    scene.environment = baseEnvMap;
 
     // 3. Balanced 4-Point Studio Lighting Rig (muted automatically while Violet Bloom studio rig is active)
     const hemiLight = new THREE.HemisphereLight(0xe0f7ff, 0x16382f, 0.78);
@@ -1035,6 +1031,23 @@ export default function SodaSceneCanvas({
     const cardamomMaps = createCardamomHuskMaps(maxAniso);
     const walnutMaps = createWalnutTableMaps(maxAniso);
     const coasterMaps = createWovenCoasterMaps(maxAniso);
+    const bakedHammeredMaps: BakedGlslSurfaceMaps | null = bakeGlslSurfaceMaps(renderer, 'hammered', {
+      compact: width < 768,
+      isSoftwareGl,
+      maxAniso,
+    });
+    if (bakedHammeredMaps) {
+      copperMaps.normalMap?.dispose();
+      copperMaps.normalMap = bakedHammeredMaps.normalMap;
+    }
+    const bakedWeaveMaps: BakedGlslSurfaceMaps | null = bakeGlslSurfaceMaps(renderer, 'weave', {
+      compact: width < 768,
+      isSoftwareGl,
+      maxAniso,
+    });
+    const coasterPbrMaps = bakedWeaveMaps
+      ? { ...coasterMaps, normalMap: bakedWeaveMaps.normalMap }
+      : coasterMaps;
     const contactShadowTex = createContactShadowTexture();
     const iceMaps = createIceCrystalMaps();
     const chickenMaps = createChickenDrumstickMaps(maxAniso);
@@ -1768,6 +1781,7 @@ export default function SodaSceneCanvas({
     let momoCascadeCtrl: MomoCascadeController | null = null;
     let momoCascadeLoading = false;
     let prevMomoCascadeActiveNow = false;
+    let prevMomosLookActive = false;
     let prevMomoLookActive = false;
     let prevDarjeelingLookActive = false;
     let prevSpiritLookActive = false;
@@ -2020,7 +2034,7 @@ export default function SodaSceneCanvas({
 
     const tableRig = createTableEnvironmentRig(
       walnutMaps,
-      coasterMaps,
+      coasterPbrMaps,
       copperMaps,
       contactShadowTex,
       sharedBerryRes,
@@ -5685,6 +5699,20 @@ export default function SodaSceneCanvas({
       } else if (momosShowcaseEnvNow) {
         const bambooEnv = getBackdropEnvTex('bamboo');
         if (scene.environment !== bambooEnv) scene.environment = bambooEnv;
+        if (!prevMomosLookActive) {
+          camera.fov = 31;
+          camera.updateProjectionMatrix();
+          controls.minPolarAngle = Math.PI * 0.16;
+          if (st.tableView) {
+            camera.position.set(0.18, 2.35, 6.4);
+            controls.target.set(0.0, -1.04, 0.08);
+          } else {
+            camera.position.set(0.18, 1.85, 6.2);
+            controls.target.set(0.0, -0.78, 0.05);
+          }
+          controls.update();
+          prevMomosLookActive = true;
+        }
       } else if (momoShowcaseEnvNow) {
         const momoEnv = getBackdropEnvTex('momoPlate');
         if (scene.environment !== momoEnv) scene.environment = momoEnv;
@@ -5789,9 +5817,13 @@ export default function SodaSceneCanvas({
         scene.environment = baseEnvMap;
       }
       const exitedMomoOrDarjeeling =
+        (!momosShowcaseEnvNow && prevMomosLookActive) ||
         (!momoShowcaseEnvNow && prevMomoLookActive) ||
         (!darjeelingShowcaseEnvNow && prevDarjeelingLookActive) ||
         (!spiritShowcaseEnvNow && prevSpiritLookActive);
+      if (!momosShowcaseEnvNow && prevMomosLookActive) {
+        prevMomosLookActive = false;
+      }
       if (!momoShowcaseEnvNow && prevMomoLookActive) {
         prevMomoLookActive = false;
       }
@@ -5803,6 +5835,7 @@ export default function SodaSceneCanvas({
       }
       if (
         exitedMomoOrDarjeeling &&
+        !momosShowcaseEnvNow &&
         !momoShowcaseEnvNow &&
         !darjeelingShowcaseEnvNow &&
         !spiritShowcaseEnvNow &&
@@ -6060,6 +6093,8 @@ export default function SodaSceneCanvas({
       riceMaps.map.dispose();
       riceMaps.bumpMap.dispose();
       riceMaps.roughnessMap.dispose();
+      bakedHammeredMaps?.dispose();
+      bakedWeaveMaps?.dispose();
       copperMaps.map.dispose();
       copperMaps.bumpMap.dispose();
       copperMaps.roughnessMap.dispose();
@@ -6096,7 +6131,6 @@ export default function SodaSceneCanvas({
       posterTextures.campaLemon.dispose();
       posterTextures.campaOrange.dispose();
       posterTextures.campa.dispose();
-      envTarget.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);

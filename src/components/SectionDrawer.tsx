@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { X, Check, ShoppingBag, Star, Plus, Minus, Trash2 } from 'lucide-react';
+import { X, Check, ShoppingBag, Star, Plus, Minus, Trash2, ChevronDown } from 'lucide-react';
 import {
   FLAVORS,
   FLAVOR_ORDER,
@@ -8,7 +8,7 @@ import {
   type FlavorId,
   type NavSectionId,
 } from '../data/flavors';
-import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
+import { createCardCanThumbnailDataUrl } from '../utils/cardThumbnails';
 import { validateContactForm, formatInr } from '../three/sodaPhysics';
 import { getEffectivePrice } from '../dining/orders';
 import { computeCartSummary } from '../utils/sliderMotion';
@@ -287,6 +287,7 @@ export function ShopModal({
   onClearCart,
 }: ShopModalProps) {
   const [checkedOut, setCheckedOut] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
 
   const thumbnails = useMemo<Record<FlavorId, string>>(
     () => ({
@@ -494,73 +495,90 @@ export function ShopModal({
               </div>
             )}
 
-            {/* Quick-Add Menu */}
-            <div>
-              <span className="nocturne-kicker text-[10.5px]">Quick Add Collection</span>
-              <div className="mt-2.5 space-y-2">
-                <div className="grid grid-cols-2 gap-2">
-                  {FLAVOR_ORDER.filter((id) => FLAVORS[id].category === 'drinks').map((id) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => {
-                        onSelectFlavor(id);
-                        onAddToCart(id);
-                      }}
-                      className={`rounded-2xl border px-3 py-2 text-left transition-colors cursor-pointer ${
-                        flavor === id
-                          ? 'border-[#d9a86c] bg-white/12'
-                          : 'border-white/12 bg-white/5 hover:bg-white/10'
-                      }`}
-                    >
-                      <div className="text-xs font-semibold truncate">{FLAVORS[id].name}</div>
-                      <div className="mt-0.5 flex items-baseline justify-between gap-1 text-[11px] text-white/65">
-                        <span className="truncate">{FLAVORS[id].volumeLabel}</span>
-                        <span className="font-bold text-[#d9a86c] tabular-nums shrink-0">
-                          +{formatInr(getEffectivePrice(id, priceOverrides))}
-                        </span>
-                      </div>
-                    </button>
-                  ))}
+            {/* Collapsible Quick-Add Menu */}
+            <div className="border-t border-white/10 pt-3">
+              <button
+                type="button"
+                aria-expanded={quickAddOpen}
+                onClick={() => setQuickAddOpen((v) => !v)}
+                className="w-full flex items-center justify-between gap-2 py-1 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a86c] rounded-lg"
+              >
+                <span className="nocturne-kicker text-[10.5px]">
+                  {resolvedLines.length > 0 ? 'Add more items' : 'Quick Add Collection'}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-[#e5b378] transition-transform duration-200 ${
+                    quickAddOpen ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+              {quickAddOpen && (
+                <div className="mt-2.5 space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    {FLAVOR_ORDER.filter((id) => FLAVORS[id].category === 'drinks').map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => {
+                          onSelectFlavor(id);
+                          onAddToCart(id);
+                        }}
+                        className={`rounded-2xl border px-3 py-2 text-left transition-colors cursor-pointer ${
+                          flavor === id
+                            ? 'border-[#d9a86c] bg-white/12'
+                            : 'border-white/12 bg-white/5 hover:bg-white/10'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold truncate">{FLAVORS[id].name}</div>
+                        <div className="mt-0.5 flex items-baseline justify-between gap-1 text-[11px] text-white/65">
+                          <span className="truncate">{FLAVORS[id].volumeLabel}</span>
+                          <span className="font-bold text-[#d9a86c] tabular-nums shrink-0">
+                            +{formatInr(getEffectivePrice(id, priceOverrides))}
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {FLAVOR_ORDER.filter(
+                      (id) =>
+                        FLAVORS[id].category === 'biryani' ||
+                        FLAVORS[id].category === 'momos' ||
+                        FLAVORS[id].category === 'spirits'
+                    ).map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => {
+                          onSelectFlavor(id);
+                          onAddToCart(
+                            id,
+                            id === 'spirit' ? { spirit: spiritChoice, iceCubes } : undefined
+                          );
+                        }}
+                        className={`rounded-2xl border px-3 py-2 text-left transition-colors cursor-pointer ${
+                          flavor === id
+                            ? 'border-[#d9a86c] bg-white/12'
+                            : 'border-white/12 bg-white/5 hover:bg-white/10'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold truncate">{FLAVORS[id].name}</div>
+                        <div className="mt-0.5 flex items-baseline justify-between gap-1 text-[11px] text-white/65">
+                          <span className="truncate">
+                            {id === 'spirit'
+                              ? formatSpiritOptionsCaption({ spirit: spiritChoice, iceCubes })
+                              : FLAVORS[id].volumeLabel}
+                          </span>
+                          <span className="font-bold text-[#d9a86c] tabular-nums shrink-0">
+                            +{formatInr(getEffectivePrice(id, priceOverrides))}
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {FLAVOR_ORDER.filter(
-                    (id) =>
-                      FLAVORS[id].category === 'biryani' ||
-                      FLAVORS[id].category === 'momos' ||
-                      FLAVORS[id].category === 'spirits'
-                  ).map((id) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => {
-                        onSelectFlavor(id);
-                        onAddToCart(
-                          id,
-                          id === 'spirit' ? { spirit: spiritChoice, iceCubes } : undefined
-                        );
-                      }}
-                      className={`rounded-2xl border px-3 py-2 text-left transition-colors cursor-pointer ${
-                        flavor === id
-                          ? 'border-[#d9a86c] bg-white/12'
-                          : 'border-white/12 bg-white/5 hover:bg-white/10'
-                      }`}
-                    >
-                      <div className="text-xs font-semibold truncate">{FLAVORS[id].name}</div>
-                      <div className="mt-0.5 flex items-baseline justify-between gap-1 text-[11px] text-white/65">
-                        <span className="truncate">
-                          {id === 'spirit'
-                            ? formatSpiritOptionsCaption({ spirit: spiritChoice, iceCubes })
-                            : FLAVORS[id].volumeLabel}
-                        </span>
-                        <span className="font-bold text-[#d9a86c] tabular-nums shrink-0">
-                          +{formatInr(getEffectivePrice(id, priceOverrides))}
-                        </span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
+              )}
             </div>
           </div>
         )}

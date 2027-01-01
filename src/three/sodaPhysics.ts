@@ -359,7 +359,7 @@ export const TABLE_TURN_CONSTANTS = {
   PIVOT_Z: -4.0,
   SEAT_RADIUS: 4.0,
   TABLE_RADIUS: 6.45,
-  SLIDE_STEP_X: 3.85, // Horizontal spacing between adjacent items sliding across the plank bar table
+  SLIDE_STEP_X: 5.25, // Horizontal spacing between adjacent items sliding across the plank bar table (keeps neighbors clear of hero macro frames)
   STEP_ANGLE_RAD: (Math.PI * 2) / 6, // 60 deg per item logical slot step
   DURATION_SEC: 0.62,
   MULTI_STEP_DURATION_SEC: 0.85,

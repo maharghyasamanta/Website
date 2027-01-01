@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowUpRight, LayoutGrid, MapPin, ScrollText } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
-import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
+import { createCardCanThumbnailDataUrl } from '../utils/cardThumbnails';
 import { filterFlavorIdsByCategory, formatInr } from '../three/sodaPhysics';
 import { getEffectivePrice } from '../dining/orders';
 import { getCatalogForItem } from '../skins/catalog';

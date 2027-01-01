@@ -92,12 +92,12 @@ export default function FloorPlan({
   const { viewBoxWidth, viewBoxHeight, fixtures } = ROOM_LAYOUT;
 
   return (
-    <div className="w-full overflow-hidden rounded-2xl bg-[#0e0805] border border-[#cf9e61]/22 p-2 sm:p-3">
+    <div className="w-full overflow-hidden rounded-2xl bg-[#0e0805] border border-[#cf9e61]/22 p-2 sm:p-3 flex justify-center">
       <svg
         viewBox={`0 0 ${viewBoxWidth} ${viewBoxHeight}`}
         role="img"
         aria-label="Resutoran dining room floor plan"
-        className="block w-full h-auto select-none"
+        className="block w-full h-auto max-h-[58vh] select-none"
       >
         <defs>
           <radialGradient id="resutoran-room-glow" cx="50%" cy="42%" r="68%">

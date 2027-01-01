@@ -115,34 +115,35 @@ export default function Header({
         aria-label="Primary"
         className="pointer-events-auto hidden lg:flex items-center gap-6 xl:gap-8"
       >
-        {NAV_LINKS.map((item) => {
-          const isActive = activeSection === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onSelectSection(item.id)}
-              aria-current={isActive ? 'page' : undefined}
-              className={`relative py-1 font-mono text-[11.5px] uppercase tracking-[0.12em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e5b378] ${
-                isActive
-                  ? isLightHome
-                    ? 'text-[#9e6728]'
-                    : 'text-[#e5b378]'
-                  : isLightHome
-                  ? 'text-[#4e4840] hover:text-[#181614]'
-                  : 'text-[#f5f4ef]/65 hover:text-[#f5f4ef]'
-              }`}
-            >
-              {item.label}
-              <span
-                aria-hidden="true"
-                className={`absolute left-0 right-0 -bottom-0.5 h-[1.5px] bg-[#e5b378] transition-opacity duration-200 ${
-                  isActive ? 'opacity-100' : 'opacity-0'
+        {viewMode !== 'landing' &&
+          NAV_LINKS.map((item) => {
+            const isActive = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectSection(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`relative py-1 font-mono text-[11.5px] uppercase tracking-[0.12em] whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e5b378] ${
+                  isActive
+                    ? isLightHome
+                      ? 'text-[#9e6728]'
+                      : 'text-[#e5b378]'
+                    : isLightHome
+                    ? 'text-[#4e4840] hover:text-[#181614]'
+                    : 'text-[#f5f4ef]/65 hover:text-[#f5f4ef]'
                 }`}
-              />
-            </button>
-          );
-        })}
+              >
+                {item.label}
+                <span
+                  aria-hidden="true"
+                  className={`absolute left-0 right-0 -bottom-0.5 h-[1.5px] bg-[#e5b378] transition-opacity duration-200 ${
+                    isActive ? 'opacity-100' : 'opacity-0'
+                  }`}
+                />
+              </button>
+            );
+          })}
 
         {onOpenStory && (
           <button

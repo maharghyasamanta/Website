@@ -3,7 +3,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ArrowDown, ArrowUpRight, Check, Plus, X } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
-import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
+import { createCardCanThumbnailDataUrl } from '../utils/cardThumbnails';
 import { formatInr } from '../three/sodaPhysics';
 import { getEffectivePrice } from '../dining/orders';
 import {

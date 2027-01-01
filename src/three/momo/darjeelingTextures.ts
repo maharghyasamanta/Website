@@ -317,9 +317,9 @@ export function createDarjeelingTexturePack(
 
       const edgePale = Math.max(0, Math.min(1, (rad / Math.max(0.1, edgeLimit) - 0.48) * 1.7));
       const paleMix = Math.max(vein * 0.82, edgePale * 0.58);
-      const r = 114 + paleMix * 84 + bladeTex * 18;
-      const g = 178 + paleMix * 46 + bladeTex * 16;
-      const b = 56 + paleMix * 74 + bladeTex * 10;
+      const r = 108 + paleMix * 78 + bladeTex * 16;
+      const g = 152 + paleMix * 42 + bladeTex * 14;
+      const b = 54 + paleMix * 64 + bladeTex * 10;
 
       const p4 = idx * 4;
       lImg.data[p4] = Math.round(Math.min(242, r));
@@ -571,7 +571,7 @@ export function createDarjeelingTexturePack(
       gRImg.data[p4 + 2] = gRough;
       gRImg.data[p4 + 3] = 255;
       // Patchy coat so golden seared pleats peek cleanly through liquid glaze!
-      const coat = Math.max(0, Math.min(1, (glzFlow * 0.8 + glzSpeck * 0.25 - 0.16) / 0.55));
+      const coat = Math.max(0, Math.min(1, (glzFlow * 0.8 + glzSpeck * 0.25 - 0.30) / 0.46));
       const gAlpha = Math.round(coat * 255);
       gAImg.data[p4] = gAlpha;
       gAImg.data[p4 + 1] = gAlpha;

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Check, IndianRupee, RotateCcw } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
-import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
+import { createCardCanThumbnailDataUrl } from '../utils/cardThumbnails';
 import { formatRupees, getEffectivePrice, MAX_MENU_PRICE_INR, MIN_MENU_PRICE_INR } from './orders';
 import chickenBiriyaniPhoto from '../assets/images/chicken_biriyani_card_1798223839649.jpg';
 import bengaliBiryaniPhoto from '../assets/images/bengali_biryani_card_1798223838676.jpg';

@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 
-export type SkinBackdropEnvKind = 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum' | 'bamboo' | 'dynasty' | 'glacial' | 'emerald' | 'momoPlate' | 'darjeelingStudio' | 'spirit';
+export type SkinBackdropEnvKind = 'beverageStudio' | 'nagpur' | 'roast' | 'cafe' | 'orchard' | 'dum' | 'bamboo' | 'dynasty' | 'glacial' | 'emerald' | 'momoPlate' | 'darjeelingStudio' | 'spirit';
 
 export interface BackdropEnvHandle {
   texture: THREE.Texture;
@@ -221,6 +221,19 @@ export function createBackdropPMREM(
     addPanel(6.5, 4.5, [0, 7.8, 1.4], [0, 0, 0], 0xffe6cc, 1.1);
     // Oiled walnut counter bounce underneath
     addPanel(16, 16, [0, -4.2, 0], [0, 0, 0], 0x2c1a0e, 0.52);
+  } else if (kind === 'beverageStudio') {
+    // 'beverageStudio' — Editorial studio softbox rig for brushed aluminum cans, glass bottles & plated items:
+    // dark neutral room, long crisp warm-white left softbox strip, cool azure right kicker rim, warm tabletop bounce.
+    envScene.background = new THREE.Color('#0c1118');
+    addPanel(22, 11, [0, 2.8, -9.5], [0, 0.2, 0], 0x182330, 0.48);
+    // Tall softbox strip left-front for crisp vertical can/glass highlights
+    addPanel(2.6, 9.6, [-5.6, 2.2, 3.6], [0, 0.2, 0], 0xfff0dc, 3.35);
+    addPanel(1.0, 8.2, [-2.4, 2.8, 5.4], [0, 0.1, 0], 0xffffff, 2.05);
+    // Cool rim strip right-rear so silhouettes and metallic lips gleam cleanly
+    addPanel(2.8, 9.2, [5.8, 2.4, -2.2], [0, 0.2, 0], 0xb8e6ff, 2.55);
+    addPanel(7.5, 4.5, [0, 7.8, 1.8], [0, 0, 0], 0xf0f6ff, 1.35);
+    // Subtle warm tabletop bounce below
+    addPanel(16, 16, [0, -4.4, 0], [0, 0, 0], 0x2a1c12, 0.54);
   } else {
     // 'cafe' — Starry sea-facing night window: deep indigo sky, silver moon upper-right, warm lamp left, cool teal & rose neon accents
     envScene.background = new THREE.Color('#040814');

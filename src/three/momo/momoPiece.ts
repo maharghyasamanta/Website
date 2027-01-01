@@ -529,12 +529,12 @@ function buildDarjeelingFriedGeo(
 
       const noiseVal = momoFbm2(u * 5.0 + 1.1, v * 4.2 - 0.5, seed + 83) * 0.5 + 0.5;
       if (!isGlaze) {
-        const baseSeared = Math.max(0, 1 - ly / 0.072);
+        const baseSeared = Math.max(0, 1 - ly / 0.068);
         tmp
           .copy(cDoughWarm)
-          .lerp(cDoughGold, Math.min(1, 0.34 + noiseVal * 0.48 + bellyFactor * 0.25));
-        tmp.lerp(cDoughSeared, baseSeared * 0.85);
-        tmp.lerp(cDoughSeared, Math.min(0.65, valley * 0.42));
+          .lerp(cDoughGold, Math.min(1, 0.40 + noiseVal * 0.44 + bellyFactor * 0.22));
+        tmp.lerp(cDoughSeared, baseSeared * 0.56);
+        tmp.lerp(cDoughSeared, Math.min(0.42, valley * 0.26));
         for (let c = 0; c < charSpots.length; c++) {
           const sp = charSpots[c];
           const d = Math.hypot(u - sp.u, v - sp.v);

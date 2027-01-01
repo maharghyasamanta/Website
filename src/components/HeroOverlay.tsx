@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Sparkles } from 'lucide-react';
 import { FLAVORS, FLAVOR_ORDER, type FlavorId } from '../data/flavors';
-import { createCardCanThumbnailDataUrl } from '../three/proceduralTextures';
+import { createCardCanThumbnailDataUrl } from '../utils/cardThumbnails';
 import { formatInr, getNextFlavorId } from '../three/sodaPhysics';
 import { getEffectivePrice } from '../dining/orders';
 import {
@@ -215,8 +215,8 @@ function SlideCopyContent({
       {/* Two signature Nocturne pill CTA buttons */}
       <div
         className={`${
-          flavor === 'spirit' ? 'mt-3' : hasStoryAction ? 'mt-3' : 'mt-[43px]'
-        } h-[33.9167px] w-[293.875px] flex items-center justify-center gap-3.5 ${
+          flavor === 'spirit' ? 'mt-3' : hasStoryAction ? 'mt-3' : 'mt-7 sm:mt-[38px]'
+        } min-h-[44px] flex items-center justify-center gap-3.5 ${
           interactive ? 'pointer-events-auto' : 'pointer-events-none'
         }`}
       >
@@ -884,7 +884,7 @@ export default function HeroOverlay({
         onClick={() => handleArrow(-1)}
         aria-label="Previous item"
         data-testid="slide-prev"
-        className="nocturne-arrow fixed top-1/2 -translate-y-1/2 left-4 md:left-9 z-40 flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#d9a86c]"
+        className="nocturne-arrow fixed top-[34%] md:top-1/2 -translate-y-1/2 left-3 md:left-9 z-40 flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#d9a86c]"
       >
         <ChevronLeft className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
       </button>
@@ -895,7 +895,7 @@ export default function HeroOverlay({
         onClick={() => handleArrow(1)}
         aria-label="Next item"
         data-testid="slide-next"
-        className="nocturne-arrow fixed top-1/2 -translate-y-1/2 right-4 md:right-9 z-40 flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#d9a86c]"
+        className="nocturne-arrow fixed top-[34%] md:top-1/2 -translate-y-1/2 right-3 md:right-9 z-40 flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#d9a86c]"
       >
         <ChevronRight className="w-5 h-5 stroke-[2.2]" aria-hidden="true" />
       </button>
@@ -906,7 +906,7 @@ export default function HeroOverlay({
         role="tablist"
         aria-label="Choose featured item"
         data-testid="slide-dashes"
-        className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2.5"
+        className="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center justify-center gap-1.5 sm:gap-2.5 w-[calc(100vw-24px)] sm:w-auto max-w-[740px]"
       >
         {itemOrder.map((id, idx) => {
           const item = FLAVORS[id];

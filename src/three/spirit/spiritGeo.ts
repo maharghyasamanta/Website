@@ -340,13 +340,13 @@ export function buildIceCubeGeometry(seedIndex: number): THREE.BufferGeometry {
 }
 
 export function buildIceFrostCoreGeometry(): THREE.BufferGeometry {
-  const geo = new RoundedBoxGeometry(0.135, 0.135, 0.135, 2, 0.032);
+  const geo = new THREE.IcosahedronGeometry(0.064, 1);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
     const z = pos.getZ(i);
-    const w = 1 + 0.14 * Math.sin(x * 24 + y * 19) * Math.cos(z * 21);
+    const w = 1 + 0.18 * Math.sin(x * 26 + y * 19) * Math.cos(z * 23);
     pos.setXYZ(i, x * w, y * w, z * w);
   }
   geo.computeVertexNormals();
