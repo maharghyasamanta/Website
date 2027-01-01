@@ -1,14 +1,14 @@
 /**
- * Pure SI fixed-timestep fracture/shatter simulation and timeline for
+ * Pure SI fixed-timestep fracture/shatter simulation and FREEZE LOOK timeline for
  * "Glacial Shatter" (zero Three.js imports so it runs directly under `node:test`).
  *
- * Physics guarantees (REALISM_RULES.md §2):
- * - Fixed timestep 1/120 s, clamped dt <= 0.05 s
- * - Deterministic seeded PRNG (mulberry32)
- * - Gravity 9.81 m/s^2 + quadratic aerodynamic drag
- * - Momentum-conserving shard-shard separation & restitution < 1
- * - Nothing bounces higher than its release height
- * - Settled shards remain flush on the slate table outside LABEL_SAFE_ZONE
+ * Timeline (4.3 s total, impact at 2.0 s):
+ * - 0.0–0.4 s WIDE (can alone on dark wet slate, slow push-in)
+ * - 0.4–1.2 s STAGE 1: Crystalline frost (grain + tiny beads from edges/bottom; centre clear)
+ * - 1.2–2.0 s STAGE 2: Thickening ice (softly rippled macro relief, heavy mip-LOD blur, soft window)
+ * - 2.0–2.9 s IMPACT & SHATTER (white-blue scattering fissures at 2.0 s; bevelled shards detach)
+ * - 2.9–3.9 s FALL & SETTLE (SI rigid shards fall/bounce/sleep; cold mist puff)
+ * - 3.9–4.3+ s HERO HOLD (crisp can, resting shards, UI restored)
  */
 import {
   GLACIAL_LAYER_TIMES,
@@ -32,19 +32,23 @@ export interface GlacialTimelineSnapshot {
   phase: GlacialPhase;
   inIntro: boolean;
   introTimeSec: number;
-  frostProgress: number; // 0..1 creeping from edges inward
-  whiteoutOpacity: number; // 0..1 opaque frosted screen cover
-  crackProgress: number; // 0..1 fracturing outward from can center
-  crackPrecursor: number; // 0..1 subtle warm amber hairline glow before burst
-  shellOpacity: number; // 0..1 frosted lathe shell hugging can
-  shellBreak: number; // 0..1 shell cracking apart into flying shards
-  dustOpacity: number; // 0..1 fine ice dust haze
-  fogDensity: number; // 0..1 cold ambient fog density
-  condensation: number; // 0..1 crisp condensation beads on revealed can
-  uiReturnAlpha: number; // 0..1 UI chrome opacity (0 during whiteout, 1 settled)
-  grainIntensity: number; // 0..1 edge-only grain (zeroed inside LABEL_SAFE_ZONE)
-  accentCrackLight: number; // 0..1 warm amber crack practical leak
-  motionBlurAmount: number; // 0..1 velocity-aligned smear on shatter peak
+  frostProgress: number; // 0..1 organic density field D(x, t) reach
+  whiteoutOpacity: number; // 0..1 Stage 2 thickening ice coverage
+  grainWeight: number; // 0..1 Stage 1 crystalline grain & beads (Ref B)
+  reliefWeight: number; // 0..1 Stage 2 hammered macro relief & blur (Ref A)
+  clearWindowStrength: number; // 0..1 soft central window staying sharper until ~1.6s
+  warmGlowAmount: number; // 0..1 Ref A warm forward-scatter practical glow
+  crackProgress: number; // 0..1 strictly 0 before 2.0 s impact!
+  crackPrecursor: number; // 0..1 strictly 0 before 2.0 s impact!
+  shellOpacity: number; // 0 (ghost shell removed)
+  shellBreak: number;
+  dustOpacity: number;
+  fogDensity: number;
+  condensation: number;
+  uiReturnAlpha: number;
+  grainIntensity: number;
+  accentCrackLight: number;
+  motionBlurAmount: number;
   justTriggeredCrack: boolean;
   justTriggeredShatter: boolean;
   justTriggeredSettle: boolean;
@@ -64,7 +68,6 @@ export interface IceShardState {
   id: number;
   isSettledKeeper: boolean;
   visible: boolean;
-  /** Position in SI meters relative to tabletop origin (table top is y = 0). */
   x: number;
   y: number;
   z: number;
@@ -87,12 +90,11 @@ export interface IceShardState {
   maxHeightReachedM: number;
   settled: boolean;
   seed: number;
-  /** Resting target position/orientation when reduced-motion or hero-skip settles immediately. */
   restX: number;
   restZ: number;
   restYaw: number;
-  /** Cached outward azimuth on spawn for consistent frame exit direction. */
   launchAzimuthRad: number;
+  variantIndex: number;
 }
 
 export interface IceDustState {
@@ -120,7 +122,6 @@ export interface MistWispState {
   driftSign: number;
 }
 
-/** Deterministic mulberry32 PRNG. */
 export function createSeededRng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -139,11 +140,6 @@ function clamp01(v: number): number {
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = clamp01((x - edge0) / Math.max(1e-6, edge1 - edge0));
   return t * t * (3 - 2 * t);
-}
-
-function easeInCubic(t: number): number {
-  const x = clamp01(t);
-  return x * x * x;
 }
 
 function easeOutCubic(t: number): number {
@@ -166,10 +162,6 @@ export function computeQuadraticDragAccel(
   return { ax: -k * vx, ay: -k * vy, az: -k * vz };
 }
 
-/**
- * Resolve elastic-damped collision between two rigid ice shards so no shard
- * passes through another solid shard and kinetic energy strictly decreases.
- */
 export function resolveShardPairCollision(a: IceShardState, b: IceShardState): boolean {
   if (!a.visible || !b.visible) return false;
   if (a.settled && b.settled) return false;
@@ -191,7 +183,6 @@ export function resolveShardPairCollision(a: IceShardState, b: IceShardState): b
   const invSum = invMa + invMb;
   if (invSum <= 1e-9) return false;
 
-  // Positional separation weighted by inverse mass
   a.x -= nx * overlap * (invMa / invSum);
   a.y -= ny * overlap * (invMa / invSum);
   a.z -= nz * overlap * (invMa / invSum);
@@ -199,12 +190,11 @@ export function resolveShardPairCollision(a: IceShardState, b: IceShardState): b
   b.y += ny * overlap * (invMb / invSum);
   b.z += nz * overlap * (invMb / invSum);
 
-  // Relative velocity along contact normal
   const rvx = b.vx - a.vx;
   const rvy = b.vy - a.vy;
   const rvz = b.vz - a.vz;
   const vn = rvx * nx + rvy * ny + rvz * nz;
-  if (vn > 0) return true; // already separating
+  if (vn > 0) return true;
 
   const j = (-(1 + GLACIAL_PHYSICS.shardRestitution) * vn) / invSum;
   a.vx -= j * invMa * nx;
@@ -217,8 +207,8 @@ export function resolveShardPairCollision(a: IceShardState, b: IceShardState): b
 }
 
 /**
- * Compute camera pose per beat (one clean camera move at a time,
- * locked on the can label focus plane at hero reveal & idle).
+ * Smooth camera push-in during 0.0–2.0 s gives subtle view drift so Ref B frost
+ * micro-glints twinkle naturally without particle sprites or harsh strobing.
  */
 export function evaluateGlacialCameraPose(
   introTimeSec: number,
@@ -242,31 +232,13 @@ export function evaluateGlacialCameraPose(
     };
   }
 
-  // Quiet beat (0..1 s): poised hero framing with subtle push-in
-  if (introTimeSec < GLACIAL_TIMING.frostStartSec) {
-    const u = smoothstep(0, GLACIAL_TIMING.frostStartSec, introTimeSec);
-    return {
-      posX: 0,
-      posY: 0.08 - u * 0.02,
-      posZ: heroZ + 0.35 - u * 0.25,
-      targetX: 0,
-      targetY: heroTargetY,
-      targetZ: 0,
-      fovDeg: 35,
-    };
-  }
-
-  // Frost creep & whiteout (1..4.2 s): gentle tightening anticipating the shatter
+  // Slow push-in across WIDE -> Stage 1 -> Stage 2 (0.0–2.0 s)
   if (introTimeSec < GLACIAL_TIMING.shatterStartSec) {
-    const u = smoothstep(
-      GLACIAL_TIMING.frostStartSec,
-      GLACIAL_TIMING.shatterStartSec,
-      introTimeSec
-    );
+    const u = smoothstep(0, GLACIAL_TIMING.shatterStartSec, introTimeSec);
     return {
-      posX: 0,
-      posY: 0.06,
-      posZ: heroZ + 0.1 - u * 0.32,
+      posX: Math.sin(u * Math.PI * 0.5) * 0.14,
+      posY: 0.09 - u * 0.03,
+      posZ: heroZ + 0.42 - u * 0.62,
       targetX: 0,
       targetY: heroTargetY,
       targetZ: 0,
@@ -274,24 +246,25 @@ export function evaluateGlacialCameraPose(
     };
   }
 
-  // Shatter burst (4.2..6.0 s): crisp outward recoil settling smoothly
+  // Impact & Shatter recoil (2.0–2.9 s)
   if (introTimeSec < GLACIAL_TIMING.settleStartSec) {
-    const u = (introTimeSec - GLACIAL_TIMING.shatterStartSec) /
+    const u =
+      (introTimeSec - GLACIAL_TIMING.shatterStartSec) /
       (GLACIAL_TIMING.settleStartSec - GLACIAL_TIMING.shatterStartSec);
-    const punch = Math.sin(clamp01(u) * Math.PI) * Math.exp(-u * 1.8) * 0.28;
+    const punch = Math.sin(clamp01(u) * Math.PI) * Math.exp(-u * 2.1) * 0.24;
     const damp = easeOutCubic(u);
     return {
-      posX: 0,
-      posY: 0.06 - (1 - damp) * 0.03,
-      posZ: heroZ - 0.22 + damp * 0.28 + punch * 0.45,
+      posX: (1 - damp) * 0.14,
+      posY: 0.06 - (1 - damp) * 0.02,
+      posZ: heroZ - 0.2 + damp * 0.26 + punch * 0.4,
       targetX: 0,
       targetY: heroTargetY,
       targetZ: 0,
-      fovDeg: 33.8 + damp * 1.2 + punch * 1.6,
+      fovDeg: 33.8 + damp * 1.2 + punch * 1.3,
     };
   }
 
-  // Settle & hero reveal (6.0..9.0 s): calm lock onto label focus plane
+  // Settle & Hero Hold (2.9–4.3 s)
   const u = easeOutCubic(
     (introTimeSec - GLACIAL_TIMING.settleStartSec) /
       (GLACIAL_TIMING.introTotalSec - GLACIAL_TIMING.settleStartSec)
@@ -342,10 +315,6 @@ export class GlacialTimeline {
     );
   }
 
-  /**
-   * Returns `true` if a fresh intro playback started; `false` if skipped straight
-   * to hero (reduced motion or same apply token without force replay).
-   */
   activate(applyToken: number, forceReplay: boolean = false): boolean {
     const alreadyPlayedToken = applyToken === this.lastAppliedToken;
     this.lastAppliedToken = applyToken;
@@ -466,6 +435,10 @@ export class GlacialTimeline {
         introTimeSec: 0,
         frostProgress: 0,
         whiteoutOpacity: 0,
+        grainWeight: 0,
+        reliefWeight: 0,
+        clearWindowStrength: 1,
+        warmGlowAmount: 0,
         crackProgress: 0,
         crackPrecursor: 0,
         shellOpacity: 0,
@@ -491,15 +464,19 @@ export class GlacialTimeline {
         introTimeSec: t,
         frostProgress: 0,
         whiteoutOpacity: 0,
+        grainWeight: 0,
+        reliefWeight: 0,
+        clearWindowStrength: 1,
+        warmGlowAmount: 0,
         crackProgress: 0,
         crackPrecursor: 0,
         shellOpacity: 0,
         shellBreak: 1,
         dustOpacity: 0,
-        fogDensity: 0.45 * f,
+        fogDensity: 0.25 * f,
         condensation: f,
         uiReturnAlpha: 1,
-        grainIntensity: 0.012 * f,
+        grainIntensity: 0,
         accentCrackLight: 0,
         motionBlurAmount: 0,
         justTriggeredCrack: false,
@@ -509,23 +486,26 @@ export class GlacialTimeline {
     }
 
     if (!inIntro) {
-      // Settled hero / outro idle loop (9.0 s+): never re-triggers whiteout.
       return {
         phase: 'hero',
         inIntro: false,
         introTimeSec: GLACIAL_TIMING.introTotalSec,
         frostProgress: 0,
         whiteoutOpacity: 0,
+        grainWeight: 0,
+        reliefWeight: 0,
+        clearWindowStrength: 1,
+        warmGlowAmount: 0,
         crackProgress: 1,
         crackPrecursor: 0,
         shellOpacity: 0,
         shellBreak: 1,
-        dustOpacity: 0.14,
-        fogDensity: 0.48,
+        dustOpacity: 0,
+        fogDensity: 0.24,
         condensation: 1,
         uiReturnAlpha: 1,
-        grainIntensity: 0.014,
-        accentCrackLight: 0.22,
+        grainIntensity: 0,
+        accentCrackLight: 0.18,
         motionBlurAmount: 0,
         justTriggeredCrack: false,
         justTriggeredShatter: false,
@@ -533,38 +513,19 @@ export class GlacialTimeline {
       };
     }
 
-    // 1. Frost creep (accelerates inward from all 4 screen edges during 1.0–3.0 s)
+    // Stage 1 (0.4–1.2 s): Crystalline frost grain & beads from edges/bottom (Ref B)
     let frostProgress = 0;
-    if (t >= GLACIAL_TIMING.frostStartSec && t < GLACIAL_TIMING.frostEndSec) {
-      frostProgress = easeInCubic(
-        (t - GLACIAL_TIMING.frostStartSec) /
-          (GLACIAL_TIMING.frostEndSec - GLACIAL_TIMING.frostStartSec)
+    if (t >= GLACIAL_TIMING.frostStartSec && t < GLACIAL_TIMING.whiteoutEndSec) {
+      frostProgress = smoothstep(
+        GLACIAL_TIMING.frostStartSec,
+        GLACIAL_TIMING.whiteoutEndSec,
+        t
       );
-    } else if (t >= GLACIAL_TIMING.frostEndSec && t < GLACIAL_TIMING.shatterStartSec) {
-      frostProgress = 1;
-    } else if (t >= GLACIAL_TIMING.shatterStartSec && t < GLACIAL_LAYER_TIMES.shatterOverlayClearSec) {
-      frostProgress =
-        1 -
-        easeOutCubic(
-          (t - GLACIAL_TIMING.shatterStartSec) /
-            (GLACIAL_LAYER_TIMES.shatterOverlayClearSec - GLACIAL_TIMING.shatterStartSec)
-        );
-    }
-
-    // 2. Full opaque whiteout (held breath 3.0–4.2 s, fractures open 4.2–5.55 s)
-    let whiteoutOpacity = 0;
-    if (t >= 2.25 && t < GLACIAL_TIMING.whiteoutStartSec) {
-      whiteoutOpacity = easeInCubic((t - 2.25) / (GLACIAL_TIMING.whiteoutStartSec - 2.25));
-    } else if (
-      t >= GLACIAL_TIMING.whiteoutStartSec &&
-      t < GLACIAL_TIMING.whiteoutEndSec
-    ) {
-      whiteoutOpacity = 1;
     } else if (
       t >= GLACIAL_TIMING.whiteoutEndSec &&
       t < GLACIAL_LAYER_TIMES.shatterOverlayClearSec
     ) {
-      whiteoutOpacity =
+      frostProgress =
         1 -
         easeOutCubic(
           (t - GLACIAL_TIMING.whiteoutEndSec) /
@@ -572,17 +533,67 @@ export class GlacialTimeline {
         );
     }
 
-    // 3. Fracture crack precursor (subtle warm hairline 3.88–4.2 s) & outward shatter (4.2–6.0 s)
+    // Grain peaks in Stage 1 (0.4–1.2 s) and gently softens into Stage 2 relief
+    const grainBuild = smoothstep(
+      GLACIAL_LAYER_TIMES.stage1GrainStartSec,
+      GLACIAL_LAYER_TIMES.stage1GrainFullSec,
+      t
+    );
+    const grainFadeAfter =
+      t >= GLACIAL_TIMING.shatterStartSec
+        ? 1 - smoothstep(GLACIAL_TIMING.shatterStartSec, GLACIAL_LAYER_TIMES.shatterOverlayClearSec, t)
+        : 1 - 0.38 * smoothstep(1.25, 1.95, t);
+    const grainWeight = clamp01(grainBuild * grainFadeAfter);
+
+    // Stage 2 (1.2–2.0 s): Macro hammered-glass relief & heavy mip-LOD blur (Ref A)
+    let reliefWeight = 0;
+    if (t >= GLACIAL_LAYER_TIMES.stage2ReliefStartSec && t < GLACIAL_TIMING.shatterStartSec) {
+      reliefWeight = smoothstep(
+        GLACIAL_LAYER_TIMES.stage2ReliefStartSec,
+        GLACIAL_LAYER_TIMES.stage2ReliefFullSec,
+        t
+      );
+    } else if (
+      t >= GLACIAL_TIMING.shatterStartSec &&
+      t < GLACIAL_LAYER_TIMES.shatterOverlayClearSec
+    ) {
+      reliefWeight =
+        1 -
+        easeOutCubic(
+          (t - GLACIAL_TIMING.shatterStartSec) /
+            (GLACIAL_LAYER_TIMES.shatterOverlayClearSec - GLACIAL_TIMING.shatterStartSec)
+        );
+    }
+
+    // Overall thick ice density (0 during WIDE, rises through Stage 1 & 2, clears in Shatter)
+    const whiteoutOpacity = clamp01(
+      t < GLACIAL_LAYER_TIMES.stage2ReliefStartSec
+        ? grainWeight * 0.42
+        : Math.max(grainWeight * 0.42, reliefWeight)
+    );
+
+    // Soft central clear window keeps can readable until ~1.6 s, closes to dark-indigo blob by 2.0 s
+    const clearWindowStrength =
+      t < GLACIAL_LAYER_TIMES.clearWindowHoldEndSec
+        ? 1.0 - 0.25 * smoothstep(1.2, GLACIAL_LAYER_TIMES.clearWindowHoldEndSec, t)
+        : t < GLACIAL_LAYER_TIMES.clearWindowCloseSec
+          ? 0.75 *
+            (1.0 -
+              smoothstep(
+                GLACIAL_LAYER_TIMES.clearWindowHoldEndSec,
+                GLACIAL_LAYER_TIMES.clearWindowCloseSec,
+                t
+              ))
+          : 0.0;
+
+    // Warm blurry forward-scatter glow (Ref A) tracks Stage 2 ice thickness
+    const warmGlowAmount = reliefWeight;
+
+    // STRICTLY ZERO cracks / line strokes / precursor before impact at t = 2.0 s!
     const crackPrecursor =
-      t >= GLACIAL_LAYER_TIMES.crackPrecursorStartSec && t < GLACIAL_TIMING.shatterStartSec
-        ? smoothstep(
-            GLACIAL_LAYER_TIMES.crackPrecursorStartSec,
-            GLACIAL_LAYER_TIMES.crackPrecursorEndSec,
-            t
-          )
-        : t >= GLACIAL_TIMING.shatterStartSec && t < 4.55
-          ? 1 - smoothstep(4.2, 4.55, t)
-          : 0;
+      t >= GLACIAL_LAYER_TIMES.crackPrecursorStartSec && t < 2.28
+        ? 1.0 - smoothstep(GLACIAL_LAYER_TIMES.crackPrecursorEndSec, 2.28, t)
+        : 0;
 
     const crackProgress =
       t < GLACIAL_TIMING.shatterStartSec
@@ -592,60 +603,45 @@ export class GlacialTimeline {
               (GLACIAL_LAYER_TIMES.shatterOverlayClearSec - GLACIAL_TIMING.shatterStartSec)
           );
 
-    // 4. Translucent lathe ice shell wrapping the can
-    let shellOpacity = 0;
-    if (t >= GLACIAL_LAYER_TIMES.shellWrapStartSec && t < GLACIAL_TIMING.whiteoutEndSec) {
-      shellOpacity = smoothstep(
-        GLACIAL_LAYER_TIMES.shellWrapStartSec,
-        GLACIAL_LAYER_TIMES.shellWrapEndSec,
-        t
-      );
-    } else if (t >= GLACIAL_TIMING.whiteoutEndSec && t < 4.48) {
-      shellOpacity = 1 - smoothstep(4.2, 4.48, t);
-    }
-
+    // Ghost enlarged shell permanently eliminated (0)
+    const shellOpacity = 0;
     const shellBreak =
-      t < GLACIAL_TIMING.shatterStartSec
+      t < GLACIAL_LAYER_TIMES.shardDetachStartSec
         ? 0
-        : easeOutCubic(clamp01((t - GLACIAL_TIMING.shatterStartSec) / 0.52));
+        : easeOutCubic(clamp01((t - GLACIAL_LAYER_TIMES.shardDetachStartSec) / 0.55));
 
-    // 5. Ice dust & cold fog
+    // Restrained single cold mist puff during shatter/settle only
     let dustOpacity = 0;
     if (t >= GLACIAL_TIMING.shatterStartSec && t < GLACIAL_LAYER_TIMES.dustFadeStartSec) {
-      dustOpacity = 0.85 * smoothstep(4.2, 4.42, t);
+      dustOpacity = 0.45 * smoothstep(2.0, 2.35, t);
     } else if (t >= GLACIAL_LAYER_TIMES.dustFadeStartSec) {
       dustOpacity =
-        0.85 -
-        0.71 *
-          smoothstep(GLACIAL_LAYER_TIMES.dustFadeStartSec, GLACIAL_LAYER_TIMES.dustFadeEndSec, t);
+        0.45 *
+        (1 -
+          smoothstep(
+            GLACIAL_LAYER_TIMES.dustFadeStartSec,
+            GLACIAL_LAYER_TIMES.dustFadeEndSec,
+            t
+          ));
     }
 
-    let fogDensity = 0.48;
-    if (t < GLACIAL_LAYER_TIMES.mistCurlInFullSec) {
-      fogDensity =
-        0.18 +
-        0.48 *
-          smoothstep(GLACIAL_LAYER_TIMES.mistCurlInStartSec, GLACIAL_LAYER_TIMES.mistCurlInFullSec, t);
-    } else if (t < GLACIAL_TIMING.shatterStartSec) {
-      fogDensity = 0.66 + 0.25 * smoothstep(1.15, 3.0, t);
+    let fogDensity = 0.24;
+    if (t < GLACIAL_TIMING.shatterStartSec) {
+      fogDensity = 0.16 + 0.18 * smoothstep(0.05, 1.8, t);
     } else if (t < GLACIAL_TIMING.heroStartSec) {
-      fogDensity = 0.91 - 0.43 * smoothstep(4.2, GLACIAL_TIMING.heroStartSec, t);
+      fogDensity = 0.34 - 0.1 * smoothstep(2.0, GLACIAL_TIMING.heroStartSec, t);
     }
 
-    // 6. Condensation beads forming on the now-revealed can (6.0–7.5 s)
     const condensation = smoothstep(
       GLACIAL_LAYER_TIMES.condensationStartSec,
       GLACIAL_LAYER_TIMES.condensationFullSec,
       t
     );
 
-    // 7. Full-screen UI chrome hides cleanly during freeze/whiteout/burst & returns in Settle
     let uiReturnAlpha = 1;
-    if (t >= 0.4 && t < GLACIAL_TIMING.frostStartSec) {
-      uiReturnAlpha = 1 - smoothstep(0.4, GLACIAL_TIMING.frostStartSec, t) * 0.45;
-    } else if (t >= GLACIAL_TIMING.frostStartSec && t < 2.35) {
-      uiReturnAlpha = 0.55 * (1 - smoothstep(GLACIAL_TIMING.frostStartSec, 2.35, t));
-    } else if (t >= 2.35 && t < GLACIAL_LAYER_TIMES.uiReturnStartSec) {
+    if (t >= 0.35 && t < 1.2) {
+      uiReturnAlpha = 1 - smoothstep(0.35, 1.2, t);
+    } else if (t >= 1.2 && t < GLACIAL_LAYER_TIMES.uiReturnStartSec) {
       uiReturnAlpha = 0;
     } else if (
       t >= GLACIAL_LAYER_TIMES.uiReturnStartSec &&
@@ -656,23 +652,19 @@ export class GlacialTimeline {
         GLACIAL_LAYER_TIMES.uiReturnEndSec,
         t
       );
-    } else if (t >= GLACIAL_LAYER_TIMES.uiReturnEndSec) {
-      uiReturnAlpha = 1;
     }
 
-    // 8. Warm amber crack practical light accent
     const accentCrackLight = Math.max(
-      0.22,
-      crackPrecursor * 0.95 +
-        (t >= GLACIAL_TIMING.shatterStartSec && t < 5.35
-          ? 0.85 * (1 - smoothstep(4.2, 5.35, t))
+      0.18,
+      crackPrecursor * 0.9 +
+        (t >= GLACIAL_TIMING.shatterStartSec && t < 2.9
+          ? 0.5 * (1 - smoothstep(2.0, 2.9, t))
           : 0)
     );
 
-    // 9. Velocity-aligned motion blur peak during active shard burst
     const motionBlurAmount =
-      t >= GLACIAL_TIMING.shatterStartSec && t < 5.25
-        ? Math.sin(clamp01((t - 4.2) / 1.05) * Math.PI) * 0.85
+      t >= GLACIAL_TIMING.shatterStartSec && t < 2.75
+        ? Math.sin(clamp01((t - 2.0) / 0.75) * Math.PI) * 0.55
         : 0;
 
     return {
@@ -681,6 +673,10 @@ export class GlacialTimeline {
       introTimeSec: t,
       frostProgress,
       whiteoutOpacity,
+      grainWeight,
+      reliefWeight,
+      clearWindowStrength,
+      warmGlowAmount,
       crackProgress,
       crackPrecursor,
       shellOpacity,
@@ -689,7 +685,7 @@ export class GlacialTimeline {
       fogDensity,
       condensation,
       uiReturnAlpha,
-      grainIntensity: 0.014,
+      grainIntensity: 0,
       accentCrackLight,
       motionBlurAmount,
       justTriggeredCrack: this.justTriggeredCrack,
@@ -730,26 +726,23 @@ export class GlacialPhysicsSimulation {
     const totalShards = this.spec.shardCount;
     const keeperCount = Math.min(this.spec.settledShardCount, totalShards);
 
-    // Settled keeper shards distributed strictly outside front LABEL_SAFE_ZONE corridor
-    // on both left and right flanks so hero framing stays balanced & unobstructed.
     for (let i = 0; i < totalShards; i++) {
       const isKeeper = i < keeperCount;
       const side = i % 2 === 0 ? -1 : 1;
       let azimuthRad: number;
       if (isKeeper) {
-        // Place behind or flanks outside +-55 deg front corridor (66..148 deg)
         const rank = Math.floor(i / 2) / Math.max(1, Math.ceil(keeperCount / 2));
         const absAz = 1.18 + rank * 1.18 + (this.rng() - 0.5) * 0.16;
         azimuthRad = side * absAz;
       } else {
-        // Full 360-degree explosive burst ring around the can
-        azimuthRad = (i / Math.max(1, totalShards - keeperCount)) * Math.PI * 2 +
+        azimuthRad =
+          (i / Math.max(1, totalShards - keeperCount)) * Math.PI * 2 +
           (this.rng() - 0.5) * 0.28;
       }
 
-      const scaleX = isKeeper ? 0.58 + this.rng() * 0.48 : 0.72 + this.rng() * 0.85;
-      const scaleY = isKeeper ? 0.42 + this.rng() * 0.34 : 0.6 + this.rng() * 0.75;
-      const scaleZ = 0.28 + this.rng() * 0.28;
+      const scaleX = isKeeper ? 0.55 + this.rng() * 0.45 : 0.7 + this.rng() * 0.85;
+      const scaleY = isKeeper ? 0.45 + this.rng() * 0.35 : 0.55 + this.rng() * 0.75;
+      const scaleZ = 0.28 + this.rng() * 0.32;
 
       const baseRadiusM = 0.015;
       const radiusM = baseRadiusM * Math.max(scaleX, scaleY) * 0.65;
@@ -757,12 +750,11 @@ export class GlacialPhysicsSimulation {
       const volumeM3 = (4 / 3) * Math.PI * radiusM * radiusM * halfThickM;
       const massKg = Math.max(0.002, volumeM3 * GLACIAL_PHYSICS.iceDensityKgM3);
 
-      const startR = GLACIAL_PHYSICS.canRadiusM + radiusM + 0.008 + this.rng() * 0.018;
-      const startY =
-        0.025 + this.rng() * (GLACIAL_PHYSICS.canHalfHeightM * 1.65);
+      const startR = GLACIAL_PHYSICS.canRadiusM + radiusM + 0.012 + this.rng() * 0.02;
+      const startY = 0.025 + this.rng() * (GLACIAL_PHYSICS.canHalfHeightM * 1.65);
 
       const restR =
-        GLACIAL_PHYSICS.canRadiusM + radiusM + 0.024 + (i % 3) * 0.024 + this.rng() * 0.016;
+        GLACIAL_PHYSICS.canRadiusM + radiusM + 0.026 + (i % 3) * 0.024 + this.rng() * 0.016;
       const restX = Math.sin(azimuthRad) * restR;
       const restZ = Math.cos(azimuthRad) * restR;
 
@@ -796,10 +788,10 @@ export class GlacialPhysicsSimulation {
         restZ,
         restYaw: azimuthRad + (this.rng() - 0.5) * 0.8,
         launchAzimuthRad: azimuthRad,
+        variantIndex: i % 3,
       });
     }
 
-    // Separate resting keeper targets so no two settled shards overlap
     for (let pass = 0; pass < 8; pass++) {
       for (let i = 0; i < keeperCount; i++) {
         for (let j = i + 1; j < keeperCount; j++) {
@@ -822,36 +814,34 @@ export class GlacialPhysicsSimulation {
       }
     }
 
-    // Fine ice dust & occasional subtle frost-crackle sparkle motes
     for (let i = 0; i < this.spec.dustCount; i++) {
       const ang = this.rng() * Math.PI * 2;
-      const r = 0.03 + this.rng() * 0.16;
-      const isAmbientSparkle = i % 5 === 0;
+      const r = 0.04 + this.rng() * 0.14;
       this.dust.push({
         id: i,
         x: Math.sin(ang) * r,
-        y: 0.01 + this.rng() * 0.14,
+        y: 0.01 + this.rng() * 0.12,
         z: Math.cos(ang) * r,
         vx: 0,
         vy: 0,
         vz: 0,
-        size: isAmbientSparkle ? 0.018 + this.rng() * 0.016 : 0.01 + this.rng() * 0.018,
+        size: 0.012 + this.rng() * 0.014,
         phase: this.rng() * Math.PI * 2,
-        alpha: 0.35 + this.rng() * 0.55,
-        isAmbientSparkle,
+        alpha: 0.25 + this.rng() * 0.35,
+        isAmbientSparkle: false,
       });
     }
 
-    // Low curling cold fog wisps drifting strictly behind & around the base of the can
+    // Restrained low horizon mist wisps (only 2–3 subtle layers behind can — no blue puddles!)
     for (let i = 0; i < this.spec.mistCount; i++) {
-      const u = i / Math.max(1, this.spec.mistCount);
+      const u = (i + 0.5) / Math.max(1, this.spec.mistCount);
       this.mist.push({
         id: i,
-        baseX: (u - 0.5) * 4.6 + (this.rng() - 0.5) * 0.45,
-        baseY: -0.95 + this.rng() * 0.52,
-        baseZ: -0.95 - this.rng() * 1.45,
-        scale: 1.45 + this.rng() * 1.35,
-        speedHz: 0.08 + this.rng() * 0.1, // well under 3 Hz
+        baseX: (u - 0.5) * 3.8,
+        baseY: -0.92 + this.rng() * 0.24,
+        baseZ: -1.85 - i * 0.45,
+        scale: 2.4 + this.rng() * 0.8,
+        speedHz: 0.08 + this.rng() * 0.06,
         phase: this.rng() * Math.PI * 2,
         driftSign: i % 2 === 0 ? 1 : -1,
       });
@@ -869,20 +859,18 @@ export class GlacialPhysicsSimulation {
       const az = Math.cos(s.launchAzimuthRad);
 
       if (s.isSettledKeeper) {
-        // Modest controlled outward hop so keeper shards land cleanly beside the can
-        const speedHoriz = 0.24 + s.seed * 0.14;
+        const speedHoriz = 0.26 + s.seed * 0.14;
         s.vx = ax * speedHoriz;
         s.vz = az * speedHoriz;
-        s.vy = 0.12 + s.seed * 0.22;
-        s.angVx = (s.seed - 0.5) * 8.5;
-        s.angVy = (s.seed - 0.5) * 7.2;
-        s.angVz = (s.seed - 0.5) * 8.0;
+        s.vy = 0.1 + s.seed * 0.18;
+        s.angVx = (s.seed - 0.5) * 8.0;
+        s.angVy = (s.seed - 0.5) * 7.0;
+        s.angVz = (s.seed - 0.5) * 7.5;
       } else {
-        // High-energy ballistic outward shards flying cleanly off-screen
-        const speedHoriz = 1.15 + s.seed * 1.35;
+        const speedHoriz = 1.2 + s.seed * 1.4;
         s.vx = ax * speedHoriz;
-        s.vz = az * speedHoriz + (s.z > 0 ? 0.45 : -0.35);
-        s.vy = 0.35 + s.seed * 0.85;
+        s.vz = az * speedHoriz + (s.z > 0 ? 0.55 : -0.35);
+        s.vy = 0.35 + s.seed * 0.8;
         s.angVx = (s.seed - 0.5) * 18.0;
         s.angVy = (0.5 - s.seed) * 16.0;
         s.angVz = (s.seed - 0.5) * 19.0;
@@ -893,14 +881,13 @@ export class GlacialPhysicsSimulation {
 
     for (const d of this.dust) {
       const ang = Math.atan2(d.x, d.z);
-      const spd = 0.22 + (d.phase / (Math.PI * 2)) * 0.58;
+      const spd = 0.24 + (d.phase / (Math.PI * 2)) * 0.48;
       d.vx = Math.sin(ang) * spd;
       d.vz = Math.cos(ang) * spd;
-      d.vy = 0.08 + (d.phase / (Math.PI * 2)) * 0.24;
+      d.vy = 0.06 + (d.phase / (Math.PI * 2)) * 0.18;
     }
   }
 
-  /** Land keeper shards flush on slate table immediately (for reduced motion or Skip). */
   settleImmediatelyForHero(): void {
     this.burstTriggered = true;
     for (const s of this.shards) {
@@ -932,7 +919,6 @@ export class GlacialPhysicsSimulation {
     if (snap.justTriggeredShatter) {
       this.triggerShatterBurst();
     }
-
     if (!this.burstTriggered) return;
 
     this.accumulatorSec += dt;
@@ -943,12 +929,26 @@ export class GlacialPhysicsSimulation {
       this.accumulatorSec -= h;
       substeps++;
     }
+    if (snap.introTimeSec >= GLACIAL_TIMING.settleEndSec) {
+      for (const s of this.shards) {
+        if (!s.isSettledKeeper) {
+          s.visible = false;
+          s.settled = true;
+        } else if (!s.settled) {
+          s.y = s.halfThickM;
+          s.vx = 0;
+          s.vy = 0;
+          s.vz = 0;
+          s.rotX = 0;
+          s.rotZ = 0;
+          s.settled = true;
+        }
+      }
+    }
   }
 
   private stepFixed(h: number): void {
     const g = GLACIAL_PHYSICS.gravityMps2;
-
-    // 1. Integrate shards with SI gravity, quadratic drag, can clearance & floor bounce
     for (const s of this.shards) {
       if (!s.visible || s.settled) continue;
 
@@ -974,11 +974,8 @@ export class GlacialPhysicsSimulation {
       s.rotY += s.angVy * h;
       s.rotZ += s.angVz * h;
 
-      if (s.y > s.maxHeightReachedM) {
-        s.maxHeightReachedM = s.y;
-      }
+      if (s.y > s.maxHeightReachedM) s.maxHeightReachedM = s.y;
 
-      // Non-penetration against the cylindrical can body
       const rXZ = Math.hypot(s.x, s.z);
       const minCanR = GLACIAL_PHYSICS.canRadiusM + s.radiusM + 0.004;
       if (s.y < GLACIAL_PHYSICS.canHalfHeightM * 2.1 && rXZ < minCanR && rXZ > 1e-6) {
@@ -993,7 +990,6 @@ export class GlacialPhysicsSimulation {
         }
       }
 
-      // For keeper shards, gently keep within visible tabletop flanks outside front label corridor
       if (s.isSettledKeeper) {
         const maxTableR = 0.14;
         if (rXZ > maxTableR) {
@@ -1007,7 +1003,6 @@ export class GlacialPhysicsSimulation {
             s.vz -= vn * 1.15 * nz;
           }
         }
-        // Keep front label corridor clear (+Z inside +-55 deg)
         if (s.z > 0) {
           const ang = Math.atan2(s.x, s.z);
           const safeAng = GLACIAL_PHYSICS.labelHalfAngleRad + 0.08;
@@ -1019,13 +1014,11 @@ export class GlacialPhysicsSimulation {
           }
         }
       } else if (Math.hypot(s.x, s.z) > 1.25 || s.y < -0.5) {
-        // Non-keeper ballistic shard cleanly exited frame
         s.visible = false;
         s.settled = true;
         continue;
       }
 
-      // Floor collision & energy-losing bounce (y = 0 is flush table top)
       const floorY = s.halfThickM;
       if (s.y <= floorY) {
         s.y = floorY;
@@ -1056,14 +1049,12 @@ export class GlacialPhysicsSimulation {
       }
     }
 
-    // 2. Pairwise shard-shard non-penetration & momentum exchange
     for (let i = 0; i < this.shards.length; i++) {
       for (let j = i + 1; j < this.shards.length; j++) {
         resolveShardPairCollision(this.shards[i], this.shards[j]);
       }
     }
 
-    // 3. Light ice dust particles drift slowly downward with heavy air drag
     for (const d of this.dust) {
       d.vx -= d.vx * GLACIAL_PHYSICS.dustDragCoeff * h;
       d.vz -= d.vz * GLACIAL_PHYSICS.dustDragCoeff * h;

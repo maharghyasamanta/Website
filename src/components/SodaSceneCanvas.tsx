@@ -5504,6 +5504,7 @@ export default function SodaSceneCanvas({
         colaPivot.scale.setScalar(1.0);
 
         const wasGlacialIntro = glacialCtrl!.isIntroActive();
+        glacialCtrl!.setStepDownLevel(dynResState.stepDownLevel);
         const gRes = glacialCtrl!.update(isSoftwareGl ? rawDtSec : dt, baseOrchardCamZ);
         renderedByGlacial = gRes.renderedByComposer;
         if (!gRes.overrideCamera && wasGlacialIntro) {

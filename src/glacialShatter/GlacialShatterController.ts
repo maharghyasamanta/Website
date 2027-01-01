@@ -1,22 +1,27 @@
 /**
- * Lazy-loaded orchestrator for the "Glacial Shatter" Holo Skin
- * (Campa Cola Can: flavor `campaColaCan`, skin `campa-cola-glacial-shatter`).
+ * Lazy-loaded orchestrator for the Campa Cola "Glacial Shatter" Holo Skin
+ * (flavor `campaColaCan`, skin `campa-cola-glacial-shatter`), rebuilt for the
+ * FREEZE LOOK timeline (4.3 s total, impact at 2.0 s).
  *
- * Mirrors the exact public API shape of `DumRevealController` / `OrchardStormController`:
- * - Full-viewport whiteout freeze -> Voronoi shatter -> SI rigid shards -> settled crisp hero
- * - Play once per equip + Replay + Sound toggle (OFF by default)
- * - Respects `prefers-reduced-motion` (skips straight to settled hero)
- * - Never blocks normal UI once settled (`uiReturnAlpha === 1`)
- * - Full GPU disposal on unmount / context restore
+ * - Half-resolution mip-LOD frost refraction pass during active freeze/shatter ONLY
+ * - Half-res render target disposed immediately once ice falls away / intro finishes
+ * - Supports dynamic quality step-down 0–4:
+ *   - 0–1: full mip-LOD refraction, beads, dispersion, sparkle
+ *   - 2: no chromatic dispersion or beads
+ *   - 3: no sparkle micro-glints
+ *   - 4: lightweight static frosted fallback overlay (same as LOW / software GL)
+ * - `prefers-reduced-motion` / `reduceEffects` skips straight to settled hero with zero freeze
  */
 import * as THREE from 'three';
 import {
+  GLACIAL_LAYER_TIMES,
   GLACIAL_PHYSICS,
   GLACIAL_QUALITY_SPECS,
   GLACIAL_SKIN_ID,
   GLACIAL_TARGET_ITEM_ID,
   isGlacialEnabledForItem,
   type GlacialQualityTier,
+  type GlacialStepDownLevel,
 } from './config';
 import {
   GlacialPhysicsSimulation,
@@ -67,6 +72,7 @@ export class GlacialShatterController {
   private readonly sim: GlacialPhysicsSimulation;
   private readonly audio = new GlacialSoundEngine();
   private readonly tier: GlacialQualityTier;
+  private stepDownLevel: GlacialStepDownLevel = 0;
 
   private rig: GlacialSceneRig | null = null;
   private postComposer: GlacialPostComposer | null = null;
@@ -77,6 +83,8 @@ export class GlacialShatterController {
   private currentApplyToken = -1;
   private elapsedSec = 0;
   private lastUiAlpha = -1;
+  private lastCamDriftX = 0;
+  private lastCamDriftY = 0;
 
   constructor(options: GlacialShatterControllerOptions) {
     this.renderer = options.renderer;
@@ -102,6 +110,7 @@ export class GlacialShatterController {
         isSoftwareGl: this.isSoftwareGl,
         maxAniso: this.renderer.capabilities.getMaxAnisotropy(),
       });
+      this.rig.setFallbackForced(this.stepDownLevel >= 4);
       this.scene.add(this.rig.root);
 
       if (!this.isSoftwareGl && spec.enablePostShader && !this.postComposer) {
@@ -109,13 +118,38 @@ export class GlacialShatterController {
           this.renderer,
           this.scene,
           this.camera,
-          this.rig.textures.frostCreepMap,
+          this.rig.textures.macroReliefMap,
+          this.rig.textures.microGrainMap,
+          this.rig.textures.beadReliefMap,
           this.rig.textures.fractureMap
         );
         this.postComposer.setSize(this.viewW, this.viewH, this.dpr);
       }
     }
     return this.rig;
+  }
+
+  private isFrostPassActive(snap: GlacialTimelineSnapshot): boolean {
+    if (this.isSoftwareGl || this.stepDownLevel >= 4) return false;
+    if (!GLACIAL_QUALITY_SPECS[this.tier].enablePostShader) return false;
+    if (!snap.inIntro) return false;
+    return (
+      snap.introTimeSec < GLACIAL_LAYER_TIMES.shatterOverlayClearSec + 0.08 &&
+      (snap.frostProgress > 0.002 ||
+        snap.grainWeight > 0.002 ||
+        snap.reliefWeight > 0.002 ||
+        snap.crackPrecursor > 0.002)
+    );
+  }
+
+  setStepDownLevel(level: number): void {
+    const clamped = Math.max(0, Math.min(4, Math.round(level))) as GlacialStepDownLevel;
+    if (clamped === this.stepDownLevel) return;
+    this.stepDownLevel = clamped;
+    this.rig?.setFallbackForced(this.stepDownLevel >= 4);
+    if (this.stepDownLevel >= 4) {
+      this.postComposer?.releaseFreezeTarget();
+    }
   }
 
   setState(itemId: string, applyToken: number, replayForce: boolean = false): void {
@@ -131,6 +165,7 @@ export class GlacialShatterController {
           this.sim.rebuild(GLACIAL_QUALITY_SPECS[this.tier], 4819 + applyToken);
         } else if (this.timeline.getSnapshot().phase === 'hero') {
           this.sim.settleImmediatelyForHero();
+          this.postComposer?.releaseFreezeTarget();
         }
         const rig = this.ensureRig();
         rig.root.visible = true;
@@ -142,6 +177,7 @@ export class GlacialShatterController {
     } else if (this.active || this.rig) {
       this.active = false;
       this.activeItemId = itemId;
+      this.postComposer?.releaseFreezeTarget();
       if (this.rig) {
         this.timeline.beginExit();
         this.rig.root.visible = false;
@@ -175,6 +211,7 @@ export class GlacialShatterController {
     this.timeline.setReducedMotion(reduce);
     if (reduce && this.active) {
       this.sim.settleImmediatelyForHero();
+      this.postComposer?.releaseFreezeTarget();
       this.emitUiAlpha(1);
     }
   }
@@ -191,6 +228,7 @@ export class GlacialShatterController {
     const skipped = this.timeline.skipIntro();
     if (skipped) {
       this.sim.settleImmediatelyForHero();
+      this.postComposer?.releaseFreezeTarget();
       this.emitUiAlpha(1);
       const snap = this.timeline.getSnapshot();
       this.syncBodyAttributes(snap);
@@ -220,33 +258,39 @@ export class GlacialShatterController {
     this.camera.lookAt(pose.targetX, pose.targetY, pose.targetZ);
     this.camera.fov = pose.fovDeg;
     this.camera.updateProjectionMatrix();
-    rig.sync(this.sim, snap, target, this.camera);
+    this.lastCamDriftX = pose.posX * 0.45;
+    this.lastCamDriftY = (pose.posY - 0.05) * 0.8 + (pose.posZ - baseCamZ) * 0.12;
+    rig.sync(this.sim, snap, target, this.camera, aspect);
     this.emitUiAlpha(snap.uiReturnAlpha);
     this.syncBodyAttributes(snap);
     this.emitStatus(snap);
   }
 
   renderForTest(): boolean {
-    if (!this.isSoftwareGl && this.postComposer) {
-      const snap = this.timeline.getSnapshot();
-      this.postComposer.updateUniforms({
-        timeSec: this.elapsedSec,
-        frostProgress: snap.frostProgress,
-        whiteoutOpacity: snap.whiteoutOpacity,
-        crackProgress: snap.crackProgress,
-        crackPrecursor: snap.crackPrecursor,
-        motionBlurAmount: snap.motionBlurAmount,
-        grainIntensity: snap.grainIntensity,
-        focusProtect: 1.0,
-        minX: 0.35,
-        minY: 0.24,
-        maxX: 0.65,
-        maxY: 0.72,
-      });
-      this.postComposer.render();
-      return true;
+    const snap = this.timeline.getSnapshot();
+    if (!this.postComposer || !this.isFrostPassActive(snap)) {
+      this.postComposer?.releaseFreezeTarget();
+      return false;
     }
-    return false;
+    const aspect = this.viewW / Math.max(1, this.viewH);
+    this.postComposer.updateUniforms({
+      timeSec: snap.introTimeSec,
+      aspect,
+      width: this.viewW,
+      height: this.viewH,
+      camDriftX: this.lastCamDriftX,
+      camDriftY: this.lastCamDriftY,
+      frostProgress: snap.frostProgress,
+      grainWeight: snap.grainWeight,
+      reliefWeight: snap.reliefWeight,
+      clearWindowStrength: snap.clearWindowStrength,
+      warmGlowAmount: snap.warmGlowAmount,
+      crackProgress: snap.crackProgress,
+      crackPrecursor: snap.crackPrecursor,
+      stepDownLevel: this.stepDownLevel,
+      exposure: this.renderer.toneMappingExposure || 1.0,
+    });
+    return this.postComposer.render(true);
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -323,7 +367,6 @@ export class GlacialShatterController {
     const rig = this.ensureRig();
     this.sim.stepFrame(dtSec, snap);
 
-    // Synchronized muted-by-default audio cues
     if (snap.justTriggeredCrack) {
       this.audio.playIceCrack();
     }
@@ -333,8 +376,7 @@ export class GlacialShatterController {
     if (snap.justTriggeredSettle) {
       this.audio.playSettleChime();
     }
-    // Near silence during held-breath whiteout beat
-    const hushLevel = snap.phase === 'whiteout' ? 0.05 : snap.fogDensity;
+    const hushLevel = snap.phase === 'whiteout' ? 0.04 : snap.fogDensity;
     this.audio.updateAmbient(hushLevel, this.active);
 
     const aspect = this.viewW / Math.max(1, this.viewH);
@@ -347,33 +389,42 @@ export class GlacialShatterController {
         this.camera.fov = pose.fovDeg;
         this.camera.updateProjectionMatrix();
       }
+      this.lastCamDriftX = pose.posX * 0.45;
+      this.lastCamDriftY = (pose.posY - 0.05) * 0.8 + (pose.posZ - baseCamZ) * 0.12;
     }
 
-    rig.sync(this.sim, snap, this.elapsedSec, this.camera);
+    rig.sync(this.sim, snap, this.elapsedSec, this.camera, aspect);
 
     this.emitUiAlpha(snap.uiReturnAlpha);
     this.syncBodyAttributes(snap);
     this.emitStatus(snap);
 
     let renderedByComposer = false;
-    if (!this.isSoftwareGl && this.postComposer) {
-      this.postComposer.updateUniforms({
-        timeSec: this.elapsedSec,
-        frostProgress: snap.frostProgress,
-        whiteoutOpacity: snap.whiteoutOpacity,
-        crackProgress: snap.crackProgress,
-        crackPrecursor: snap.crackPrecursor,
-        motionBlurAmount: snap.motionBlurAmount,
-        grainIntensity: snap.grainIntensity,
-        focusProtect: 1.0,
-        // Exact front label focus safe box (zero grain/blur/frost inside!)
-        minX: 0.35,
-        minY: 0.24,
-        maxX: 0.65,
-        maxY: 0.72,
-      });
-      this.postComposer.render();
-      renderedByComposer = true;
+    const frostActive = this.isFrostPassActive(snap);
+    if (this.postComposer) {
+      if (frostActive) {
+        this.postComposer.updateUniforms({
+          timeSec: this.elapsedSec,
+          aspect,
+          width: this.viewW,
+          height: this.viewH,
+          camDriftX: this.lastCamDriftX,
+          camDriftY: this.lastCamDriftY,
+          frostProgress: snap.frostProgress,
+          grainWeight: snap.grainWeight,
+          reliefWeight: snap.reliefWeight,
+          clearWindowStrength: snap.clearWindowStrength,
+          warmGlowAmount: snap.warmGlowAmount,
+          crackProgress: snap.crackProgress,
+          crackPrecursor: snap.crackPrecursor,
+          stepDownLevel: this.stepDownLevel,
+          exposure: this.renderer.toneMappingExposure || 1.0,
+        });
+        renderedByComposer = this.postComposer.render(true);
+      } else {
+        // Release half-res mipmapped render target immediately once ice falls away
+        this.postComposer.releaseFreezeTarget();
+      }
     }
 
     return { overrideCamera, renderedByComposer };
@@ -396,6 +447,8 @@ export class GlacialShatterController {
     ds.glacialMuted = this.audio.isMuted() ? 'true' : 'false';
     ds.glacialSkinId = GLACIAL_SKIN_ID;
     ds.glacialSimMode = GLACIAL_PHYSICS.fixedStepSec ? 'fixed' : 'var';
+    ds.glacialStepDown = String(this.stepDownLevel);
+    ds.glacialRtActive = this.postComposer?.hasActiveTarget() ? 'true' : 'false';
   }
 
   private emitStatus(snap: GlacialTimelineSnapshot): void {
@@ -425,6 +478,7 @@ export class GlacialShatterController {
     if (typeof document !== 'undefined') {
       document.body.dataset.glacialActive = 'false';
       document.body.dataset.glacialPhase = 'disposed';
+      document.body.dataset.glacialRtActive = 'false';
     }
   }
 }

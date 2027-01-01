@@ -15,6 +15,8 @@ This project keeps zero external runtime assets copied verbatim into production 
      - `food/lib/10_deep_fried_blistered_batter.glsl`, `wear/lib/15_charring_front.glsl` (seared dough/char)
      - `materials/lib/17_coiling.glsl`, `interfaces/lib/02_oil_over_water.glsl` (chilli oil/sauce)
      - `materials/lib/18_dew.glsl`, `materials/lib/09_frost.glsl` (condensation/frost)
+     - `skin/lib/08_wet_sweat_beads_on_skin.glsl` (spherical-cap ice beads/nodules)
+     - `optics/lib/05_frosted_transmissive_diffuser.glsl` (frosted glass scattering optics)
      - `volumes/lib/02_self_shadowed_plume.glsl`, `18_mist_against_backdrop.glsl` (steam)
      - `sculpt/lib/20_wrinkle.glsl` (lettuce ruffles), `fibres/lib/04_torn_paper_edge.glsl` (label paper)
    - Also credits referenced in upstream `credit.md`: Dave Hoskins (*Hash without Sine*, MIT), Inigo Quilez (SDF & smooth min primitives), Krzysztof Narkowicz (ACES filmic curve, CC0/MIT).

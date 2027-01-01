@@ -68,13 +68,13 @@ export const SKIN_CATALOG: readonly SkinMetadata[] = [
   },
   {
     id: GLACIAL_SHATTER_SKIN_ID,
-    version: 1,
+    version: 2,
     name: 'Glacial Shatter',
-    subtitle: 'Full-screen whiteout freeze, branching rime frost, fracture burst & crisp cold condensation',
+    subtitle: 'Crystalline frost grain, rippled teal glass freeze, bevelled shard shatter & wet slate',
     targetItemId: CAMPA_COLA_CAN_FLAVOR_ID,
     tier: 'HOLO',
-    accentHex: '#5BA4CF',
-    previewSwatch: ['#1B4D7E', '#EAF4FB', '#F5A65B'],
+    accentHex: '#8fd0e6',
+    previewSwatch: ['#1f5f74', '#8fd0e6', '#ffdfbf'],
   },
   {
     id: EMERALD_SOVEREIGN_SKIN_ID,

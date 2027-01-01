@@ -21,9 +21,10 @@ import {
 
 export const GLACIAL_TARGET_ITEM_ID = CAMPA_COLA_CAN_FLAVOR_ID;
 export const GLACIAL_SKIN_ID = 'campa-cola-glacial-shatter';
-export const GLACIAL_VERSION = 1;
+export const GLACIAL_VERSION = 2;
 
 export type GlacialQualityTier = 'HIGH' | 'LOW';
+export type GlacialStepDownLevel = 0 | 1 | 2 | 3 | 4;
 
 export interface GlacialTierSpec {
   readonly tier: GlacialQualityTier;
@@ -36,79 +37,87 @@ export interface GlacialTierSpec {
   readonly enableReflector: boolean;
   readonly shadowMapSize: number;
   readonly textureMaxSize: number;
+  readonly beadCount: number;
 }
 
 export const GLACIAL_QUALITY_SPECS: Record<GlacialQualityTier, GlacialTierSpec> = {
   HIGH: {
     tier: 'HIGH',
     crystalCount: 48,
-    shardCount: 28,
-    settledShardCount: 9,
-    dustCount: 96,
-    mistCount: 16,
+    shardCount: 46,
+    settledShardCount: 16,
+    dustCount: 48,
+    mistCount: 3,
     enablePostShader: true,
     enableReflector: true,
     shadowMapSize: 1024,
     textureMaxSize: 1024,
+    beadCount: 42,
   },
   LOW: {
     tier: 'LOW',
     crystalCount: 24,
-    shardCount: 18,
-    settledShardCount: 6,
-    dustCount: 44,
-    mistCount: 10,
+    shardCount: 28,
+    settledShardCount: 10,
+    dustCount: 24,
+    mistCount: 2,
     enablePostShader: false,
     enableReflector: false,
     shadowMapSize: 512,
     textureMaxSize: 512,
+    beadCount: 18,
   },
 };
 
 /**
- * Shot list mirroring `DUM_TIMING`:
- *  1. Quiet beat (0.0–1.0 s): can presented normally, ambient cold mist curls in
- *  2. Frost creep (1.0–3.0 s): rime crystals branch inward from all 4 screen edges
- *  3. Full whiteout (3.0–4.2 s): opaque frosted ice/white held breath
- *  4. Shatter burst (4.2–6.0 s): fracture from near can outward, SI rigid shards fly out
- *  5. Settle (6.0–7.5 s): last wisps/dust fade, condensation beads brighten, UI returns
- *  6. Hero reveal (7.5–9.0 s): crisp sharp label, zero grain/blur/frost in LABEL_SAFE_ZONE
- *  7. Outro idle loop (9.0 s+): slow ambient cold fog & rare frost-crackle sparkle (< 3 Hz)
+ * FREEZE LOOK timeline (total intro: 4.3 s, impact starts at 2.0 s):
+ *  1. WIDE (0.0–0.4 s): can alone on dark wet slate, slow push-in
+ *  2. Stage 1 — CRYSTALLINE FROST (0.4–1.2 s): fine grain & tiny beads grow inward from edges & bottom; centre clear (Ref B)
+ *  3. Stage 2 — THICKENING ICE (1.2–2.0 s): grain consolidates into softly rippled hammered-glass relief with heavy mip-LOD blur, soft clear window fading to dark-indigo blob by 2.0 s (Ref A). ZERO cracks/lines before 2.0 s.
+ *  4. IMPACT (2.0–2.3 s): bright white-blue scattering fissures race outward from centre
+ *  5. SHATTER (2.3–2.9 s): bevelled Voronoi shards detach keeping frosted front face + polished clear bevelled sides
+ *  6. SETTLE (2.9–3.9 s): shards fall, bounce, skid, sleep; subtle cold mist puff; render target released
+ *  7. HERO HOLD (3.9–4.3 s+): crisp can reveal, settled bevelled shards, UI fully returned
  */
 export const GLACIAL_TIMING = {
   quietStartSec: 0.0,
-  quietEndSec: 1.0,
-  frostStartSec: 1.0,
-  frostEndSec: 3.0,
-  whiteoutStartSec: 3.0,
-  whiteoutEndSec: 4.2,
-  shatterStartSec: 4.2,
-  shatterEndSec: 6.0,
-  settleStartSec: 6.0,
-  settleEndSec: 7.5,
-  heroStartSec: 7.5,
-  heroEndSec: 9.0,
-  introTotalSec: 9.0,
-  exitFadeSec: 0.45,
+  quietEndSec: 0.4,
+  frostStartSec: 0.4,
+  frostEndSec: 1.2,
+  whiteoutStartSec: 1.2,
+  whiteoutEndSec: 2.0,
+  shatterStartSec: 2.0,
+  shatterEndSec: 2.9,
+  settleStartSec: 2.9,
+  settleEndSec: 3.9,
+  heroStartSec: 3.9,
+  heroEndSec: 4.3,
+  introTotalSec: 4.3,
+  exitFadeSec: 0.4,
+  reducedMotionFadeSec: 0.4,
 } as const;
 
 export const GLACIAL_LAYER_TIMES = {
-  mistCurlInStartSec: 0.12,
-  mistCurlInFullSec: 1.15,
-  shellWrapStartSec: 1.35,
-  shellWrapEndSec: 2.95,
-  whiteoutFullHoldStartSec: 3.0,
-  whiteoutFullHoldEndSec: 4.18,
-  crackPrecursorStartSec: 3.88,
-  crackPrecursorEndSec: 4.2,
-  shatterBurstStartSec: 4.2,
-  shatterOverlayClearSec: 5.55,
-  dustFadeStartSec: 5.85,
-  dustFadeEndSec: 7.45,
-  condensationStartSec: 6.0,
-  condensationFullSec: 7.45,
-  uiReturnStartSec: 6.05,
-  uiReturnEndSec: 7.55,
+  mistCurlInStartSec: 0.05,
+  mistCurlInFullSec: 1.0,
+  stage1GrainStartSec: 0.4,
+  stage1GrainFullSec: 1.2,
+  stage2ReliefStartSec: 1.2,
+  stage2ReliefFullSec: 1.95,
+  clearWindowHoldEndSec: 1.6,
+  clearWindowCloseSec: 2.0,
+  // Strictly ZERO cracks/line strokes before impact at 2.0 s
+  crackPrecursorStartSec: 2.0,
+  crackPrecursorEndSec: 2.12,
+  shatterBurstStartSec: 2.0,
+  shardDetachStartSec: 2.25,
+  shatterOverlayClearSec: 2.85,
+  dustFadeStartSec: 2.85,
+  dustFadeEndSec: 3.85,
+  condensationStartSec: 2.9,
+  condensationFullSec: 3.9,
+  uiReturnStartSec: 3.0,
+  uiReturnEndSec: 3.95,
 } as const;
 
 /**
@@ -116,85 +125,89 @@ export const GLACIAL_LAYER_TIMES = {
  * Strictly capped under `MAX_SAFE_FLICKER_HZ` (3.0 Hz).
  */
 export const GLACIAL_FREQUENCIES_HZ = {
-  coldFogDrift: 0.14, // ~7.1 s cycle
-  fogCurlWave: 0.22, // ~4.5 s cycle
-  frostSparkle: 1.15, // occasional crystal glints (< 3 Hz)
-  crackPulse: 1.85, // gentle precursor warmth pulse (< 3 Hz)
-  microSway: 0.18, // subtle chilled mist sway (< 3 Hz)
+  coldFogDrift: 0.14,
+  fogCurlWave: 0.22,
+  frostSparkle: 1.05,
+  crackPulse: 1.65,
+  microSway: 0.18,
+} as const;
+
+export const GLACIAL_FROST_OPTICS = {
+  maxBlurLod: 5.0,
+  maxDispersionPx: 1.5,
+  maxRefractStrength: 0.038,
+  maxSparkleFraction: 0.018, // <= ~1.8% of pixels
+  frostedFaceRoughnessMin: 0.5,
+  frostedFaceRoughnessMax: 0.7,
+  polishedBevelRoughness: 0.05,
+  iceIor: 1.31,
 } as const;
 
 /**
- * SI physics constants converted directly via the canonical can profile scale
- * (`SCENE_UNITS_PER_METER` from `src/skins/config.ts`).
+ * SI physics constants converted directly via the canonical can profile scale.
  */
 export const GLACIAL_PHYSICS = {
   fixedStepSec: 1 / 120,
   maxSubstepsPerFrame: 8,
   maxFrameDtSec: 0.05,
   gravityMps2: 9.81,
-  airDensityKgM3: 1.34, // cold air ~ -10 C
+  airDensityKgM3: 1.34,
   iceDensityKgM3: 917,
   shardRestitution: 0.34,
   shardFloorRestitution: 0.26,
   shardFloorFriction: 0.72,
   shardDragCoeff: 0.92,
   dustDragCoeff: 2.8,
-  tableTopYScene: SODA_CAN_MIN_Y_SCENE, // -1.28: exact flush seat for can base
+  tableTopYScene: SODA_CAN_MIN_Y_SCENE,
   tableRadiusM: 0.34,
-  canRadiusM: 0.67 * METERS_PER_SCENE_UNIT, // exact max body radius from SODA_CAN_BODY_POINTS
+  canRadiusM: 0.67 * METERS_PER_SCENE_UNIT,
   canHalfHeightM: (SODA_CAN_MAX_Y_SCENE - SODA_CAN_MIN_Y_SCENE) * 0.5 * METERS_PER_SCENE_UNIT,
-  canCenterYM: (SODA_CAN_MIN_Y_SCENE + (SODA_CAN_MAX_Y_SCENE - SODA_CAN_MIN_Y_SCENE) * 0.5) * METERS_PER_SCENE_UNIT,
+  canCenterYM:
+    (SODA_CAN_MIN_Y_SCENE + (SODA_CAN_MAX_Y_SCENE - SODA_CAN_MIN_Y_SCENE) * 0.5) *
+    METERS_PER_SCENE_UNIT,
   labelHalfAngleRad: LABEL_SAFE_ZONE.halfAngleRad,
   sceneUnitsPerMeter: SCENE_UNITS_PER_METER,
   metersPerSceneUnit: METERS_PER_SCENE_UNIT,
 } as const;
 
-/** Shared lighting direction & intensity plan across backdrop, can, shell, shards, and fog. */
+/** Shared lighting direction & intensity plan matching reference A's cool-teal + warm practical glow. */
 export const GLACIAL_LIGHTING = {
-  // Cold overcast key from upper-left front
   keyDir: [-0.58, 0.62, 0.53] as readonly [number, number, number],
   keyColorHex: '#DCEEFF',
-  keyIntensity: 2.85,
-  // Cool sky/ground hemisphere fill (~3:1 key-to-fill ratio)
+  keyIntensity: 2.9,
   hemiSkyHex: '#8FBDE6',
-  hemiGroundHex: '#182433',
-  hemiIntensity: 0.88,
-  // Crisp cold rim separation behind the can
+  hemiGroundHex: '#12202e',
+  hemiIntensity: 0.85,
   rimDir: [0.46, 0.42, -0.78] as readonly [number, number, number],
-  rimColorHex: '#A6D6FA',
-  rimIntensity: 1.45,
-  // Single warm accent: practical amber light leaking through ice cracks
-  accentPos: [-1.15, -0.35, 1.05] as readonly [number, number, number],
-  accentColorHex: '#F5A65B',
-  accentBaseIntensity: 0.65,
-  accentCrackPeakIntensity: 2.6,
+  rimColorHex: '#9FD6F2',
+  rimIntensity: 1.65,
+  // Warm practical light behind upper-left that turns into the warm blurry glow in Ref A
+  accentPos: [-1.45, 0.72, -1.25] as readonly [number, number, number],
+  accentColorHex: '#FFD5A8',
+  accentBaseIntensity: 1.85,
+  accentCrackPeakIntensity: 3.1,
 } as const;
 
-/**
- * Two main colours + one accent only:
- *   Main 1: Glacier Blue
- *   Main 2: Frost White
- *   Accent: Warm Amber / Gold crack leak
- */
+/** Color targets derived directly from Reference A (rippled teal-blue) & Reference B (fine grey-blue frost). */
 export const GLACIAL_PALETTE = {
-  // Main 1: Glacier Blue
-  glacierDeep: '#0B1624',
-  glacierMid: '#1B4D7E',
-  glacierBright: '#5BA4CF',
-  glacierIce: '#9CD3F0',
-  // Main 2: Frost White
-  frostBase: '#C9DFEE',
-  frostBright: '#EAF4FB',
-  frostWhiteout: '#F5FAFE',
-  // Accent: Warm Amber crack/cola leak
-  accentAmber: '#F5A65B',
-  accentGold: '#FFD29A',
-  // Stage ground: Dark cold slate
-  slateBase: '#121B26',
-  slateGrain: '#1C2938',
+  frostThinTint: '#8fd0e6',
+  frostThickTint: '#1f5f74',
+  frostDeepBottom: '#0b222e',
+  frostGrainGreyBlue: '#b8ced9',
+  warmGlowHex: '#ffdfbf',
+  glacierDeep: '#091522',
+  glacierMid: '#1f5f74',
+  glacierBright: '#8fd0e6',
+  glacierIce: '#cfe8ff',
+  frostBase: '#c6dce8',
+  frostBright: '#ebf5fc',
+  frostWhiteout: '#e8f4fa',
+  accentAmber: '#ffd5a8',
+  accentGold: '#ffdfbf',
+  slateBase: '#0e151d',
+  slateGrain: '#182430',
 } as const;
 
-/** Re-export exact lathe profile references so sceneRig never uses a cylinder stand-in. */
 export const GLACIAL_CAN_PROFILE = {
   bodyPoints: SODA_CAN_BODY_POINTS,
   outerProfile: SODA_CAN_OUTER_PROFILE,
